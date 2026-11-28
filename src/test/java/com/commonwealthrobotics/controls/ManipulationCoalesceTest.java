@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -13,109 +14,91 @@ import org.junit.jupiter.api.Timeout;
 import com.neuronrobotics.bowlerkernel.Bezier3d.Manipulation;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
+import eu.mihosoft.vrl.v3d.Vector3d;
 import javafx.application.Platform;
 import javafx.scene.transform.Affine;
 
-/**
- * Regression tests for the FX-thread flood fix in Manipulation: setGlobal()
- * must coalesce pending affine writes so a drag storm does not enqueue one
- * FX task per mouse event, while the latest pose still wins.
- */
+/** Pending affine writes coalesce; the latest pose survives each FX queue drain. */
 class ManipulationCoalesceTest {
 
 	@BeforeAll
 	static void startFX() throws Exception {
-		CountDownLatch fxStarted = new CountDownLatch(1);
-		Thread t = new Thread(() -> {
-			com.sun.javafx.application.PlatformImpl.startup(() -> {
-			});
-			fxStarted.countDown();
-		}, "fx-test-init");
-		t.setDaemon(true);
-		t.start();
-		assertTrue(fxStarted.await(15, TimeUnit.SECONDS));
-		awaitFxIdle();
+		CountDownLatch started = new CountDownLatch(1);
+		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
+		assertTrue(started.await(15, TimeUnit.SECONDS));
 	}
 
-	private static void awaitFxIdle() throws Exception {
-		CountDownLatch done = new CountDownLatch(1);
-		Platform.runLater(done::countDown);
-		assertTrue(done.await(15, TimeUnit.SECONDS));
+	private static void runOnFx(Runnable action) throws Exception {
+		FutureTask<Void> task = new FutureTask<>(action, null);
+		Platform.runLater(task);
+		task.get(15, TimeUnit.SECONDS);
 	}
 
-	// Waits until the FX thread observes the expected affine translation,
-	// since the coalesced write may take a couple of hops to land
-	private static void awaitMatrix(Affine matrix, double expected) throws Exception {
-		long deadline = System.currentTimeMillis() + 10_000;
-		while (System.currentTimeMillis() < deadline) {
-			double[] tx = new double[1];
-			CountDownLatch done = new CountDownLatch(1);
-			Platform.runLater(() -> {
-				tx[0] = matrix.getTx();
-				done.countDown();
-			});
-			assertTrue(done.await(15, TimeUnit.SECONDS));
-			if (Math.abs(tx[0] - expected) < 1e-6)
-				return;
-			Thread.sleep(10);
-		}
-		assertEquals(expected, matrix.getTx(), 1e-6, "coalesced write never landed");
-	}
-
-	private static void runOnFx(Runnable r) throws Exception {
-		CountDownLatch done = new CountDownLatch(1);
-		Throwable[] err = new Throwable[1];
-		Platform.runLater(() -> {
-			try {
-				r.run();
-			} catch (Throwable t) {
-				err[0] = t;
-			} finally {
-				done.countDown();
-			}
+	private static void submitPausedBurst(Manipulation manipulation, int first, int last) throws Exception {
+		CountDownLatch paused = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		FutureTask<Void> blocker = new FutureTask<>(() -> {
+			paused.countDown();
+			assertTrue(release.await(15, TimeUnit.SECONDS), "The producer must release the FX queue");
+			return null;
 		});
-		assertTrue(done.await(15, TimeUnit.SECONDS));
-		if (err[0] != null) {
-			if (err[0] instanceof RuntimeException)
-				throw (RuntimeException) err[0];
-			throw new RuntimeException(err[0]);
+		Platform.runLater(blocker);
+		try {
+			assertTrue(paused.await(15, TimeUnit.SECONDS));
+			for (int i = first; i <= last; i++)
+				manipulation.setGlobal(new TransformNR(i, i, i));
+		} finally {
+			release.countDown();
 		}
+		blocker.get(15, TimeUnit.SECONDS);
+	}
+
+	private static void assertPose(Affine matrix, double expected) {
+		assertEquals(expected, matrix.getTx(), 1e-6);
+		assertEquals(expected, matrix.getTy(), 1e-6);
+		assertEquals(expected, matrix.getTz(), 1e-6);
 	}
 
 	@Test
 	@Timeout(30)
 	void offThreadStormAppliesLatestPose() throws Exception {
 		Affine matrix = new Affine();
-		Manipulation m = new Manipulation(matrix, new eu.mihosoft.vrl.v3d.Vector3d(1, 1, 0), new TransformNR());
-		for (int i = 1; i <= 100; i++) {
-			m.setGlobal(new TransformNR(i, i, i));
-		}
-		awaitMatrix(matrix, 100);
-		assertEquals(100, matrix.getTx(), 1e-6);
-		assertEquals(100, matrix.getTy(), 1e-6);
-		assertEquals(100, matrix.getTz(), 1e-6);
-		assertTrue(m.affineWritesForTest <= 2, "a storm must coalesce; got " + m.affineWritesForTest + " writes");
+		Manipulation manipulation = new Manipulation(matrix, new Vector3d(1, 1, 0), new TransformNR());
+		submitPausedBurst(manipulation, 1, 100);
+		runOnFx(() -> {
+			assertPose(matrix, 100);
+			assertEquals(1, manipulation.affineWritesForTest, "A pending burst must use one affine write");
+		});
 	}
 
 	@Test
 	@Timeout(30)
 	void queuedWriteCountIsBoundedByBurst() throws Exception {
-		// A storm from off-thread must not grow the FX queue: after the burst
-		// there is at most one pending write, so a second burst still works
 		Affine matrix = new Affine();
-		Manipulation m = new Manipulation(matrix, new eu.mihosoft.vrl.v3d.Vector3d(1, 1, 0), new TransformNR());
-		for (int i = 1; i <= 50; i++) {
-			m.setGlobal(new TransformNR(i, 0, 0));
-		}
-		awaitMatrix(matrix, 50);
-		for (int i = 51; i <= 100; i++) {
-			m.setGlobal(new TransformNR(i, 0, 0));
-		}
-		awaitMatrix(matrix, 100);
-		assertEquals(100, matrix.getTx(), 1e-6);
+		Manipulation manipulation = new Manipulation(matrix, new Vector3d(1, 1, 0), new TransformNR());
+		submitPausedBurst(manipulation, 1, 50);
+		runOnFx(() -> {
+			assertPose(matrix, 50);
+			assertEquals(1, manipulation.affineWritesForTest);
+		});
+		submitPausedBurst(manipulation, 51, 100);
+		runOnFx(() -> {
+			assertPose(matrix, 100);
+			assertEquals(2, manipulation.affineWritesForTest, "A drained burst must allow another pending write");
+		});
 	}
 
-
-	// Note: fireMove/listener dispatch is privately contained in the drag
-	// pipeline; the coalescing behavior above is the regression surface.
+	@Test
+	@Timeout(30)
+	void interleavedProductionAndFxDrainsApplyLatestPose() throws Exception {
+		Affine matrix = new Affine();
+		Manipulation manipulation = new Manipulation(matrix, new Vector3d(1, 1, 0), new TransformNR());
+		for (int batch = 0; batch < 10; batch++) {
+			final int latest = (batch + 1) * 10;
+			for (int i = batch * 10 + 1; i <= latest; i++)
+				manipulation.setGlobal(new TransformNR(i, i, i));
+			// An active FX consumer can drain several writes; only pending writes coalesce;
+			runOnFx(() -> assertPose(matrix, latest));
+		}
+	}
 }
