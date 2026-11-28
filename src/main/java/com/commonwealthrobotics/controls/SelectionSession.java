@@ -25,7 +25,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
-import org.eclipse.jgit.api.errors.GitAPIException;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.PluginType;
@@ -1769,7 +1768,9 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		try {
 			f = ScriptingEngine.fileFromGit("https://github.com/madhephaestus/CaDoodle-Example-Objects.git",
 					"materials_density.json");
-		} catch (GitAPIException | IOException e) {
+			if (!f.exists())
+				throw new Exception("Materials file must at leas exist!");
+		} catch (Exception e) {
 			Log.error(e);
 			return button;
 		}
@@ -1795,10 +1796,11 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		// --- Parse JSON with Gson ---
 		Gson gson = new Gson();
 		JsonObject root;
-		try (FileReader reader = new FileReader(f)) {
+		try {
+			FileReader reader = new FileReader(f);
 			root = gson.fromJson(reader, JsonObject.class);
 		} catch (Exception e) {
-			e.printStackTrace();
+			Log.error(e);
 			return new Button("Print Settings");
 		}
 
