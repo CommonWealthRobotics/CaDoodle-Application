@@ -1,0 +1,143 @@
+name: Build and release
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - '**'
+  pull_request:
+    branches:
+      - '**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Install and verify pinned JDK from jvm.json
+        run: |
+          JVM_SCRIPTS=BowlerStudio/libraries/bowler-script-kernel/JCSG/jvm
+          bash "$JVM_SCRIPTS/installJdk.sh"
+          JAVA_HOME="$HOME/bin/CaDoodle-ApplicationInstall/$(bash "$JVM_SCRIPTS/getJdkArchiveName.sh")"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "PATH=$JAVA_HOME/bin:$PATH" >> "$GITHUB_ENV"
+      - name: Install libraries and test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libasound2-dev libavcodec-dev libavformat-dev libavutil-dev libgl-dev libgtk-3-dev libpango1.0-dev libxtst-dev libgtk2.0-0 zip inkscape xvfb xauth
+          inkscape --version
+      - name: Set release OAuth key
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          OAUTH_SECRET: ${{ secrets.OAUTH_SECRET }}
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const source = 'BowlerStudio/src/main/java/com/neuronrobotics/bowlerstudio/NameGetter.java';
+          const contents = fs.readFileSync(source, 'utf8');
+          fs.writeFileSync(source, contents.replaceAll('REPLACE_ME', () => process.env.OAUTH_SECRET));
+          JS
+      - name: Set release version
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          RELEASE_VERSION: ${{ github.ref_name }}
+        run: |
+          printf 'app.name=CaDoodle\napp.version=%s\n' "$RELEASE_VERSION" > BowlerStudio/src/main/resources/com/neuronrobotics/bowlerstudio/build.properties
+      - name: Build
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            export VERSION_SEMVER="$GITHUB_REF_NAME"
+          fi
+          bash build.sh
+      - name: Run unit tests
+        run: xvfb-run -a -s '-screen 0 1024x768x24' ./gradlew test
+      - name: Copy release jar
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: cp build/libs/CaDoodle-Application.jar .
+      - name: Download Bowler kernel into CI
+        run: wget https://github.com/CommonWealthRobotics/bowler-script-kernel/releases/latest/download/bowler-kernel.jar
+      - name: Compile script
+        run: xvfb-run -a -s '-screen 0 1024x768x24' java --enable-preview -Dprism.verbose=true -Dprism.forceGPU=true -Xmx6500M -jar bowler-kernel.jar -g https://github.com/CommonWealthRobotics/CaDoodle-Git-Resources.git loadGit.groovy
+      - name: Zip results
+        run: |
+          cd "$HOME/Documents/bowler-workspace/gitcache/"
+          zip -r "$GITHUB_WORKSPACE/gitcache.zip" .
+      - name: Stage release inputs
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          mkdir -p release-inputs
+          cp CaDoodle-Application.jar gitcache.zip BowlerStudio/libraries/bowler-script-kernel/JCSG/jvm/jvm.json release-inputs/
+      - name: Upload release inputs
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-inputs
+          path: release-inputs/
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      RELEASE_VERSION: ${{ github.ref_name }}
+    steps:
+      - name: Download release inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-inputs
+      - name: Package release bundle
+        run: |
+          mkdir -p "CaDoodle-ApplicationInstall/$RELEASE_VERSION"
+          printf '%s\n' "$RELEASE_VERSION" > CaDoodle-ApplicationInstall/currentversion.txt
+          cp CaDoodle-Application.jar jvm.json gitcache.zip "CaDoodle-ApplicationInstall/$RELEASE_VERSION/"
+          zip -r CaDoodle-ApplicationInstall.zip CaDoodle-ApplicationInstall/
+      - name: Generate download analytics
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --slurp | jq 'add // []' > all_releases.json
+          jq '
+            . as $releases
+            | {
+                generated_at: (now | todate),
+                releases: (
+                  ($releases
+                    | map({
+                        (.tag_name): (
+                          reduce .assets[] as $a ({}; . + {($a.name): $a.download_count})
+                        )
+                      })
+                    | add) // {}
+                ),
+                totals_per_artifact: (
+                  (reduce ($releases[] | .assets[]) as $a ({}; .[$a.name] += $a.download_count)) // {}
+                ),
+                grand_total: (
+                  ([$releases[] | .assets[].download_count] | add) // 0
+                )
+              }
+          ' all_releases.json > download-analytics.json
+      - name: Publish release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          files: |
+            CaDoodle-Application.jar
+            jvm.json
+            gitcache.zip
+            CaDoodle-ApplicationInstall.zip
+            download-analytics.json
