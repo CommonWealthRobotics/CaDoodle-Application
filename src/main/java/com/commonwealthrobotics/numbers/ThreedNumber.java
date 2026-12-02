@@ -7,7 +7,6 @@ import com.neuronrobotics.bowlerstudio.assets.IFontSizeReciver;
 import com.neuronrobotics.bowlerstudio.physics.TransformFactory;
 import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
-import com.neuronrobotics.sdk.common.Log;
 
 import eu.mihosoft.vrl.v3d.Cube;
 import eu.mihosoft.vrl.v3d.Vector3d;
@@ -39,7 +38,7 @@ public class ThreedNumber {
 	private Affine workplaneOffset;
 	private TextField textField = new TextField("20.000");
 	private TransformNR positionPin;
-	private double mostRecentValue = 20;
+	private volatile double mostRecentValue = 20;
 
 	private Affine location = new Affine();
 	private Affine textOffset = new Affine();
@@ -59,7 +58,7 @@ public class ThreedNumber {
 	private double initialValue;
 	private int wholeDigits; // Allowed whole digits before the dot
 	private char decimalSeparator = '.';
-	public boolean canceled = false; // Edit was canceled, keep old value
+	public volatile boolean canceled = false; // Edit was canceled, keep old value
 	private MeshView mesh = new Cube(1, 1, 1).toCSG().setColor(Color.GREY).getMesh();
 	private PhongMaterial material;
 	private Affine alignLoc = new Affine();
@@ -129,7 +128,8 @@ public class ThreedNumber {
 		FontSizeManager.addListener(new IFontSizeReciver() {
 			@Override
 			public void fontSizeChange(int tmp) {
-				textField.setStyle("-fx-padding: 0; -fx-alignment: center; " + "-fx-font-size: " + tmp + "pt");
+				BowlerStudio.runLater(() -> textField
+						.setStyle("-fx-padding: 0; -fx-alignment: center; " + "-fx-font-size: " + tmp + "pt"));
 			}
 		});
 		// Regular expression: -aaaa.bbb, digitsin "aaaa" is defined in wholeDigits
@@ -159,6 +159,13 @@ public class ThreedNumber {
 		});
 
 		textField.setTextFormatter(textFormatter);
+		textField.textProperty().addListener((observable, oldText, newText) -> {
+			String value = newText.replace(',', '.');
+			// The formatter permits these incomplete edits; retain the last numeric value
+			if (value.isEmpty() || value.equals("-") || value.equals(".") || value.equals("-."))
+				return;
+			setMostRecentValue(Double.parseDouble(value) + getMyOffset());
+		});
 		textField.prefWidthProperty().bind(
 				textField.textProperty().length().multiply(7.0 / 12.0 * FontSizeManager.getDefaultSize()).add(20));
 		textField.setOnKeyPressed(event -> {
@@ -168,19 +175,14 @@ public class ThreedNumber {
 
 			if (event.getCode() == KeyCode.ESCAPE) {
 				event.consume();
-				canceled = true;
-				new Thread(() -> {
-					runEnter();
-				}).start();
+				runEnter(true);
 
 				return;
 			}
 
 			if (event.getCode() == KeyCode.ENTER) {
 				event.consume();
-				new Thread(() -> {
-					runEnter();
-				}).start();
+				runEnter(false);
 
 				return;
 			}
@@ -249,16 +251,14 @@ public class ThreedNumber {
 		return textField.isFocused();
 	}
 
-	private void runEnter() {
-
-		// If value didn't change, report operation canceled, prevents save
-		if (Math.abs(getMostRecentValue() - initialValue) < 1e-6) {
-			canceled = true;
-			Log.debug("\n\nValue not changed, rejecting " + getMostRecentValue() + " for " + initialValue);
-		}
-		BowlerStudio.runLater(this::hide);
+	private void runEnter(boolean cancelRequested) {
+		canceled = cancelRequested;
 		validate();
-		onChange.run();
+		if (!canceled && Math.abs(mostRecentValue - initialValue) < 1e-6)
+			return;
+		hide();
+		// Commit UI state before dispatch; callbacks may wait for model operations
+		new Thread(onChange, "3D number change").start();
 	}
 
 	private void validate() {
@@ -273,7 +273,8 @@ public class ThreedNumber {
 			setMostRecentValue(Double.parseDouble(t) + getMyOffset());
 		} catch (NumberFormatException ex) {
 			com.neuronrobotics.sdk.common.Log.error(ex);
-			setValue(getMostRecentValue());
+			canceled = true;
+			textField.setText(String.format(Locale.getDefault(), "%.3f", mostRecentValue - getMyOffset()));
 		}
 	}
 
@@ -304,16 +305,20 @@ public class ThreedNumber {
 	}
 
 	public void hide() {
-		textField.setVisible(false);
-		mesh.setVisible(false);
+		BowlerStudio.runLater(() -> {
+			textField.setVisible(false);
+			mesh.setVisible(false);
+		});
 	}
 
 	public void show() {
-		initialValue += 0.0; // Kill -0.000
-		initialValue = getMostRecentValue();
-		setValue(initialValue);
-		textField.setVisible(true);
-		mesh.setVisible(true);
+		BowlerStudio.runLater(() -> {
+			initialValue += 0.0; // Kill -0.000
+			initialValue = getMostRecentValue();
+			setValue(initialValue);
+			textField.setVisible(true);
+			mesh.setVisible(true);
+		});
 	}
 
 	public void threeDTarget(double w, double h, double zo, TransformNR pp, TransformNR c, TransformNR textOff,
@@ -428,7 +433,9 @@ public class ThreedNumber {
 	}
 
 	public double getMostRecentValue() {
-		validate();
+		// Workers consume the captured value; only FX may read the text field
+		if (Platform.isFxApplicationThread())
+			validate();
 		return mostRecentValue;
 	}
 
@@ -441,6 +448,6 @@ public class ThreedNumber {
 	}
 
 	public void mouseTransparent(boolean b) {
-		textField.setMouseTransparent(b);
+		BowlerStudio.runLater(() -> textField.setMouseTransparent(b));
 	}
 }

@@ -529,6 +529,9 @@ public class ControlSprites {
 			new Exception("ALIGN STATE DISABLED; cancellation caller stack trace").printStackTrace();
 		align.cancel();
 		mirror.cancel();
+		rotationManager.resetSelected();
+		if (getMode() == SpriteDisplayMode.Rotating)
+			setMode(SpriteDisplayMode.Default);
 		if (alignDisabled)
 			applyDisplayMode();
 	}
@@ -918,6 +921,7 @@ public class ControlSprites {
 		footprint.setVisible(false);
 		zOffset.hide();
 		scaleSession.hide();
+		rotationManager.hide();
 		session.hideHalos();
 	}
 

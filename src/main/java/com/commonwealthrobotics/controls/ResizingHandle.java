@@ -211,7 +211,8 @@ public class ResizingHandle {
 	}
 
 	private void resetColor() {
-		material.setDiffuseColor(currentColor());
+		Color color = currentColor();
+		BowlerStudio.runLater(() -> material.setDiffuseColor(color));
 	}
 
 	private Color currentColor() {

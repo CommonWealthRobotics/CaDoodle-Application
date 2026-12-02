@@ -7,6 +7,8 @@ import java.util.List;
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.RulerManager;
 import com.commonwealthrobotics.controls.SelectionSession;
+import com.neuronrobotics.bowlerstudio.BowlerStudio;
+import com.neuronrobotics.bowlerstudio.physics.TransformFactory;
 import com.neuronrobotics.sdk.addons.kinematics.math.EulerAxis;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
@@ -57,12 +59,11 @@ public class RotationSessionManager {
 	}
 
 	public void hide() {
-		for (RotationHandle r : handles) {
-			r.handle.setVisible(false);
-			r.controlCircle.setVisible(false);
-			r.arc.setVisible(false);
-			r.TDnumber.hide();
-		}
+		BowlerStudio.runLater(() -> {
+			resetSelected();
+			for (RotationHandle r : handles)
+				r.handle.setVisible(false);
+		});
 	}
 
 	public void show(boolean lock) {
@@ -71,7 +72,8 @@ public class RotationSessionManager {
 
 	public void updateControls(double screenW, double screenH, double zoom, double az, double el, double x, double y,
 			double z, List<String> selectedCSG, Bounds b, TransformNR cf, double cameraFieldOfView, double zoomScale) {
-		if (initializeRequest) {
+		boolean rotating = handles.stream().anyMatch(RotationHandle::isSelected);
+		if (initializeRequest && !rotating) {
 			initializeRequest = false;
 			for (RotationHandle r : handles) {
 				r.getImageSet().setVisible(true);
@@ -97,8 +99,11 @@ public class RotationSessionManager {
 	}
 
 	public void resetSelected() {
-		for (RotationHandle r : handles)
-			r.setSelected(false);
+		BowlerStudio.runLater(() -> {
+			for (RotationHandle r : handles)
+				r.setSelected(false);
+			TransformFactory.nrToAffine(new TransformNR(), viewRotation);
+		});
 	}
 
 	public boolean isFocused() {

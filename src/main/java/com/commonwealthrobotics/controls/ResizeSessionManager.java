@@ -9,7 +9,6 @@ import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.SelectionSession.MeshHolder;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BoundsComputFailure;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Resize;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
@@ -1314,12 +1313,8 @@ public class ResizeSessionManager {
 	public Bounds getBounds() {
 		if (anySelected() || session.getSelected().size() == 0)
 			return getBoundsDynamic();
-		try {
-			return session.getSellectedBounds();
-		} catch (BoundsComputFailure e) {
-			Log.error(e);
-		}
-		return getBoundsDynamic();
+		// threeDTarget supplies selection bounds computed by the session worker;
+		return bounds;
 	}
 
 	public Bounds getBoundsDynamic() {

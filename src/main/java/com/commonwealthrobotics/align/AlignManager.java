@@ -3,8 +3,8 @@ package com.commonwealthrobotics.align;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.controls.SelectionSession;
@@ -32,17 +32,13 @@ public class AlignManager {
 	AlignRadioSet frontBack;
 	AlignRadioSet leftRight;
 	AlignRadioSet upDown;
-	Align operation = null;
+	volatile Align operation = null;
+	private final AtomicLong targetRequest = new AtomicLong();
 	private ArrayList<CSG> toAlign = new ArrayList<CSG>();
 	private SelectionSession session;
 	private boolean alignemntSelected = false;
 	private HashMap<CSG, MeshHolder> meshes;
 	private HashMap<CSG, EventHandler<? super MouseEvent>> events = new HashMap<CSG, EventHandler<? super MouseEvent>>();
-	private double screenW;
-	private double screenH;
-	private double zoom;
-	private TransformNR cf;
-	private Bounds b;
 	private ActiveProject ap;
 
 	public AlignManager(SelectionSession session, Affine move, Affine workplaneOffset, ActiveProject ap) {
@@ -84,30 +80,33 @@ public class AlignManager {
 
 	public void threeDTarget(double w, double h, double z, Bounds bo, TransformNR c,
 			HashMap<String, Bounds> inWorkplaneBounds, double zoomScale) {
-		this.screenW = w;
-		this.screenH = h;
-		this.zoom = z;
-		this.b = bo;
-		this.cf = c;
-		updateHandles(inWorkplaneBounds, zoomScale);
-
+		final long request = targetRequest.incrementAndGet();
+		final Align currentOperation = operation;
+		if (currentOperation == null) {
+			applyTargets(w, h, z, bo, c, zoomScale);
+			return;
+		}
+		final Align snapshot = currentOperation.copy();
+		final List<CSG> selected = new ArrayList<>(session.getSelected());
+		if (selected.isEmpty())
+			return;
+		session.submit(() -> {
+			try {
+				Bounds targetBounds = snapshot.getBounds(selected, inWorkplaneBounds);
+				BowlerStudio.runLater(() -> {
+					if (targetRequest.get() == request && operation == currentOperation)
+						applyTargets(w, h, z, targetBounds, c, zoomScale);
+				});
+			} catch (BoundsComputFailure e) {
+				Log.error(e);
+			}
+		});
 	}
 
-	private void updateHandles(HashMap<String, Bounds> inWorkplaneBounds, double zoomScale) {
-		if (operation != null)
-			try {
-				LinkedHashSet<CSG> selected = session.getSelected();
-				if (selected.size() < 1)
-					return;
-				b = operation.getBounds(new ArrayList<CSG>(selected), inWorkplaneBounds);
-			} catch (BoundsComputFailure e) {
-				// Log.error(e);;
-				return;
-			}
-		frontBack.threeDTarget(screenW, screenH, zoom, b, cf, zoomScale);
-		leftRight.threeDTarget(screenW, screenH, zoom, b, cf, zoomScale);
-		upDown.threeDTarget(screenW, screenH, zoom, b, cf, zoomScale);
-
+	private void applyTargets(double w, double h, double z, Bounds bounds, TransformNR camera, double zoomScale) {
+		frontBack.threeDTarget(w, h, z, bounds, camera, zoomScale);
+		leftRight.threeDTarget(w, h, z, bounds, camera, zoomScale);
+		upDown.threeDTarget(w, h, z, bounds, camera, zoomScale);
 	}
 
 	public List<Node> getElements() {
@@ -150,7 +149,7 @@ public class AlignManager {
 					return;
 				operation.setBounds(Arrays.asList(c.getName()));
 				recompute(null, inWorkplaneBounds);
-				updateHandles(inWorkplaneBounds, 1);
+				session.updateControls();
 			};
 			BowlerStudio.runLater(() -> mv.addEventFilter(MouseEvent.MOUSE_CLICKED, eventFilter));
 			events.put(c, eventFilter);
@@ -178,6 +177,7 @@ public class AlignManager {
 	}
 
 	public void cancel() {
+		targetRequest.incrementAndGet();
 
 		com.neuronrobotics.sdk.common.Log.debug("Align canceled here");
 		// Remove the click filters first, while toAlign still holds the targets.
