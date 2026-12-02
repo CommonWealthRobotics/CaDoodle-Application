@@ -38,10 +38,8 @@ import javafx.scene.Group;
 import javafx.scene.layout.Pane;
 import javafx.scene.Node;
 import javafx.scene.image.WritableImage;
-import javafx.scene.paint.Color;
 import javafx.scene.shape.CullFace;
 import javafx.scene.shape.MeshView;
-import javafx.scene.shape.Rectangle;
 import javafx.scene.transform.Affine;
 import javafx.scene.transform.Scale;
 import javafx.geometry.Point2D;
@@ -65,9 +63,7 @@ public class ControlSprites {
 	private RotationSessionManager rotationManager;
 	private AlignManager align;
 	private MirrorSessionManager mirror;
-	private Rectangle footprint = new Rectangle(100, 100, new Color(0, 0, 1, 0.25));
-	// private Rectangle bottomDimensions = new Rectangle(100,100,new
-	// Color(0,0,1,0.25));
+	private final FootprintMesh footprint;
 	private Affine workplaneOffset = new Affine();
 	private MoveUpArrow upArrow;
 	private DottedLine frontLine = new DottedLine(SIZE_OF_DOT, NUMBER_OF_MM_PER_DOT, workplaneOffset);
@@ -106,7 +102,7 @@ public class ControlSprites {
 	private Point3D startingPosition3D;
 	private double objectHeight = 0;
 	private double cameraFovDegrees;
-	private Affine zMoveOffsetFootprint;
+	private final Affine zMoveOffsetFootprint = new Affine();
 	private double zoomScale;
 
 	public void setSnapGrid(double snapGridValue) {
@@ -151,8 +147,7 @@ public class ControlSprites {
 		this.manipulation = m;
 		this.ap = ap;
 
-		// Prevent Z-fighting of footprint and work plane
-		footprint.setDepthTest(DepthTest.DISABLE);
+		footprint = new FootprintMesh(zMoveOffsetFootprint, selection, workplaneOffset);
 
 		// this.xyMove = mov;
 		ap.addListener(new ICaDoodleStateUpdate() {
@@ -203,7 +198,6 @@ public class ControlSprites {
 			xymoving = false;
 		});
 
-		zMoveOffsetFootprint = new Affine();
 		zMoveManipulator = new Manipulation(selection, new Vector3d(0, 0, 1), new TransformNR(),
 				this::sendNewWorldPosition, true, false);
 		zMoveManipulator.setFrameOfReference(() -> ap.get().getWorkplane());
@@ -256,11 +250,6 @@ public class ControlSprites {
 			l.getTransforms().add(selection);
 			l.setMouseTransparent(true);
 		}
-
-		footprint.getTransforms().add(zMoveOffsetFootprint);
-		footprint.getTransforms().add(selection);
-		footprint.getTransforms().add(workplaneOffset);
-		footprint.setMouseTransparent(true);
 
 		Runnable updateLines = () -> {
 			updateLines();
@@ -437,13 +426,10 @@ public class ControlSprites {
 		BowlerStudio.runLater(() -> {
 			engine.addTransparentorkplaneNode(footprint);
 			for (Node r : allElems) {
-				if (r == null)
+				if (r == null || r == footprint)
 					continue;
 				if (MeshView.class.isInstance(r))
 					((MeshView) r).setCullFace(CullFace.BACK);
-
-				if (r == footprint)
-					continue;
 
 				if (DottedLine.class.isInstance(r))
 					linesGroupp.getChildren().add(r);
@@ -634,10 +620,7 @@ public class ControlSprites {
 			}
 
 			// Set footprint of shape
-			footprint.setHeight(Math.abs(max.y - min.y));
-			footprint.setWidth(Math.abs(max.x - min.x));
-			footprint.setX(Math.min(min.x, max.x));
-			footprint.setY(Math.min(min.y, max.y));
+			footprint.setFootprint(min.x, min.y, max.x, max.y);
 
 			// double lineScale = 2 * (-zoom / 1000);
 			// double lineEndOffsetY = 0; // Math.min(5 * lineScale, max.y - min.y);
