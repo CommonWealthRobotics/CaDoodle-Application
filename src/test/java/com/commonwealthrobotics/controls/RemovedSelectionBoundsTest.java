@@ -34,7 +34,6 @@ import eu.mihosoft.vrl.v3d.Cube;
 import javafx.application.Platform;
 import javafx.scene.Group;
 import javafx.scene.Node;
-import javafx.scene.shape.Rectangle;
 import javafx.scene.transform.Affine;
 
 class RemovedSelectionBoundsTest {
@@ -118,7 +117,7 @@ class RemovedSelectionBoundsTest {
 		final LinkedHashSet<CSG> selected = new LinkedHashSet<>();
 		final ControlSpriteState state = new ControlSpriteState();
 		final ControlSprites controls = mock(ControlSprites.class, CALLS_REAL_METHODS);
-		final Rectangle footprint = new Rectangle(10, 10);
+		final FootprintMesh footprint = new FootprintMesh();
 		final DottedLine line = new DottedLine(0.5, 1, new Affine());
 		final Group root = new Group(footprint, line);
 
