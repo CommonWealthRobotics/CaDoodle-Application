@@ -24,6 +24,7 @@ import javafx.event.EventHandler;
 import javafx.scene.Group;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.paint.Color;
@@ -49,7 +50,6 @@ public class RotationHandle {
 	private Affine handlePlanarOffset = new Affine();
 	private Affine arcPlanerOffset = new Affine();
 
-	private boolean rotationStarted = false;
 	private double StartAngle = 0;
 	private double currentAngle = 0;
 	private Bounds bounds;
@@ -101,6 +101,8 @@ public class RotationHandle {
 
 		controlCircle.setImage(fullcircleImage);
 		controlCircle.setVisible(false);
+		controlCircle.setMouseTransparent(true);
+		arc.setMouseTransparent(true);
 
 		handle.addEventFilter(MouseEvent.MOUSE_ENTERED, ev -> {
 			if (!moveLock)
@@ -112,18 +114,18 @@ public class RotationHandle {
 
 		EventHandler<? super MouseEvent> eventFilter = ev -> {
 			handle.setImage(rotateImage);
-			if (!rotationStarted)
+			if (!selected)
 				controlCircle.setVisible(false);
 		};
 		handle.addEventFilter(MouseEvent.MOUSE_EXITED, eventFilter);
 		imageSet.addEventFilter(MouseEvent.MOUSE_EXITED, eventFilter);
 
 		EventHandler<? super MouseEvent> pressedEvent = ev -> {
+			if (ev.getButton() != MouseButton.PRIMARY || (!selected && ev.getTarget() != handle))
+				return;
 			if (moveLock)
 				return;
-
-			selected = true;
-			rotationStarted = true;
+			setSelected(true);
 			startAngleFound = false;
 			com.neuronrobotics.sdk.common.Log.info("Handle clicked");
 			rotationSessionManager.hideOthers(this);
@@ -142,25 +144,16 @@ public class RotationHandle {
 		};
 
 		imageSet.addEventFilter(MouseEvent.MOUSE_PRESSED, pressedEvent);
-		// controlCircle.addEventFilter(MouseEvent.MOUSE_PRESSED, eventFilter);
-		imageSet.setPickOnBounds(true);
+		imageSet.setPickOnBounds(false);
 
 		EventHandler<? super MouseEvent> released = event -> {
-			//			if (!flagSaveChange) {
-			//				// No drag happened — still tear down state so the next press works
-			//				session.setMode(SpriteDisplayMode.Default);
-			//				controlCircle.setVisible(false);
-			//				arc.setVisible(false);
-			//				selected = false;
-			//				rotationStarted = false;
-			//				TDnumber.mouseTransparent(false);
-			//				return;
-			//			}
-			if (startAngleFound)
+			if (selected && startAngleFound)
 				runSaveAndReset();
 		};
 
 		EventHandler<? super MouseEvent> dragged = event -> {
+			if (!selected)
+				return;
 
 			if (event.getPickResult().getIntersectedNode() == controlCircle) {
 				if (!startAngleFound) {
@@ -216,10 +209,7 @@ public class RotationHandle {
 
 	private void runSaveAndReset() {
 		session.setMode(SpriteDisplayMode.Default);
-		controlCircle.setVisible(false);
-		arc.setVisible(false);
-		selected = false;
-		rotationStarted = false;
+		setSelected(false);
 		TransformNR toUpdate = rotAtCenter.copy();
 
 		BowlerStudio.runLater(() -> TransformFactory.nrToAffine(new TransformNR(), viewRotation));
@@ -232,7 +222,7 @@ public class RotationHandle {
 	private void setSweepAngle(double c) {
 
 		// Set the type to ROUND to create a wedge shape
-		arc.setType(ArcType.ROUND);
+		BowlerStudio.runLater(() -> arc.setType(ArcType.ROUND));
 
 		// divide the angle in 2 and aply it twice avaoids Euler singularities
 		TransformNR update = new TransformNR(new RotationNR(axis, -c / 2));
@@ -372,9 +362,21 @@ public class RotationHandle {
 	}
 
 	public void setSelected(boolean selected) {
-		this.selected = selected;
-		if (!selected)
-			rotationStarted = false;
+		BowlerStudio.runLater(() -> {
+			this.selected = selected;
+			controlCircle.setMouseTransparent(!selected);
+			if (!selected) {
+				startAngleFound = false;
+				flagSaveChange = false;
+				StartAngle = 0;
+				currentAngle = 0;
+				controlCircle.setVisible(false);
+				arc.setVisible(false);
+				handle.setImage(rotateImage);
+				TDnumber.hide();
+				TDnumber.mouseTransparent(false);
+			}
+		});
 	}
 
 	public boolean isFocused() {

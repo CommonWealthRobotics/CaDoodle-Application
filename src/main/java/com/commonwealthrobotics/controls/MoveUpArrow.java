@@ -11,6 +11,7 @@ import javafx.scene.transform.Scale;
 import javafx.geometry.Point3D;
 
 import com.neuronrobotics.bowlerkernel.Bezier3d.Manipulation;
+import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.sdk.common.Log;
 
 public class MoveUpArrow {
@@ -106,7 +107,8 @@ public class MoveUpArrow {
 	}
 
 	private void resetColor() {
-		material.setDiffuseColor(getColor());
+		Color resetColor = getColor();
+		BowlerStudio.runLater(() -> material.setDiffuseColor(resetColor));
 	}
 
 	private Color getColor() {

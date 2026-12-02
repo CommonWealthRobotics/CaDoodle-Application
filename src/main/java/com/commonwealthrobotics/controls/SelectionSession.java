@@ -71,7 +71,6 @@ import eu.mihosoft.vrl.v3d.Bounds;
 import eu.mihosoft.vrl.v3d.CSG;
 import eu.mihosoft.vrl.v3d.MissingManipulatorException;
 import eu.mihosoft.vrl.v3d.Plane;
-import eu.mihosoft.vrl.v3d.Transform;
 import eu.mihosoft.vrl.v3d.Vector3d;
 import eu.mihosoft.vrl.v3d.parametrics.CSGDatabaseInstance;
 import eu.mihosoft.vrl.v3d.parametrics.IParameterChanged;
@@ -1372,15 +1371,19 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 					Log.debug("NOT Setup Move Starting point because " + pickedNode + " is not " + meshView);
 				}
 
-				// Inform the controls about the total selected object(s) height
-				submit(() -> {
-					if (getSelected().size() > 0)
+				List<CSG> heightSelection = getCurrentStateSelected();
+				if (!heightSelection.isEmpty())
+					submit(() -> {
 						try {
-							getControls().setObjectHeight(getSellectedBounds().getTotalZ());
-						} catch (Exception ex) {
+							double height = getSellectedBounds(heightSelection).getTotalZ();
+							BowlerStudio.runLater(() -> {
+								if (heightSelection.equals(getCurrentStateSelected()))
+									getControls().setObjectHeight(height);
+							});
+						} catch (BoundsComputFailure ex) {
 							Log.error(ex);
 						}
-				});
+					});
 				event.consume();
 			}
 		});
@@ -2361,11 +2364,6 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		fireSelectionChanged();
 		// Log.error(new Exception("selectAllFromCurrentState"));
 		if (getSelected().size() > 0) {
-			try {
-				getSellectedBounds();
-			} catch (BoundsComputFailure e) {
-				Log.error(e);
-			}
 			BowlerStudio.runLater(() -> {
 				updateControlsDisplayOfSelected();
 				setKeyBindingFocus();
@@ -2825,30 +2823,18 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		submit(() -> {
 			List<CSG> selectedCSG = getSelectedCSG(selectedSnapshot);
-			List<CSG> cur = getCurrentStateSelected();
-			Platform.runLater(() -> {
+			if (selectedCSG.isEmpty() || moveLock())
+				return;
+			TransformNR orientation = new TransformNR(RotationNR.getRotationZ(90)).times(wp.inverse());
+			Bounds bounds = selectedCSG.get(0).transformed(TransformFactory.nrToCSG(orientation)).getBounds();
+			Vector3d center = bounds.getCenter();
+			TransformNR copy = new TransformNR(-center.x, -center.y, -bounds.getMin().z).times(orientation);
+			BowlerStudio.runLater(() -> {
 
 				if (!moveLock()) {
-					com.neuronrobotics.sdk.common.Log.debug("On Cruise");
-					CSG indicator = selectedCSG.get(0);
-					// if (selectedCSG.size() > 1)
-					// indicator = CSG.unionAll(selectedCSG);
-
-					List<String> seleectedNames = selectedSnapshot();
-					TransformNR o = new TransformNR(RotationNR.getRotationZ(90));
-
-					TransformNR g = o.times(wp.inverse());
-					Transform tf = TransformFactory.nrToCSG(g);
-					Bounds bounds = indicator.transformed(tf).getBounds();
-					Vector3d center = bounds.getCenter();
-					TransformNR b = new TransformNR(-center.x, -center.y, -bounds.getMin().z);
-					g = b.times(g);
-
+					List<String> seleectedNames = selectedSnapshot;
 					Affine gemoAffine = new Affine();
-					TransformNR copy = g.copy();
-					BowlerKernel.runLater(() -> {
-						TransformFactory.nrToAffine(copy, gemoAffine);
-					});
+					TransformFactory.nrToAffine(copy, gemoAffine);
 
 					for (CSG c : selectedCSG) {
 						MeshHolder meshHolder = getMeshes().get(c);
