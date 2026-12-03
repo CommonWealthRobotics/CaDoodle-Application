@@ -67,6 +67,23 @@ class ResizeSessionValidationTest {
 	}
 
 	@Test
+	void numericResizeSynchronizesCornersAndPreservesNegativeDimensions() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			when(f.frontMid.handle.isSelected()).thenReturn(true);
+			f.manager.addResizeListener(f.frontMid.handle, event -> {
+				throw new AssertionError("Numeric batches must not preview partial handle updates");
+			});
+			f.manager.set(-0.001, 30, 40);
+			assertEquals(-0.001, f.manager.getBoundsDynamic().getTotalX(), 1e-9);
+			assertEquals(-0.001, f.rightFront.handle.getCurrentInReferenceFrame().getX(), 1e-9);
+			assertEquals(30, f.leftRear.handle.getCurrentInReferenceFrame().getY(), 1e-9);
+			assertEquals(-0.0005, f.topCenter.handle.getCurrentInReferenceFrame().getX(), 1e-9);
+			verify(f.save).run();
+		});
+	}
+
+	@Test
 	void previewFactorsAreValidatedInsteadOfClamped() {
 		ResizeSessionManager manager = mock(ResizeSessionManager.class, CALLS_REAL_METHODS);
 		assertEquals(-0.00001, manager.notZero(-0.00001));
@@ -192,6 +209,8 @@ class ResizeSessionValidationTest {
 			List<TransformNR> accepted = f.snapshot();
 			f.frontMid.handle.manipulator.setInReferenceFrame(-20, 0, 0);
 			f.assertSnapshot(accepted);
+			f.frontMid.handle.manipulator.setInReferenceFrame(-25, 0, 0);
+			assertEquals(-5, f.manager.getBoundsDynamic().getTotalX(), 1e-9);
 			verify(f.save, never()).run();
 		});
 	}

@@ -117,7 +117,7 @@ public class ResizeSessionManager {
 
 	void addResizeListener(ResizingHandle handle, EventHandler<MouseEvent> listener) {
 		handle.manipulator.addEventListener(event -> {
-			if (restoringResize)
+			if (restoringResize || applyingNumericResize)
 				return;
 			try {
 				if (beingUpdated == handle && originalBounds != null) {
@@ -1445,6 +1445,9 @@ public class ResizeSessionManager {
 				ResizeValidation.requireSourceBounds(bounds);
 				double scale = z / bounds.getTotalZ();
 				ResizeValidation.requireScaledDimensions(bounds, scale, scale, scale);
+			} else {
+				ResizeValidation.requireSpan(current.getMinX(), current.getMaxX());
+				ResizeValidation.requireSpan(current.getMinY(), current.getMaxY());
 			}
 			return;
 		}
@@ -1460,7 +1463,41 @@ public class ResizeSessionManager {
 		} else if (uniformX && (frontSelected() || rearSelected())) {
 			double scale = x / current.getTotalX();
 			ResizeValidation.requireScaledDimensions(current, scale, scale, scale);
+		} else {
+			ResizeValidation.requireSpan(current.getMinZ(), current.getMaxZ());
 		}
+	}
+
+	private void saveNumeric(ResizingHandle source) {
+		TransformNR rear = rightRear.getCurrentInReferenceFrame();
+		TransformNR front = leftFront.getCurrentInReferenceFrame();
+		TransformNR top = topCenter.getCurrentInReferenceFrame();
+		try {
+			ResizeValidation.requireSpan(rear.getX(), front.getX());
+			ResizeValidation.requireSpan(rear.getY(), front.getY());
+			ResizeValidation.requireSpan(objectBottomZ, top.getZ());
+		} catch (IllegalArgumentException failure) {
+			rejectResize(failure);
+			return;
+		}
+		double centerX = rear.getX() / 2 + front.getX() / 2;
+		double centerY = rear.getY() / 2 + front.getY() / 2;
+		double cornerZ = rear.getZ();
+		placeNumericHandle(rightRear, rear.getX(), rear.getY(), rear.getZ());
+		placeNumericHandle(leftFront, front.getX(), front.getY(), front.getZ());
+		placeNumericHandle(rightFront, front.getX(), rear.getY(), cornerZ);
+		placeNumericHandle(leftRear, rear.getX(), front.getY(), cornerZ);
+		placeNumericHandle(frontMid, front.getX(), centerY, cornerZ);
+		placeNumericHandle(rearMid, rear.getX(), centerY, cornerZ);
+		placeNumericHandle(leftMid, centerX, front.getY(), cornerZ);
+		placeNumericHandle(rightMid, centerX, rear.getY(), cornerZ);
+		placeNumericHandle(topCenter, centerX, centerY, top.getZ());
+		source.manipulator.fireSaveSynchronous();
+	}
+
+	private void placeNumericHandle(ResizingHandle handle, double x, double y, double z) {
+		handle.manipulator.setInReferenceFrame(0, 0, 0);
+		handle.setInReferenceFrame(x, y, z);
 	}
 
 	public void set(double x, double y, double z) throws NowFXThreadException {
@@ -1480,7 +1517,7 @@ public class ResizeSessionManager {
 					TransformNR tcC = topCenter.getCurrentInReferenceFrame();
 					uniformScalingZ(tcC);
 				}
-				topCenter.manipulator.fireSaveSynchronous();
+				saveNumeric(topCenter);
 				return;
 			}
 			boolean deltaX = Math.abs(b.getTotalX() - x) > Plane.getEPSILON();
@@ -1514,11 +1551,11 @@ public class ResizeSessionManager {
 					double gsFinal = gs + 1.0;
 					topCenter.setInReferenceFrame(0, 0, b.getMinZ() + b.getTotalZ() * gsFinal);
 					if (leftFront.isSelected())
-						leftFront.manipulator.fireSaveSynchronous();
+						saveNumeric(leftFront);
 					else if (leftRear.isSelected())
-						leftRear.manipulator.fireSaveSynchronous();
+						saveNumeric(leftRear);
 					else if (leftMid.isSelected())
-						leftMid.manipulator.fireSaveSynchronous();
+						saveNumeric(leftMid);
 				}
 				return;
 			}
@@ -1541,11 +1578,11 @@ public class ResizeSessionManager {
 					double gsFinal = gs + 1.0;
 					topCenter.setInReferenceFrame(0, 0, b.getMinZ() + b.getTotalZ() * gsFinal);
 					if (rightFront.isSelected())
-						rightFront.manipulator.fireSaveSynchronous();
+						saveNumeric(rightFront);
 					else if (rightRear.isSelected())
-						rightRear.manipulator.fireSaveSynchronous();
+						saveNumeric(rightRear);
 					else if (rightMid.isSelected())
-						rightMid.manipulator.fireSaveSynchronous();
+						saveNumeric(rightMid);
 				}
 				return;
 			}
@@ -1563,11 +1600,11 @@ public class ResizeSessionManager {
 					double gsFinal = gs + 1.0;
 					topCenter.setInReferenceFrame(0, 0, b.getMinZ() + b.getTotalZ() * gsFinal);
 					if (leftRear.isSelected())
-						leftRear.manipulator.fireSaveSynchronous();
+						saveNumeric(leftRear);
 					else if (rightRear.isSelected())
-						rightRear.manipulator.fireSaveSynchronous();
+						saveNumeric(rightRear);
 					else if (rearMid.isSelected())
-						rearMid.manipulator.fireSaveSynchronous();
+						saveNumeric(rearMid);
 
 				}
 				return;
@@ -1586,11 +1623,11 @@ public class ResizeSessionManager {
 					double gsFinal = gs + 1.0;
 					topCenter.setInReferenceFrame(0, 0, b.getMinZ() + b.getTotalZ() * gsFinal);
 					if (leftFront.isSelected())
-						leftFront.manipulator.fireSaveSynchronous();
+						saveNumeric(leftFront);
 					else if (rightFront.isSelected())
-						rightFront.manipulator.fireSaveSynchronous();
+						saveNumeric(rightFront);
 					else if (frontMid.isSelected())
-						frontMid.manipulator.fireSaveSynchronous();
+						saveNumeric(frontMid);
 
 				}
 				return;
@@ -1618,7 +1655,7 @@ public class ResizeSessionManager {
 				beingUpdated = leftFront;
 				com.neuronrobotics.sdk.common.Log.error("leftFront resize");
 				leftFront.manipulator.setInReferenceFrame(x - b.getTotalX(), (y - b.getTotalY()), 0);
-				leftFront.manipulator.fireSaveSynchronous();
+				saveNumeric(leftFront);
 				return;
 			}
 
@@ -1630,7 +1667,7 @@ public class ResizeSessionManager {
 				leftRear.manipulator.setInReferenceFrame(lr_x, lr_y, 0);
 				leftFront.manipulator.setInReferenceFrame(leftFront.manipulator.getCurrentPose().getX(), lr_y, 0);
 				rightRear.manipulator.setInReferenceFrame(lr_x, rightRear.manipulator.getCurrentPose().getY(), 0);
-				leftRear.manipulator.fireSaveSynchronous();
+				saveNumeric(leftRear);
 				return;
 			}
 
@@ -1642,14 +1679,14 @@ public class ResizeSessionManager {
 				rightFront.manipulator.setInReferenceFrame(rf_x, rf_y, 0);
 				rightRear.manipulator.setInReferenceFrame(rightRear.manipulator.getCurrentPose().getX(), rf_y, 0);
 				leftFront.manipulator.setInReferenceFrame(rf_x, leftFront.manipulator.getCurrentPose().getY(), 0);
-				rightFront.manipulator.fireSaveSynchronous();
+				saveNumeric(rightFront);
 				return;
 			}
 
 			if (rightRear.isSelected()) {
 				beingUpdated = rightRear;
 				rightRear.manipulator.setInReferenceFrame(-(x - b.getTotalX()), -(y - b.getTotalY()), 0);
-				rightRear.manipulator.fireSaveSynchronous();
+				saveNumeric(rightRear);
 				return;
 			}
 
@@ -1659,7 +1696,7 @@ public class ResizeSessionManager {
 				com.neuronrobotics.sdk.common.Log.error("frontMid resize (X only)");
 				frontMid.manipulator.setInReferenceFrame(x - b.getTotalX(), 0, 0);
 				leftFront.manipulator.setInReferenceFrame(x - b.getTotalX(), (y - b.getTotalY()), 0);
-				frontMid.manipulator.fireSaveSynchronous();
+				saveNumeric(frontMid);
 				return;
 			}
 
@@ -1668,7 +1705,7 @@ public class ResizeSessionManager {
 				com.neuronrobotics.sdk.common.Log.error("rearMid resize (X only)");
 				rearMid.manipulator.setInReferenceFrame(-(x - b.getTotalX()), 0, 0);
 				rightRear.manipulator.setInReferenceFrame(-(x - b.getTotalX()), -(y - b.getTotalY()), 0);
-				rearMid.manipulator.fireSaveSynchronous();
+				saveNumeric(rearMid);
 				return;
 			}
 
@@ -1677,7 +1714,7 @@ public class ResizeSessionManager {
 				com.neuronrobotics.sdk.common.Log.error("leftMid resize (Y only)");
 				leftMid.manipulator.setInReferenceFrame(0, y - b.getTotalY(), 0);
 				leftFront.manipulator.setInReferenceFrame(x - b.getTotalX(), (y - b.getTotalY()), 0);
-				leftMid.manipulator.fireSaveSynchronous();
+				saveNumeric(leftMid);
 				return;
 			}
 
@@ -1686,7 +1723,7 @@ public class ResizeSessionManager {
 				com.neuronrobotics.sdk.common.Log.error("rightMid resize (Y only)");
 				rightMid.manipulator.setInReferenceFrame(0, -(y - b.getTotalY()), 0);
 				rightRear.manipulator.setInReferenceFrame(-(x - b.getTotalX()), -(y - b.getTotalY()), 0);
-				rightMid.manipulator.fireSaveSynchronous();
+				saveNumeric(rightMid);
 				return;
 			}
 		} finally {

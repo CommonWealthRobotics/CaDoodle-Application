@@ -3,6 +3,7 @@ package com.commonwealthrobotics.controls;
 import javax.vecmath.Matrix4d;
 
 import eu.mihosoft.vrl.v3d.Bounds;
+import eu.mihosoft.vrl.v3d.Plane;
 import eu.mihosoft.vrl.v3d.Transform;
 
 /** Pure validation of signed physical dimensions and dimensionless resize transforms. */
@@ -59,8 +60,8 @@ public final class ResizeValidation {
 	public static double requireSpan(double start, double end) {
 		requireCoordinates(start, end);
 		double span = end - start;
-		// Endpoint rounding can slightly shorten a valid boundary-sized dimension
-		double roundoff = (Math.ulp(start) + Math.ulp(end)) / 2;
+		// Calculated geometry uses the kernel tolerance; entered dimensions stay strict
+		double roundoff = Math.max(Plane.getEPSILON(), (Math.ulp(start) + Math.ulp(end)) / 2);
 		if (!Double.isFinite(span) || span == 0 || MIN_DIMENSION - Math.abs(span) > roundoff)
 			throw new IllegalArgumentException(
 					"Resize span must have magnitude at least " + MIN_DIMENSION + "; got " + span);
@@ -78,8 +79,9 @@ public final class ResizeValidation {
 		requireScale(sx);
 		requireScale(sy);
 		requireScale(sz);
-		requireDimensions((bounds.getMaxX() - bounds.getMinX()) * sx, (bounds.getMaxY() - bounds.getMinY()) * sy,
-				(bounds.getMaxZ() - bounds.getMinZ()) * sz);
+		requireSpan(0, (bounds.getMaxX() - bounds.getMinX()) * sx);
+		requireSpan(0, (bounds.getMaxY() - bounds.getMinY()) * sy);
+		requireSpan(0, (bounds.getMaxZ() - bounds.getMinZ()) * sz);
 	}
 
 	public static void requireTransform(Transform transform) {

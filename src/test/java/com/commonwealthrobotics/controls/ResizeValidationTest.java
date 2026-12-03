@@ -37,7 +37,11 @@ class ResizeValidationTest {
 			}
 		}
 		assertThrows(IllegalArgumentException.class, () -> ResizeValidation.requireSpan(1e20, 1e20));
-		assertThrows(IllegalArgumentException.class, () -> ResizeValidation.requireSpan(0, Math.nextDown(0.001)));
+		assertDoesNotThrow(() -> ResizeValidation.requireSpan(0, Math.nextDown(0.001)));
+		assertFalse(ResizeValidation.isValidDimension(Math.nextDown(0.001)));
+		double original = 20;
+		double transformed = original + (original * (0.001 / 40) - original);
+		assertDoesNotThrow(() -> ResizeValidation.requireSpan(-transformed, transformed));
 	}
 
 	@Test
