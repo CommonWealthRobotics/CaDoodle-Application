@@ -24,8 +24,8 @@ public final class ResizeValidation {
 
 	private static void requireDimension(String axis, double value) {
 		if (!isValidDimension(value)) {
-			throw new IllegalArgumentException(axis + " dimension must be finite with magnitude at least "
-					+ MIN_DIMENSION + "; got " + value);
+			throw new IllegalArgumentException(
+					axis + " dimension must be finite with magnitude at least " + MIN_DIMENSION + "; got " + value);
 		}
 	}
 
@@ -55,8 +55,8 @@ public final class ResizeValidation {
 		// Endpoint rounding can slightly shorten a valid boundary-sized dimension
 		double roundoff = (Math.ulp(start) + Math.ulp(end)) / 2;
 		if (!Double.isFinite(span) || span == 0 || MIN_DIMENSION - Math.abs(span) > roundoff)
-			throw new IllegalArgumentException("Resize span must have magnitude at least " + MIN_DIMENSION
-					+ "; got " + span);
+			throw new IllegalArgumentException(
+					"Resize span must have magnitude at least " + MIN_DIMENSION + "; got " + span);
 		return span;
 	}
 
@@ -71,8 +71,8 @@ public final class ResizeValidation {
 		requireScale(sx);
 		requireScale(sy);
 		requireScale(sz);
-		requireDimensions((bounds.getMaxX() - bounds.getMinX()) * sx,
-				(bounds.getMaxY() - bounds.getMinY()) * sy, (bounds.getMaxZ() - bounds.getMinZ()) * sz);
+		requireDimensions((bounds.getMaxX() - bounds.getMinX()) * sx, (bounds.getMaxY() - bounds.getMinY()) * sy,
+				(bounds.getMaxZ() - bounds.getMinZ()) * sz);
 	}
 
 	public static void requireTransform(Transform transform) {
@@ -80,23 +80,21 @@ public final class ResizeValidation {
 			throw new IllegalArgumentException("Resize transform must be provided");
 		}
 		Matrix4d m = transform.getInternalMatrix();
-		if (!Double.isFinite(m.m00) || !Double.isFinite(m.m01) || !Double.isFinite(m.m02)
-				|| !Double.isFinite(m.m03) || !Double.isFinite(m.m10) || !Double.isFinite(m.m11)
-				|| !Double.isFinite(m.m12) || !Double.isFinite(m.m13) || !Double.isFinite(m.m20)
-				|| !Double.isFinite(m.m21) || !Double.isFinite(m.m22) || !Double.isFinite(m.m23)
-				|| !Double.isFinite(m.m30) || !Double.isFinite(m.m31) || !Double.isFinite(m.m32)
-				|| !Double.isFinite(m.m33)) {
+		if (!Double.isFinite(m.m00) || !Double.isFinite(m.m01) || !Double.isFinite(m.m02) || !Double.isFinite(m.m03)
+				|| !Double.isFinite(m.m10) || !Double.isFinite(m.m11) || !Double.isFinite(m.m12)
+				|| !Double.isFinite(m.m13) || !Double.isFinite(m.m20) || !Double.isFinite(m.m21)
+				|| !Double.isFinite(m.m22) || !Double.isFinite(m.m23) || !Double.isFinite(m.m30)
+				|| !Double.isFinite(m.m31) || !Double.isFinite(m.m32) || !Double.isFinite(m.m33)) {
 			throw new IllegalArgumentException("Resize transform matrix entries must be finite");
 		}
 		if (m.m30 != 0.0 || m.m31 != 0.0 || m.m32 != 0.0 || m.m33 != 1.0) {
 			throw new IllegalArgumentException("Resize transform must be affine");
 		}
-		double determinant = m.m00 * (m.m11 * m.m22 - m.m12 * m.m21)
-				- m.m01 * (m.m10 * m.m22 - m.m12 * m.m20)
+		double determinant = m.m00 * (m.m11 * m.m22 - m.m12 * m.m21) - m.m01 * (m.m10 * m.m22 - m.m12 * m.m20)
 				+ m.m02 * (m.m10 * m.m21 - m.m11 * m.m20);
 		if (!Double.isFinite(determinant) || determinant == 0.0) {
-			throw new IllegalArgumentException("Resize transform determinant must be finite and nonzero; got "
-					+ determinant);
+			throw new IllegalArgumentException(
+					"Resize transform determinant must be finite and nonzero; got " + determinant);
 		}
 	}
 }

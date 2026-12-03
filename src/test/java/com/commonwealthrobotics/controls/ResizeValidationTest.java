@@ -17,7 +17,7 @@ import eu.mihosoft.vrl.v3d.Vector3d;
 class ResizeValidationTest {
 	@Test
 	void signedDimensionBoundaryIsInclusive() {
-		for (double sign : new double[] {-1, 1}) {
+		for (double sign : new double[]{-1, 1}) {
 			double boundary = sign * ResizeValidation.MIN_DIMENSION;
 			assertTrue(ResizeValidation.isValidDimension(boundary));
 			assertTrue(ResizeValidation.isValidDimension(Math.nextAfter(boundary, sign * Double.POSITIVE_INFINITY)));
@@ -28,9 +28,22 @@ class ResizeValidationTest {
 	}
 
 	@Test
+	void coordinateRoundoffDoesNotRejectBoundaryDimensions() {
+		for (double start : new double[]{-10000, -40, 0, 40, 10000}) {
+			for (double sign : new double[]{-1, 1}) {
+				assertDoesNotThrow(() -> ResizeValidation.requireSpan(start, start + sign * 0.001));
+				assertThrows(IllegalArgumentException.class,
+						() -> ResizeValidation.requireSpan(start, start + sign * 0.0005));
+			}
+		}
+		assertThrows(IllegalArgumentException.class, () -> ResizeValidation.requireSpan(1e20, 1e20));
+		assertThrows(IllegalArgumentException.class, () -> ResizeValidation.requireSpan(0, Math.nextDown(0.001)));
+	}
+
+	@Test
 	void invalidDimensionsAreRejectedOnEveryAxis() {
-		for (double value : new double[] {0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE, 0.0009, -0.0009,
-				Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+		for (double value : new double[]{0.0, -0.0, Double.MIN_VALUE, -Double.MIN_VALUE, 0.0009, -0.0009, Double.NaN,
+				Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
 			assertFalse(ResizeValidation.isValidDimension(value));
 			IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
 					() -> ResizeValidation.requireDimensions(value, 1, 1));
@@ -51,7 +64,7 @@ class ResizeValidationTest {
 
 	@Test
 	void invalidSourceBoundsCannotBeRescuedByScaling() {
-		for (double value : new double[] {0, Double.NaN, Double.POSITIVE_INFINITY, 0.0005}) {
+		for (double value : new double[]{0, Double.NaN, Double.POSITIVE_INFINITY, 0.0005}) {
 			assertThrows(IllegalArgumentException.class,
 					() -> ResizeValidation.requireScaledDimensions(bounds(value, 1, 1), 100, 1, 1));
 		}
@@ -63,15 +76,15 @@ class ResizeValidationTest {
 
 	@Test
 	void scaleFactorsAreDimensionlessAndPhysicalResultsSetTheLimit() {
-		for (double scale : new double[] {Double.MIN_VALUE, -Double.MIN_VALUE, 0.00001, -0.00001, Double.MAX_VALUE}) {
+		for (double scale : new double[]{Double.MIN_VALUE, -Double.MIN_VALUE, 0.00001, -0.00001, Double.MAX_VALUE}) {
 			assertDoesNotThrow(() -> ResizeValidation.requireScale(scale));
 		}
-		assertDoesNotThrow(() -> ResizeValidation.requireScaledDimensions(bounds(1000, 1000, 1000),
-				0.00001, -0.00001, 0.00001));
+		assertDoesNotThrow(
+				() -> ResizeValidation.requireScaledDimensions(bounds(1000, 1000, 1000), 0.00001, -0.00001, 0.00001));
 		assertDoesNotThrow(() -> ResizeValidation.requireScaledDimensions(bounds(1, 1, 1), 0.001, -0.001, 1));
 		assertThrows(IllegalArgumentException.class,
 				() -> ResizeValidation.requireScaledDimensions(bounds(1, 1, 1), 0.00001, 1, 1));
-		for (double scale : new double[] {0, -0.0, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+		for (double scale : new double[]{0, -0.0, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
 			assertThrows(IllegalArgumentException.class, () -> ResizeValidation.requireScale(scale));
 			assertThrows(IllegalArgumentException.class,
 					() -> ResizeValidation.requireScaledDimensions(bounds(1, 1, 1), 1, scale, 1));
@@ -100,7 +113,7 @@ class ResizeValidationTest {
 	void everyNonfiniteMatrixEntryIsRejected() {
 		for (int row = 0; row < 4; row++) {
 			for (int column = 0; column < 4; column++) {
-				for (double value : new double[] {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+				for (double value : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
 					Transform transform = new Transform();
 					transform.getInternalMatrix().setElement(row, column, value);
 					assertThrows(IllegalArgumentException.class, () -> ResizeValidation.requireTransform(transform));
@@ -111,7 +124,7 @@ class ResizeValidationTest {
 
 	@Test
 	void singularNonAffineAndUnrepresentableDeterminantsAreRejected() {
-		for (double diagonal : new double[] {0, 1e200, 1e-200}) {
+		for (double diagonal : new double[]{0, 1e200, 1e-200}) {
 			Transform transform = new Transform();
 			Matrix4d m = transform.getInternalMatrix();
 			m.m00 = diagonal;

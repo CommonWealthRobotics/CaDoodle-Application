@@ -1448,8 +1448,7 @@ public class ResizeSessionManager {
 		ResizeValidation.requireDimensions(x, y, z);
 		Bounds current = getBounds();
 		ResizeValidation.requireBounds(current);
-		ResizeValidation.requireCoordinates(x - current.getTotalX(), y - current.getTotalY(),
-				z - current.getTotalZ());
+		ResizeValidation.requireCoordinates(x - current.getTotalX(), y - current.getTotalY(), z - current.getTotalZ());
 		ResizeValidation.requireScale(x / current.getTotalX());
 		ResizeValidation.requireScale(y / current.getTotalY());
 		ResizeValidation.requireScale(z / current.getTotalZ());

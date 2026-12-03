@@ -37,227 +37,254 @@ import eu.mihosoft.vrl.v3d.Vector3d;
 import javafx.scene.transform.Affine;
 
 class ResizeSessionValidationTest {
-    private static final double[] INVALID = { 0.0, -0.0, 0.0009, -0.0009,
-            Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY };
+	private static final double[] INVALID = {0.0, -0.0, 0.0009, -0.0009, Double.NaN, Double.POSITIVE_INFINITY,
+			Double.NEGATIVE_INFINITY};
 
-    @BeforeAll
-    static void startFX() throws Exception {
-        CountDownLatch started = new CountDownLatch(1);
-        com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-        assertTrue(started.await(15, TimeUnit.SECONDS));
-    }
+	@BeforeAll
+	static void startFX() throws Exception {
+		CountDownLatch started = new CountDownLatch(1);
+		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
+		assertTrue(started.await(15, TimeUnit.SECONDS));
+	}
 
-    @Test
-    void invalidNumericDimensionsDoNotMutateHandlesOrSave() throws Exception {
-        onFx(() -> {
-            Fixture f = new Fixture();
-            when(f.frontMid.handle.isSelected()).thenReturn(true);
-            List<TransformNR> before = f.snapshot();
-            for (int axis = 0; axis < 3; axis++) {
-                for (double invalid : INVALID) {
-                    double[] target = { 20, 30, 40 };
-                    target[axis] = invalid;
-                    assertThrows(IllegalArgumentException.class,
-                            () -> f.manager.set(target[0], target[1], target[2]));
-                    f.assertSnapshot(before);
-                    verify(f.save, never()).run();
-                    verify(f.updateLines, never()).run();
-                }
-            }
-        });
-    }
+	@Test
+	void invalidNumericDimensionsDoNotMutateHandlesOrSave() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			when(f.frontMid.handle.isSelected()).thenReturn(true);
+			List<TransformNR> before = f.snapshot();
+			for (int axis = 0; axis < 3; axis++) {
+				for (double invalid : INVALID) {
+					double[] target = {20, 30, 40};
+					target[axis] = invalid;
+					assertThrows(IllegalArgumentException.class, () -> f.manager.set(target[0], target[1], target[2]));
+					f.assertSnapshot(before);
+					verify(f.save, never()).run();
+					verify(f.updateLines, never()).run();
+				}
+			}
+		});
+	}
 
-    @Test
-    void signedMinimumAndLargerNegativeDimensionsPassValidation() throws Exception {
-        onFx(() -> {
-            Fixture f = new Fixture();
-            List<TransformNR> before = f.snapshot();
-            for (int axis = 0; axis < 3; axis++) {
-                for (double valid : new double[] { 0.001, -0.001, -10 }) {
-                    double[] target = { 20, 30, 40 };
-                    target[axis] = valid;
-                    f.manager.validateResize(target[0], target[1], target[2]);
-                }
-            }
-            f.assertSnapshot(before);
-            verify(f.save, never()).run();
-        });
-    }
+	@Test
+	void previewFactorsAreValidatedInsteadOfClamped() {
+		ResizeSessionManager manager = mock(ResizeSessionManager.class, CALLS_REAL_METHODS);
+		assertEquals(-0.00001, manager.notZero(-0.00001));
+		assertEquals(0.00001, manager.notZero(0.00001));
+		for (double invalid : new double[]{0, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+			assertThrows(IllegalArgumentException.class, () -> manager.notZero(invalid));
+	}
 
-    @Test
-    void uniformResizeRejectsDerivedAxisBelowMinimumBeforeMutation() throws Exception {
-        onFx(() -> {
-            Fixture f = new Fixture();
-            when(f.topCenter.handle.isSelected()).thenReturn(true);
-            when(f.topCenter.handle.isUniform()).thenReturn(true);
-            List<TransformNR> before = f.snapshot();
-            // Requested height is valid; uniform scaling would make X only 0.0005;
-            assertThrows(IllegalArgumentException.class, () -> f.manager.set(20, 30, 0.001));
-            f.assertSnapshot(before);
-            verify(f.save, never()).run();
-            verify(f.updateLines, never()).run();
-        });
-    }
+	@Test
+	void everyHandleRejectsNonfiniteDragCoordinatesBeforeItsResizeListener() throws Exception {
+		onFx(() -> {
+			for (int index = 0; index < 9; index++) {
+				Fixture f = new Fixture();
+				ResizingHandle handle = f.handles.get(index).handle;
+				f.manager.beginResize(handle);
+				List<TransformNR> before = f.snapshot();
+				f.manager.addResizeListener(handle, event -> {
+					throw new AssertionError("Invalid pointer coordinates reached the resize calculation");
+				});
+				handle.manipulator.setInReferenceFrame(Double.NaN, Double.POSITIVE_INFINITY, Double.NaN);
+				f.assertSnapshot(before);
+				verify(f.save, never()).run();
+				verify(f.session, never()).getCurrentStateSelected();
+			}
+		});
+	}
 
-    @Test
-    void rejectedDragRestoresEveryAnchorAndOffset() throws Exception {
-        onFx(() -> {
-            for (double invalid : INVALID) {
-                Fixture f = new Fixture();
-                f.manager.beginResize(f.frontMid.handle);
-                List<TransformNR> before = f.snapshot();
-                f.manager.addResizeListener(f.frontMid.handle, event -> {
-                    f.leftFront.handle.manipulator.setInReferenceFrame(-20, 2, 0);
-                    f.topCenter.handle.setInReferenceFrame(11, 16, invalid);
-                    ResizeValidation.requireDimensions(20, 30, invalid);
-                    f.manager.rescaleMeshes(new Affine(), new Transform());
-                });
-                f.frontMid.handle.manipulator.setInReferenceFrame(-20, 0, 0);
-                f.assertSnapshot(before);
-                verify(f.save, never()).run();
-                verify(f.session, never()).getCurrentStateSelected();
-            }
-        });
-    }
+	@Test
+	void signedMinimumAndLargerNegativeDimensionsPassValidation() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			List<TransformNR> before = f.snapshot();
+			for (int axis = 0; axis < 3; axis++) {
+				for (double valid : new double[]{0.001, -0.001, -10}) {
+					double[] target = {20, 30, 40};
+					target[axis] = valid;
+					f.manager.validateResize(target[0], target[1], target[2]);
+				}
+			}
+			f.assertSnapshot(before);
+			verify(f.save, never()).run();
+		});
+	}
 
-    @Test
-    void invalidPreviewTransformRestoresHandlesBeforeTransformingGeometry() throws Exception {
-        onFx(() -> {
-            for (double invalid : new double[] { 0, Double.NaN, Double.POSITIVE_INFINITY }) {
-                Fixture f = new Fixture();
-                CSG geometry = mock(CSG.class);
-                when(f.session.getCurrentStateSelected()).thenReturn(Collections.singletonList(geometry));
-                f.manager.beginResize(f.frontMid.handle);
-                List<TransformNR> before = f.snapshot();
-                f.frontMid.handle.manipulator.setInReferenceFrame(2, 0, 0);
-                f.topCenter.handle.setInReferenceFrame(12, 17, 45);
-                Transform transform = new Transform();
-                transform.getInternalMatrix().m00 = invalid;
-                f.manager.rescaleMeshes(new Affine(), transform);
-                f.assertSnapshot(before);
-                verify(geometry, never()).transformed(any(Transform.class));
-                verify(f.save, never()).run();
-            }
-        });
-    }
+	@Test
+	void uniformResizeRejectsDerivedAxisBelowMinimumBeforeMutation() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			when(f.topCenter.handle.isSelected()).thenReturn(true);
+			when(f.topCenter.handle.isUniform()).thenReturn(true);
+			List<TransformNR> before = f.snapshot();
+			// Requested height is valid; uniform scaling would make X only 0.0005;
+			assertThrows(IllegalArgumentException.class, () -> f.manager.set(20, 30, 0.001));
+			f.assertSnapshot(before);
+			verify(f.save, never()).run();
+			verify(f.updateLines, never()).run();
+		});
+	}
 
-    @Test
-    void rejectedDragRestoresMostRecentAcceptedPreviewRatherThanStart() throws Exception {
-        onFx(() -> {
-            Fixture f = new Fixture();
-            f.manager.beginResize(f.frontMid.handle);
-            f.manager.addResizeListener(f.frontMid.handle, event -> {
-                double offset = f.frontMid.handle.manipulator.getCurrentPose().getX();
-                f.leftFront.handle.manipulator.setInReferenceFrame(offset, 0, 0);
-                f.rightFront.handle.manipulator.setInReferenceFrame(offset, 0, 0);
-                f.topCenter.handle.setInReferenceFrame(10 + offset / 2, 15, 45);
-                ResizeValidation.requireDimensions(20 + offset, 30, 45);
-                f.manager.rescaleMeshes(new Affine(), new Transform().scale((20 + offset) / 20, 1, 45.0 / 40));
-            });
-            f.frontMid.handle.manipulator.setInReferenceFrame(5, 0, 0);
-            assertEquals(25, f.manager.getBoundsDynamic().getTotalX(), 1e-9);
-            assertEquals(45, f.manager.getBoundsDynamic().getTotalZ(), 1e-9);
-            List<TransformNR> accepted = f.snapshot();
-            f.frontMid.handle.manipulator.setInReferenceFrame(-20, 0, 0);
-            f.assertSnapshot(accepted);
-            verify(f.save, never()).run();
-        });
-    }
+	@Test
+	void rejectedDragRestoresEveryAnchorAndOffset() throws Exception {
+		onFx(() -> {
+			for (double invalid : INVALID) {
+				Fixture f = new Fixture();
+				f.manager.beginResize(f.frontMid.handle);
+				List<TransformNR> before = f.snapshot();
+				f.manager.addResizeListener(f.frontMid.handle, event -> {
+					f.leftFront.handle.manipulator.setInReferenceFrame(-20, 2, 0);
+					f.topCenter.handle.setInReferenceFrame(11, 16, invalid);
+					ResizeValidation.requireDimensions(20, 30, invalid);
+					f.manager.rescaleMeshes(new Affine(), new Transform());
+				});
+				f.frontMid.handle.manipulator.setInReferenceFrame(-20, 0, 0);
+				f.assertSnapshot(before);
+				verify(f.save, never()).run();
+				verify(f.session, never()).getCurrentStateSelected();
+			}
+		});
+	}
 
-    private static final class Fixture {
-        final ResizeSessionManager manager = mock(ResizeSessionManager.class, CALLS_REAL_METHODS);
-        final SelectionSession session = mock(SelectionSession.class);
-        final Runnable save = mock(Runnable.class);
-        final Runnable updateLines = mock(Runnable.class);
-        final Handle topCenter = new Handle(10, 15, 40, new Vector3d(0, 0, 1));
-        final Handle rightFront = new Handle(20, 0, 0, new Vector3d(1, 1, 0));
-        final Handle rightRear = new Handle(0, 0, 0, new Vector3d(1, 1, 0));
-        final Handle leftFront = new Handle(20, 30, 0, new Vector3d(1, 1, 0));
-        final Handle leftRear = new Handle(0, 30, 0, new Vector3d(1, 1, 0));
-        final Handle frontMid = new Handle(20, 15, 0, new Vector3d(1, 0, 0));
-        final Handle rearMid = new Handle(0, 15, 0, new Vector3d(1, 0, 0));
-        final Handle leftMid = new Handle(10, 30, 0, new Vector3d(0, 1, 0));
-        final Handle rightMid = new Handle(10, 0, 0, new Vector3d(0, 1, 0));
-        final List<Handle> handles = Arrays.asList(topCenter, rightFront, rightRear, leftFront, leftRear,
-                frontMid, rearMid, leftMid, rightMid);
+	@Test
+	void invalidPreviewTransformRestoresHandlesBeforeTransformingGeometry() throws Exception {
+		onFx(() -> {
+			for (double invalid : new double[]{0, Double.NaN, Double.POSITIVE_INFINITY}) {
+				Fixture f = new Fixture();
+				CSG geometry = mock(CSG.class);
+				when(f.session.getCurrentStateSelected()).thenReturn(Collections.singletonList(geometry));
+				f.manager.beginResize(f.frontMid.handle);
+				List<TransformNR> before = f.snapshot();
+				f.frontMid.handle.manipulator.setInReferenceFrame(2, 0, 0);
+				f.topCenter.handle.setInReferenceFrame(12, 17, 45);
+				Transform transform = new Transform();
+				transform.getInternalMatrix().m00 = invalid;
+				f.manager.rescaleMeshes(new Affine(), transform);
+				f.assertSnapshot(before);
+				verify(geometry, never()).transformed(any(Transform.class));
+				verify(f.save, never()).run();
+			}
+		});
+	}
 
-        Fixture() throws Exception {
-            String[] names = { "topCenter", "rightFront", "rightRear", "leftFront", "leftRear",
-                    "frontMid", "rearMid", "leftMid", "rightMid" };
-            List<ResizingHandle> controls = new ArrayList<>();
-            for (int i = 0; i < names.length; i++) {
-                ResizingHandle handle = handles.get(i).handle;
-                put(manager, names[i], handle);
-                controls.add(handle);
-                handle.manipulator.addSaveListener(save);
-            }
-            put(manager, "controls", controls);
-            put(manager, "session", session);
-            put(manager, "bounds", new Bounds(new Vector3d(0, 0, 0), new Vector3d(20, 30, 40)));
-            put(manager, "controlSprites", mock(ControlSprites.class));
-            put(manager, "updateLines", updateLines);
-            put(manager, "lastAccepted", Optional.empty());
-            when(session.getSelected()).thenReturn(new LinkedHashSet<CSG>());
-            when(session.getCurrentStateSelected()).thenReturn(Collections.<CSG>emptyList());
-        }
+	@Test
+	void rejectedDragRestoresMostRecentAcceptedPreviewRatherThanStart() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.manager.beginResize(f.frontMid.handle);
+			f.manager.addResizeListener(f.frontMid.handle, event -> {
+				double offset = f.frontMid.handle.manipulator.getCurrentPose().getX();
+				f.leftFront.handle.manipulator.setInReferenceFrame(offset, 0, 0);
+				f.rightFront.handle.manipulator.setInReferenceFrame(offset, 0, 0);
+				f.topCenter.handle.setInReferenceFrame(10 + offset / 2, 15, 45);
+				ResizeValidation.requireDimensions(20 + offset, 30, 45);
+				f.manager.rescaleMeshes(new Affine(), new Transform().scale((20 + offset) / 20, 1, 45.0 / 40));
+			});
+			f.frontMid.handle.manipulator.setInReferenceFrame(5, 0, 0);
+			assertEquals(25, f.manager.getBoundsDynamic().getTotalX(), 1e-9);
+			assertEquals(45, f.manager.getBoundsDynamic().getTotalZ(), 1e-9);
+			List<TransformNR> accepted = f.snapshot();
+			f.frontMid.handle.manipulator.setInReferenceFrame(-20, 0, 0);
+			f.assertSnapshot(accepted);
+			verify(f.save, never()).run();
+		});
+	}
 
-        List<TransformNR> snapshot() {
-            List<TransformNR> result = new ArrayList<>();
-            for (Handle handle : handles) {
-                result.add(handle.anchor.copy());
-                result.add(handle.handle.manipulator.getCurrentPose().copy());
-            }
-            return result;
-        }
+	private static final class Fixture {
+		final ResizeSessionManager manager = mock(ResizeSessionManager.class, CALLS_REAL_METHODS);
+		final SelectionSession session = mock(SelectionSession.class);
+		final Runnable save = mock(Runnable.class);
+		final Runnable updateLines = mock(Runnable.class);
+		final Handle topCenter = new Handle(10, 15, 40, new Vector3d(0, 0, 1));
+		final Handle rightFront = new Handle(20, 0, 0, new Vector3d(1, 1, 0));
+		final Handle rightRear = new Handle(0, 0, 0, new Vector3d(1, 1, 0));
+		final Handle leftFront = new Handle(20, 30, 0, new Vector3d(1, 1, 0));
+		final Handle leftRear = new Handle(0, 30, 0, new Vector3d(1, 1, 0));
+		final Handle frontMid = new Handle(20, 15, 0, new Vector3d(1, 0, 0));
+		final Handle rearMid = new Handle(0, 15, 0, new Vector3d(1, 0, 0));
+		final Handle leftMid = new Handle(10, 30, 0, new Vector3d(0, 1, 0));
+		final Handle rightMid = new Handle(10, 0, 0, new Vector3d(0, 1, 0));
+		final List<Handle> handles = Arrays.asList(topCenter, rightFront, rightRear, leftFront, leftRear, frontMid,
+				rearMid, leftMid, rightMid);
 
-        void assertSnapshot(List<TransformNR> expected) {
-            List<TransformNR> actual = snapshot();
-            for (int i = 0; i < expected.size(); i++) {
-                assertEquals(expected.get(i).getX(), actual.get(i).getX(), 1e-9, "X at snapshot entry " + i);
-                assertEquals(expected.get(i).getY(), actual.get(i).getY(), 1e-9, "Y at snapshot entry " + i);
-                assertEquals(expected.get(i).getZ(), actual.get(i).getZ(), 1e-9, "Z at snapshot entry " + i);
-            }
-        }
-    }
+		Fixture() throws Exception {
+			String[] names = {"topCenter", "rightFront", "rightRear", "leftFront", "leftRear", "frontMid", "rearMid",
+					"leftMid", "rightMid"};
+			List<ResizingHandle> controls = new ArrayList<>();
+			for (int i = 0; i < names.length; i++) {
+				ResizingHandle handle = handles.get(i).handle;
+				put(manager, names[i], handle);
+				controls.add(handle);
+				handle.manipulator.addSaveListener(save);
+			}
+			put(manager, "controls", controls);
+			put(manager, "session", session);
+			put(manager, "bounds", new Bounds(new Vector3d(0, 0, 0), new Vector3d(20, 30, 40)));
+			put(manager, "controlSprites", mock(ControlSprites.class));
+			put(manager, "updateLines", updateLines);
+			put(manager, "lastAccepted", Optional.empty());
+			when(session.getSelected()).thenReturn(new LinkedHashSet<CSG>());
+			when(session.getCurrentStateSelected()).thenReturn(Collections.<CSG>emptyList());
+		}
 
-    private static final class Handle {
-        final ResizingHandle handle = mock(ResizingHandle.class);
-        TransformNR anchor;
+		List<TransformNR> snapshot() {
+			List<TransformNR> result = new ArrayList<>();
+			for (Handle handle : handles) {
+				result.add(handle.anchor.copy());
+				result.add(handle.handle.manipulator.getCurrentPose().copy());
+			}
+			return result;
+		}
 
-        Handle(double x, double y, double z, Vector3d orientation) {
-            anchor = new TransformNR(x, y, z);
-            handle.manipulator = new Manipulation(new Affine(), orientation, new TransformNR());
-            handle.manipulator.setFrameOfReference(() -> new TransformNR());
-            when(handle.getLocationInReferenceFrame()).thenAnswer(invocation -> anchor.copy());
-            when(handle.getCurrentInReferenceFrame()).thenAnswer(invocation -> {
-                TransformNR offset = handle.manipulator.getCurrentPose();
-                return new TransformNR(anchor.getX() + offset.getX(), anchor.getY() + offset.getY(),
-                        anchor.getZ() + offset.getZ());
-            });
-            doAnswer(invocation -> {
-                Object[] args = invocation.getArguments();
-                anchor = new TransformNR((Double) args[0], (Double) args[1], (Double) args[2]);
-                return null;
-            }).when(handle).setInReferenceFrame(anyDouble(), anyDouble(), anyDouble());
-        }
-    }
+		void assertSnapshot(List<TransformNR> expected) {
+			List<TransformNR> actual = snapshot();
+			for (int i = 0; i < expected.size(); i++) {
+				assertEquals(expected.get(i).getX(), actual.get(i).getX(), 1e-9, "X at snapshot entry " + i);
+				assertEquals(expected.get(i).getY(), actual.get(i).getY(), 1e-9, "Y at snapshot entry " + i);
+				assertEquals(expected.get(i).getZ(), actual.get(i).getZ(), 1e-9, "Z at snapshot entry " + i);
+			}
+		}
+	}
 
-    private static void put(Object target, String name, Object value) throws Exception {
-        Field field = ResizeSessionManager.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(target, value);
-    }
+	private static final class Handle {
+		final ResizingHandle handle = mock(ResizingHandle.class);
+		TransformNR anchor;
 
-    private interface FxAction {
-        void run() throws Exception;
-    }
+		Handle(double x, double y, double z, Vector3d orientation) {
+			anchor = new TransformNR(x, y, z);
+			handle.manipulator = new Manipulation(new Affine(), orientation, new TransformNR());
+			handle.manipulator.setFrameOfReference(() -> new TransformNR());
+			when(handle.getLocationInReferenceFrame()).thenAnswer(invocation -> anchor.copy());
+			when(handle.getCurrentInReferenceFrame()).thenAnswer(invocation -> {
+				TransformNR offset = handle.manipulator.getCurrentPose();
+				return new TransformNR(anchor.getX() + offset.getX(), anchor.getY() + offset.getY(),
+						anchor.getZ() + offset.getZ());
+			});
+			doAnswer(invocation -> {
+				Object[] args = invocation.getArguments();
+				anchor = new TransformNR((Double) args[0], (Double) args[1], (Double) args[2]);
+				return null;
+			}).when(handle).setInReferenceFrame(anyDouble(), anyDouble(), anyDouble());
+		}
+	}
 
-    private static void onFx(FxAction action) throws Exception {
-        FutureTask<Void> task = new FutureTask<>(() -> {
-            action.run();
-            return null;
-        });
-        BowlerStudio.runLater(task);
-        task.get(15, TimeUnit.SECONDS);
-    }
+	private static void put(Object target, String name, Object value) throws Exception {
+		Field field = ResizeSessionManager.class.getDeclaredField(name);
+		field.setAccessible(true);
+		field.set(target, value);
+	}
+
+	private interface FxAction {
+		void run() throws Exception;
+	}
+
+	private static void onFx(FxAction action) throws Exception {
+		FutureTask<Void> task = new FutureTask<>(() -> {
+			action.run();
+			return null;
+		});
+		BowlerStudio.runLater(task);
+		task.get(15, TimeUnit.SECONDS);
+	}
 }
