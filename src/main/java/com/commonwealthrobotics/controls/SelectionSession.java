@@ -1690,6 +1690,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			limited = true;
 
 		ComboBox<String> options = new ComboBox<String>();
+		//options.setPrefWidth(100);
 		String toSelect = null;
 		for (String s : options2) {
 			String t = s.replace(',', '.');

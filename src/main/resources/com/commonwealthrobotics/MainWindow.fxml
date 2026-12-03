@@ -323,7 +323,7 @@
                                                       <content>
                                                         <AnchorPane fx:id="anchorPanForConfiguration" minHeight="0.0" minWidth="0.0">
                                                                <children>
-                                                                  <GridPane fx:id="configurationGrid" layoutX="-43.0" layoutY="34.0" pickOnBounds="false" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
+                                                                  <GridPane fx:id="configurationGrid" pickOnBounds="false" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
                                                                     <columnConstraints>
                                                                       <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" />
                                                                     </columnConstraints>
@@ -398,7 +398,7 @@
                                                     </TitledPane>
                                                       <TitledPane fx:id="materialPanel" animated="false" expanded="false" text="%mainwindow.material">
                                                         <content>
-                                                          <AnchorPane minHeight="0.0" minWidth="0.0">
+                                                          <AnchorPane maxWidth="280.0" minHeight="0.0" minWidth="0.0">
                                                                <children>
                                                                   <GridPane fx:id="MaterialGrid" gridLinesVisible="true" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
                                                                     <columnConstraints>

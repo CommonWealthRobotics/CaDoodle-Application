@@ -61,9 +61,6 @@ import eu.mihosoft.vrl.v3d.parametrics.CSGDatabaseInstance;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
-import javafx.geometry.HPos;
-import javafx.geometry.Pos;
-import javafx.geometry.VPos;
 import javafx.scene.control.Accordion;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -81,9 +78,7 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.Pane;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.AnchorPane;
-import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
@@ -1276,7 +1271,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	public void makeEditableTitle(TitledPane pane) {
 		renameBtn.getStyleClass().add("normal-button");
 		TextField textField = new TextField();
-		textField.setPrefWidth(50);
+		textField.setPrefWidth(20);
 		textField.setVisible(false);
 		textField.setTextFormatter(new TextFormatter<>(change -> {
 			String newText = change.getControlNewText();
@@ -1286,34 +1281,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 			change.setText(ExportManager.toValidFilename(change.getText()));
 			return change;
 		}));
-		// Label is a class variable — just place it directly in the layout
-		StackPane titleStack = new StackPane(label, textField);
-		StackPane.setAlignment(label, Pos.CENTER_LEFT);
-		StackPane.setAlignment(textField, Pos.CENTER_LEFT);
-
-		GridPane graphic = new GridPane();
-		graphic.setPrefWidth(100);
-		// graphic.setGridLinesVisible(true);
-		graphic.setHgap(5);
-
-		ColumnConstraints titleCol = new ColumnConstraints();
-		titleCol.setHgrow(Priority.ALWAYS);
-		titleCol.setFillWidth(true);
-
-		ColumnConstraints btnCol = new ColumnConstraints();
-		btnCol.setHgrow(Priority.NEVER);
-
-		graphic.getColumnConstraints().addAll(titleCol, btnCol);
-
-		GridPane.setHgrow(titleStack, Priority.ALWAYS);
-		GridPane.setFillWidth(titleStack, true);
-		GridPane.setValignment(titleStack, VPos.CENTER);
-
-		GridPane.setHalignment(renameBtn, HPos.RIGHT);
-		GridPane.setValignment(renameBtn, VPos.CENTER);
-
-		graphic.add(titleStack, 0, 0);
-		graphic.add(renameBtn, 1, 0);
+		GridPane graphic = new EditableTitleGraphic(label, textField, renameBtn);
 
 		pane.setText("");
 		pane.setGraphic(graphic);
