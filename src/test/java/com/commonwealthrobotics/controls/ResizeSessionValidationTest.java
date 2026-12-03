@@ -76,7 +76,7 @@ class ResizeSessionValidationTest {
 	}
 
 	@Test
-	void everyHandleRejectsNonfiniteDragCoordinatesBeforeItsResizeListener() throws Exception {
+	void everyHandleRejectsCollapsedDragBeforeTransformingGeometry() throws Exception {
 		onFx(() -> {
 			for (int index = 0; index < 9; index++) {
 				Fixture f = new Fixture();
@@ -84,9 +84,14 @@ class ResizeSessionValidationTest {
 				f.manager.beginResize(handle);
 				List<TransformNR> before = f.snapshot();
 				f.manager.addResizeListener(handle, event -> {
-					throw new AssertionError("Invalid pointer coordinates reached the resize calculation");
+					TransformNR leftOffset = f.leftFront.handle.manipulator.getCurrentPose();
+					TransformNR rearOffset = f.rightRear.handle.manipulator.getCurrentPose();
+					f.leftFront.handle.setInReferenceFrame(-leftOffset.getX(), 30 - leftOffset.getY(),
+							-leftOffset.getZ());
+					f.rightRear.handle.setInReferenceFrame(-rearOffset.getX(), -rearOffset.getY(), -rearOffset.getZ());
+					f.manager.rescaleMeshes(new Affine(), new Transform());
 				});
-				handle.manipulator.setInReferenceFrame(Double.NaN, Double.POSITIVE_INFINITY, Double.NaN);
+				handle.manipulator.setInReferenceFrame(1, 0, 0);
 				f.assertSnapshot(before);
 				verify(f.save, never()).run();
 				verify(f.session, never()).getCurrentStateSelected();
@@ -135,7 +140,7 @@ class ResizeSessionValidationTest {
 				List<TransformNR> before = f.snapshot();
 				f.manager.addResizeListener(f.frontMid.handle, event -> {
 					f.leftFront.handle.manipulator.setInReferenceFrame(-20, 2, 0);
-					f.topCenter.handle.setInReferenceFrame(11, 16, invalid);
+					f.topCenter.handle.setInReferenceFrame(11, 16, 39);
 					ResizeValidation.requireDimensions(20, 30, invalid);
 					f.manager.rescaleMeshes(new Affine(), new Transform());
 				});

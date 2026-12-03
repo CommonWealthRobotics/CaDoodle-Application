@@ -30,6 +30,13 @@ public final class ResizeValidation {
 	}
 
 	public static void requireBounds(Bounds bounds) {
+		requireSourceBounds(bounds);
+		requireSpan(bounds.getMinX(), bounds.getMaxX());
+		requireSpan(bounds.getMinY(), bounds.getMaxY());
+		requireSpan(bounds.getMinZ(), bounds.getMaxZ());
+	}
+
+	public static void requireSourceBounds(Bounds bounds) {
 		if (bounds == null) {
 			throw new IllegalArgumentException("Resize bounds must be provided");
 		}
@@ -38,9 +45,9 @@ public final class ResizeValidation {
 				|| !Double.isFinite(bounds.getMaxY()) || !Double.isFinite(bounds.getMaxZ())) {
 			throw new IllegalArgumentException("Resize bounds coordinates must be finite");
 		}
-		requireSpan(bounds.getMinX(), bounds.getMaxX());
-		requireSpan(bounds.getMinY(), bounds.getMaxY());
-		requireSpan(bounds.getMinZ(), bounds.getMaxZ());
+		requireScale(bounds.getTotalX());
+		requireScale(bounds.getTotalY());
+		requireScale(bounds.getTotalZ());
 	}
 
 	public static void requireCoordinates(double... coordinates) {
@@ -67,7 +74,7 @@ public final class ResizeValidation {
 	}
 
 	public static void requireScaledDimensions(Bounds bounds, double sx, double sy, double sz) {
-		requireBounds(bounds);
+		requireSourceBounds(bounds);
 		requireScale(sx);
 		requireScale(sy);
 		requireScale(sz);

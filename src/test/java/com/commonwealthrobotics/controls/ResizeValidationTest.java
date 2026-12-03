@@ -64,7 +64,7 @@ class ResizeValidationTest {
 
 	@Test
 	void invalidSourceBoundsCannotBeRescuedByScaling() {
-		for (double value : new double[]{0, Double.NaN, Double.POSITIVE_INFINITY, 0.0005}) {
+		for (double value : new double[]{0, Double.NaN, Double.POSITIVE_INFINITY}) {
 			assertThrows(IllegalArgumentException.class,
 					() -> ResizeValidation.requireScaledDimensions(bounds(value, 1, 1), 100, 1, 1));
 		}
@@ -72,6 +72,7 @@ class ResizeValidationTest {
 				new Vector3d(Double.MAX_VALUE, 1, 1));
 		assertThrows(IllegalArgumentException.class, () -> ResizeValidation.requireBounds(overflowingSpan));
 		assertThrows(IllegalArgumentException.class, () -> ResizeValidation.requireBounds(null));
+		assertDoesNotThrow(() -> ResizeValidation.requireScaledDimensions(bounds(0.0005, 1, 1), 2, 1, 1));
 	}
 
 	@Test
