@@ -99,6 +99,30 @@ class EditableTitleLayoutTest {
 	}
 
 	@Test
+	void tightTitleLayoutsOnlyCompressTheNameOrEditor() throws Exception {
+		onFx(() -> {
+			try (Fixture f = new Fixture()) {
+				f.label.setText(LONG_NAME);
+				for (boolean editing : new boolean[]{false, true}) {
+					if (editing)
+						f.rename.fire();
+					f.root.applyCss();
+					double buttonWidth = f.rename.prefWidth(-1);
+					f.graphic.resize(Math.ceil(buttonWidth) + f.graphic.getHgap() + 8, f.graphic.prefHeight(-1));
+					f.graphic.layout();
+					assertTrue(f.rename.getWidth() >= buttonWidth,
+							"The Rename button must never shrink below its preferred width");
+					Node name = editing ? f.editor : f.label;
+					assertTrue(name.getLayoutBounds().getWidth() <= 8,
+							"Only the name or editor should absorb the width shortage");
+					assertTrue(name.localToScene(name.getBoundsInLocal()).getMaxX() <= f.rename
+							.localToScene(f.rename.getBoundsInLocal()).getMinX());
+				}
+			}
+		});
+	}
+
+	@Test
 	void editingAndCommittingPreserveTheFullName() throws Exception {
 		onFx(() -> {
 			try (Fixture f = new Fixture()) {

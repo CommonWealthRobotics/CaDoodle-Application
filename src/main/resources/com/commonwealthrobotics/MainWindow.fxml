@@ -315,7 +315,7 @@
                                                 <Insets bottom="5.0" right="5.0" />
                                              </padding>
                                           </VBox>
-                                          <AnchorPane fx:id="shapeConfigurationHolder" pickOnBounds="false" GridPane.columnIndex="2" GridPane.halignment="RIGHT">
+                                          <AnchorPane fx:id="shapeConfigurationHolder" pickOnBounds="false" GridPane.columnIndex="2" GridPane.fillWidth="false" GridPane.halignment="RIGHT">
                                              <children>
                                                 <Accordion fx:id="shapeConfigurationBox" style="-fx-border-color:#263D8C; -fx-border-width:1;" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
                                                   <panes>
