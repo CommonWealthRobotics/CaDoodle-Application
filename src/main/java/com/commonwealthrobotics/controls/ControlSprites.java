@@ -279,15 +279,18 @@ public class ControlSprites {
 			}
 
 			com.neuronrobotics.sdk.common.Log.error("Typed position update");
-			BowlerKernel.runLater(() -> {
+			BowlerStudio.runLater(() -> {
 				try {
 					scaleSession.set(xdimen.getMostRecentValue(), ydimen.getMostRecentValue(),
 							zdimen.getMostRecentValue());
+					updateLinesAndCubes();
+				} catch (IllegalArgumentException failure) {
+					Log.error("Rejected resize: " + failure.getMessage());
+					updateLines();
 				} catch (NowFXThreadException e1) {
 					Log.error(e1);
 				}
-			});;
-			updateLinesAndCubes();
+			});
 		};
 
 		Runnable offsetxyChange = () -> {
@@ -328,6 +331,12 @@ public class ControlSprites {
 				new Vector3d(0, 1, 0));
 		zdimen = new ThreedNumber(selection, workplaneOffset, dimChange, TextFieldDimension.None, ruler, 4,
 				new Vector3d(0, 0, 1));
+		xdimen.setValueValidator(
+				value -> isValidResize(value, ydimen.getMostRecentValue(), zdimen.getMostRecentValue()));
+		ydimen.setValueValidator(
+				value -> isValidResize(xdimen.getMostRecentValue(), value, zdimen.getMostRecentValue()));
+		zdimen.setValueValidator(
+				value -> isValidResize(xdimen.getMostRecentValue(), ydimen.getMostRecentValue(), value));
 		xOffset = new ThreedNumber(new Affine(), workplaneOffset, offsetxyChange, TextFieldDimension.X, ruler, 4,
 				new Vector3d(1, 0, 0));
 		yOffset = new ThreedNumber(new Affine(), workplaneOffset, offsetxyChange, TextFieldDimension.Y, ruler, 4,
@@ -341,6 +350,16 @@ public class ControlSprites {
 
 		clearSelection();
 		setUpUIComponents();
+	}
+
+	private boolean isValidResize(double x, double y, double z) {
+		try {
+			scaleSession.validateResize(x, y, z);
+			return true;
+		} catch (IllegalArgumentException failure) {
+			Log.error("Rejected resize: " + failure.getMessage());
+			return false;
+		}
 	}
 
 	void resetManipulator(Bounds b2) {
