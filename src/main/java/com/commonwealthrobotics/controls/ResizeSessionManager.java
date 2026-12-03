@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.WorkplaneManager;
@@ -25,6 +26,8 @@ import javafx.scene.transform.Affine;
 import javafx.application.Platform;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.MeshView;
+import javafx.scene.input.MouseEvent;
+import javafx.event.EventHandler;
 
 public class ResizeSessionManager {
 	private ResizingHandle topCenter = null;
@@ -68,8 +71,92 @@ public class ResizeSessionManager {
 	private final SelectionSession session;
 	private volatile double objectBottomZ = 0;
 	private ControlSprites controlSprites;
+	private Optional<ResizeSnapshot> lastAccepted = Optional.empty();
+	private boolean restoringResize;
+	private boolean resizeChanged;
+	private boolean applyingNumericResize;
+
+	private static final class ResizeSnapshot {
+		private final List<TransformNR> anchors = new ArrayList<>();
+		private final List<TransformNR> offsets = new ArrayList<>();
+		private final boolean changed;
+
+		ResizeSnapshot(List<ResizingHandle> handles, boolean changed) {
+			this.changed = changed;
+			for (ResizingHandle handle : handles) {
+				anchors.add(handle.getLocationInReferenceFrame().copy());
+				offsets.add(handle.manipulator.getCurrentPose().copy());
+			}
+		}
+
+		void restore(List<ResizingHandle> handles) {
+			for (int i = 0; i < handles.size(); i++) {
+				TransformNR anchor = anchors.get(i);
+				handles.get(i).setInReferenceFrame(anchor.getX(), anchor.getY(), anchor.getZ());
+				handles.get(i).manipulator.setInReferenceFrame(offsets.get(i));
+			}
+		}
+	}
+
+	void beginResize(ResizingHandle handle) {
+		try {
+			Bounds current = getBounds();
+			ResizeValidation.requireBounds(current);
+			originalBounds = current;
+			beingUpdated = handle;
+			resizeChanged = false;
+			lastAccepted = Optional.of(new ResizeSnapshot(controls, false));
+		} catch (IllegalArgumentException failure) {
+			Log.error("Rejected resize: " + failure.getMessage());
+			originalBounds = null;
+			beingUpdated = null;
+			lastAccepted = Optional.empty();
+		}
+	}
+
+	void addResizeListener(ResizingHandle handle, EventHandler<MouseEvent> listener) {
+		handle.manipulator.addEventListener(event -> {
+			if (restoringResize)
+				return;
+			try {
+				if (beingUpdated == handle && originalBounds != null) {
+					ResizeValidation.requireBounds(originalBounds);
+					TransformNR point = handle.getCurrentInReferenceFrame();
+					ResizeValidation.requireCoordinates(point.getX(), point.getY(), point.getZ());
+				}
+				listener.handle(event);
+			} catch (IllegalArgumentException failure) {
+				rejectResize(failure);
+			}
+		});
+	}
+
+	private void rejectResize(IllegalArgumentException failure) {
+		Log.error("Rejected resize: " + failure.getMessage());
+		if (!lastAccepted.isPresent())
+			return;
+		restoringResize = true;
+		try {
+			lastAccepted.get().restore(controls);
+			resizeChanged = lastAccepted.get().changed;
+			scalingFlag = false;
+		} finally {
+			restoringResize = false;
+		}
+		updateLines.run();
+		if (applyingNumericResize)
+			throw failure;
+	}
 
 	public void rescaleMeshes(Affine workplaneOffset, Transform xyzScale) {
+		try {
+			ResizeValidation.requireBounds(originalBounds != null ? originalBounds : bounds);
+			ResizeValidation.requireBounds(getBoundsDynamic());
+			ResizeValidation.requireTransform(xyzScale);
+		} catch (IllegalArgumentException failure) {
+			rejectResize(failure);
+			return;
+		}
 
 		TransformNR workplaneNR = TransformFactory.affineToNr(workplaneOffset);
 		Transform workplaneInverse = TransformFactory.nrToCSG(workplaneNR.inverse());
@@ -84,6 +171,8 @@ public class ResizeSessionManager {
 			CSG globalCSG = scaledCSG.transformed(workplaneTransform);
 			regenerateMesh(c, globalCSG);
 		}
+		resizeChanged = true;
+		lastAccepted = Optional.of(new ResizeSnapshot(controls, true));
 		controlSprites.setMode(SpriteDisplayMode.Resize);
 	}
 
@@ -105,11 +194,9 @@ public class ResizeSessionManager {
 		});
 	}
 
-	// Prevent 0-value for scaling
+	// Scale factors are dimensionless; physical limits are checked on the resulting dimensions
 	public double notZero(double in) {
-		if (Math.abs(in) < 0.001)
-			return 0.001;
-
+		ResizeValidation.requireScale(in);
 		return in;
 	}
 
@@ -162,12 +249,9 @@ public class ResizeSessionManager {
 		// CORNER HANDLES — unchanged from original
 		// -----------------------------------------------------------------------
 
-		rightFront.getMesh().setOnMousePressed(ev -> {
-			originalBounds = getBounds();
-			beingUpdated = rightFront;
-		});
+		rightFront.getMesh().setOnMousePressed(ev -> beginResize(rightFront));
 
-		rightFront.manipulator.addEventListener(ev -> {
+		addResizeListener(rightFront, ev -> {
 
 			if (scalingFlag) {
 				scalingFlag = false;
@@ -251,8 +335,9 @@ public class ResizeSessionManager {
 						.scale(notZero(sx), notZero(sy), notZero(sz))
 						.translate(-originalBounds.getMinX(), -originalBounds.getMaxY(), -originalBounds.getMinZ());
 
-			} catch (Exception ex) {
-				Log.error(ex);
+			} catch (IllegalArgumentException ex) {
+				rejectResize(ex);
+				return;
 			}
 			BowlerStudio.runLater(() -> updateTopCenter());
 			if (scaleXYZ != null)
@@ -260,12 +345,9 @@ public class ResizeSessionManager {
 
 		});
 
-		rightRear.getMesh().setOnMousePressed(ev -> {
-			originalBounds = getBounds();
-			beingUpdated = rightRear;
-		});
+		rightRear.getMesh().setOnMousePressed(ev -> beginResize(rightRear));
 
-		rightRear.manipulator.addEventListener(ev -> {
+		addResizeListener(rightRear, ev -> {
 
 			if (scalingFlag) {
 				scalingFlag = false;
@@ -353,8 +435,9 @@ public class ResizeSessionManager {
 						.scale(notZero(sx), notZero(sy), notZero(sz))
 						.translate(-originalBounds.getMaxX(), -originalBounds.getMaxY(), -originalBounds.getMinZ());
 
-			} catch (Exception ex) {
-				Log.error(ex);
+			} catch (IllegalArgumentException ex) {
+				rejectResize(ex);
+				return;
 			}
 
 			BowlerStudio.runLater(() -> updateTopCenter());
@@ -363,12 +446,9 @@ public class ResizeSessionManager {
 
 		});
 
-		leftFront.getMesh().setOnMousePressed(ev -> {
-			originalBounds = getBounds();
-			beingUpdated = leftFront;
-		});
+		leftFront.getMesh().setOnMousePressed(ev -> beginResize(leftFront));
 
-		leftFront.manipulator.addEventListener(ev -> {
+		addResizeListener(leftFront, ev -> {
 
 			if (scalingFlag) {
 				scalingFlag = false;
@@ -457,8 +537,9 @@ public class ResizeSessionManager {
 						.scale(notZero(sx), notZero(sy), notZero(sz))
 						.translate(-originalBounds.getMinX(), -originalBounds.getMinY(), -originalBounds.getMinZ());
 
-			} catch (Exception ex) {
-				Log.error(ex);
+			} catch (IllegalArgumentException ex) {
+				rejectResize(ex);
+				return;
 			}
 
 			BowlerStudio.runLater(() -> updateTopCenter());
@@ -467,12 +548,9 @@ public class ResizeSessionManager {
 
 		});
 
-		leftRear.getMesh().setOnMousePressed(ev -> {
-			originalBounds = getBounds();
-			beingUpdated = leftRear;
-		});
+		leftRear.getMesh().setOnMousePressed(ev -> beginResize(leftRear));
 
-		leftRear.manipulator.addEventListener(ev -> {
+		addResizeListener(leftRear, ev -> {
 
 			if (scalingFlag) {
 				scalingFlag = false;
@@ -560,12 +638,9 @@ public class ResizeSessionManager {
 
 		});
 
-		topCenter.getMesh().setOnMousePressed(ev -> {
-			originalBounds = getBounds();
-			beingUpdated = topCenter;
-		});
+		topCenter.getMesh().setOnMousePressed(ev -> beginResize(topCenter));
 
-		topCenter.manipulator.addEventListener(ev -> {
+		addResizeListener(topCenter, ev -> {
 
 			if (scalingFlag) {
 				scalingFlag = false;
@@ -609,8 +684,9 @@ public class ResizeSessionManager {
 											/ originalBounds.getTotalZ()))
 							.translate(-originalBounds.getMinX(), -originalBounds.getMinY(), -originalBounds.getMinZ());
 
-				} catch (Exception ex) {
-					Log.error(ex);
+				} catch (IllegalArgumentException ex) {
+					rejectResize(ex);
+					return;
 				}
 				BowlerStudio.runLater(() -> updateTopCenter());
 				if (scaleXYZ != null)
@@ -628,12 +704,9 @@ public class ResizeSessionManager {
 		// keeping the rear edge (minX) fixed. rightFront and leftFront corners
 		// are kept in sync so their X coordinate mirrors the handle.
 
-		frontMid.getMesh().setOnMousePressed(ev -> {
-			originalBounds = getBounds();
-			beingUpdated = frontMid;
-		});
+		frontMid.getMesh().setOnMousePressed(ev -> beginResize(frontMid));
 
-		frontMid.manipulator.addEventListener(ev -> {
+		addResizeListener(frontMid, ev -> {
 
 			if (scalingFlag) {
 				scalingFlag = false;
@@ -698,8 +771,9 @@ public class ResizeSessionManager {
 					scaleXYZ = new Transform().translate(originalBounds.getMinX(), midY, originalBounds.getMinZ())
 							.scale(notZero(gs), notZero(gs), notZero(gs))
 							.translate(-originalBounds.getMinX(), -midY, -originalBounds.getMinZ());
-				} catch (Exception ex) {
-					Log.error(ex);
+				} catch (IllegalArgumentException ex) {
+					rejectResize(ex);
+					return;
 				}
 				BowlerStudio.runLater(() -> updateTopCenter());
 				if (scaleXYZ != null)
@@ -726,8 +800,9 @@ public class ResizeSessionManager {
 						.translate(originalBounds.getMinX(), originalBounds.getMinY(), originalBounds.getMinZ())
 						.scale(notZero(sx), 1.0, 1.0)
 						.translate(-originalBounds.getMinX(), -originalBounds.getMinY(), -originalBounds.getMinZ());
-			} catch (Exception ex) {
-				Log.error(ex);
+			} catch (IllegalArgumentException ex) {
+				rejectResize(ex);
+				return;
 			}
 			updateHandleCenters(frontMid);
 			BowlerStudio.runLater(() -> updateTopCenter());
@@ -739,12 +814,9 @@ public class ResizeSessionManager {
 		// Dragging rearMid grows/shrinks the X dimension while keeping the
 		// front edge (maxX) fixed. rightRear and leftRear corners follow.
 
-		rearMid.getMesh().setOnMousePressed(ev -> {
-			originalBounds = getBounds();
-			beingUpdated = rearMid;
-		});
+		rearMid.getMesh().setOnMousePressed(ev -> beginResize(rearMid));
 
-		rearMid.manipulator.addEventListener(ev -> {
+		addResizeListener(rearMid, ev -> {
 
 			if (scalingFlag) {
 				scalingFlag = false;
@@ -809,8 +881,9 @@ public class ResizeSessionManager {
 					scaleXYZ = new Transform().translate(originalBounds.getMaxX(), midY, originalBounds.getMinZ())
 							.scale(notZero(gs), notZero(gs), notZero(gs))
 							.translate(-originalBounds.getMaxX(), -midY, -originalBounds.getMinZ());
-				} catch (Exception ex) {
-					Log.error(ex);
+				} catch (IllegalArgumentException ex) {
+					rejectResize(ex);
+					return;
 				}
 				BowlerStudio.runLater(() -> updateTopCenter());
 				if (scaleXYZ != null)
@@ -836,8 +909,9 @@ public class ResizeSessionManager {
 						.translate(originalBounds.getMaxX(), originalBounds.getMinY(), originalBounds.getMinZ())
 						.scale(notZero(sx), 1.0, 1.0)
 						.translate(-originalBounds.getMaxX(), -originalBounds.getMinY(), -originalBounds.getMinZ());
-			} catch (Exception ex) {
-				Log.error(ex);
+			} catch (IllegalArgumentException ex) {
+				rejectResize(ex);
+				return;
 			}
 			updateHandleCenters(rearMid);
 
@@ -850,12 +924,9 @@ public class ResizeSessionManager {
 		// Dragging leftMid grows/shrinks the Y dimension while keeping the
 		// right edge (minY) fixed. leftFront and leftRear corners follow.
 
-		leftMid.getMesh().setOnMousePressed(ev -> {
-			originalBounds = getBounds();
-			beingUpdated = leftMid;
-		});
+		leftMid.getMesh().setOnMousePressed(ev -> beginResize(leftMid));
 
-		leftMid.manipulator.addEventListener(ev -> {
+		addResizeListener(leftMid, ev -> {
 
 			if (scalingFlag) {
 				scalingFlag = false;
@@ -920,8 +991,9 @@ public class ResizeSessionManager {
 					scaleXYZ = new Transform().translate(midX, originalBounds.getMinY(), originalBounds.getMinZ())
 							.scale(notZero(gs), notZero(gs), notZero(gs))
 							.translate(-midX, -originalBounds.getMinY(), -originalBounds.getMinZ());
-				} catch (Exception ex) {
-					Log.error(ex);
+				} catch (IllegalArgumentException ex) {
+					rejectResize(ex);
+					return;
 				}
 				BowlerStudio.runLater(() -> updateTopCenter());
 				if (scaleXYZ != null)
@@ -947,8 +1019,9 @@ public class ResizeSessionManager {
 						.translate(originalBounds.getMinX(), originalBounds.getMinY(), originalBounds.getMinZ())
 						.scale(1.0, notZero(sy), 1.0)
 						.translate(-originalBounds.getMinX(), -originalBounds.getMinY(), -originalBounds.getMinZ());
-			} catch (Exception ex) {
-				Log.error(ex);
+			} catch (IllegalArgumentException ex) {
+				rejectResize(ex);
+				return;
 			}
 			updateHandleCenters(leftMid);
 			BowlerStudio.runLater(() -> updateTopCenter());
@@ -960,12 +1033,9 @@ public class ResizeSessionManager {
 		// Dragging rightMid grows/shrinks the Y dimension while keeping the
 		// left edge (maxY) fixed. rightFront and rightRear corners follow.
 
-		rightMid.getMesh().setOnMousePressed(ev -> {
-			originalBounds = getBounds();
-			beingUpdated = rightMid;
-		});
+		rightMid.getMesh().setOnMousePressed(ev -> beginResize(rightMid));
 
-		rightMid.manipulator.addEventListener(ev -> {
+		addResizeListener(rightMid, ev -> {
 
 			if (scalingFlag) {
 				scalingFlag = false;
@@ -1030,8 +1100,9 @@ public class ResizeSessionManager {
 					scaleXYZ = new Transform().translate(midX, originalBounds.getMaxY(), originalBounds.getMinZ())
 							.scale(notZero(gs), notZero(gs), notZero(gs))
 							.translate(-midX, -originalBounds.getMaxY(), -originalBounds.getMinZ());
-				} catch (Exception ex) {
-					Log.error(ex);
+				} catch (IllegalArgumentException ex) {
+					rejectResize(ex);
+					return;
 				}
 				BowlerStudio.runLater(() -> updateTopCenter());
 				if (scaleXYZ != null)
@@ -1057,8 +1128,9 @@ public class ResizeSessionManager {
 						.translate(originalBounds.getMinX(), originalBounds.getMaxY(), originalBounds.getMinZ())
 						.scale(1.0, notZero(sy), 1.0)
 						.translate(-originalBounds.getMinX(), -originalBounds.getMaxY(), -originalBounds.getMinZ());
-			} catch (Exception ex) {
-				Log.error(ex);
+			} catch (IllegalArgumentException ex) {
+				rejectResize(ex);
+				return;
 			}
 			updateHandleCenters(rightMid);
 			BowlerStudio.runLater(() -> updateTopCenter());
@@ -1080,7 +1152,9 @@ public class ResizeSessionManager {
 			meshControls.addAll(handle.getMeshs());
 			handle.manipulator.setFrameOfReference(() -> ap.get().getWorkplane());
 			ResizingHandle c = handle;
-			handle.manipulator.addSaveListener(() -> {
+			handle.manipulator.addSaveListener(() -> BowlerStudio.runLater(() -> {
+				if (!resizeChanged)
+					return;
 				if (beingUpdated == null)
 					beingUpdated = c;
 				if (beingUpdated != c) {
@@ -1092,9 +1166,32 @@ public class ResizeSessionManager {
 				TransformNR lfC = leftFront.getCurrentInReferenceFrame();
 				TransformNR tcC = topCenter.getCurrentInReferenceFrame();
 
+				try {
+					ResizeValidation.requireBounds(bounds);
+					ResizeValidation.requireCoordinates(rrC.getX(), rrC.getY(), rrC.getZ(), lfC.getX(), lfC.getY(),
+							lfC.getZ(), tcC.getX(), tcC.getY(), tcC.getZ());
+					double x = ResizeValidation.requireSpan(rrC.getX(), lfC.getX());
+					double y = ResizeValidation.requireSpan(rrC.getY(), lfC.getY());
+					double z = ResizeValidation.requireSpan(objectBottomZ, tcC.getZ());
+					if (Math.abs(rrC.getZ() - lfC.getZ()) > 0.00001)
+						throw new IllegalArgumentException("Resize corners must be on the same Z plane");
+					ResizeValidation.requireTransform(new Transform().scale(x / bounds.getTotalX(),
+							y / bounds.getTotalY(), z / bounds.getTotalZ()));
+					ResizeValidation.requireTransform(TransformFactory.nrToCSG(wp));
+				} catch (IllegalArgumentException failure) {
+					rejectResize(failure);
+					return;
+				}
 				bounds = getBounds();
-				for (ResizingHandle ctrl : controls)
-					ctrl.manipulator.set(0, 0, 0);
+				restoringResize = true;
+				try {
+					for (ResizingHandle ctrl : controls)
+						ctrl.manipulator.set(0, 0, 0);
+				} finally {
+					restoringResize = false;
+				}
+				resizeChanged = false;
+				lastAccepted = Optional.empty();
 				controlSprites.setMode(SpriteDisplayMode.Default);
 				session.submit(() -> {
 					try {
@@ -1115,7 +1212,7 @@ public class ResizeSessionManager {
 					}
 					BowlerStudio.runLater(() -> threeDTarget());
 				});
-			});
+			}));
 		}
 	}
 
@@ -1189,16 +1286,19 @@ public class ResizeSessionManager {
 	}
 
 	private void uniformScalingZ(TransformNR tcC) {
+		ResizeValidation.requireBounds(bounds);
 		double startZ = bounds.getTotalZ();
 		double startX = bounds.getTotalX();
 		double startY = bounds.getTotalY();
 
 		double nowZ = tcC.getZ() - bounds.getMinZ();
 		double scale = nowZ / startZ;
+		ResizeValidation.requireScale(scale);
 		double newXComp = (startX * scale - startX) / 2;
 		double newYComp = (startY * scale - startY) / 2;
 
 		double z = leftRear.manipulator.getCurrentPose().getZ();
+		ResizeValidation.requireCoordinates(newXComp, newYComp, z);
 
 		double newX1 = -newXComp;
 		double newY1 = -newYComp;
@@ -1327,6 +1427,8 @@ public class ResizeSessionManager {
 	}
 
 	public void setSnapGrid(double snapGrid) {
+		if (!Double.isFinite(snapGrid) || snapGrid <= 0)
+			throw new IllegalArgumentException("Resize snap grid must be positive and finite");
 		this.snapGrid = snapGrid;
 
 		for (ResizingHandle ctrl : controls)
@@ -1335,18 +1437,56 @@ public class ResizeSessionManager {
 
 	public void resetSelected() {
 		originalBounds = null; // reset var that exists to help maintain aspect ratios
+		lastAccepted = Optional.empty();
+		resizeChanged = false;
 
 		for (ResizingHandle c : controls)
 			c.resetSelected();
+	}
+
+	public void validateResize(double x, double y, double z) {
+		ResizeValidation.requireDimensions(x, y, z);
+		Bounds current = getBounds();
+		ResizeValidation.requireBounds(current);
+		ResizeValidation.requireCoordinates(x - current.getTotalX(), y - current.getTotalY(),
+				z - current.getTotalZ());
+		ResizeValidation.requireScale(x / current.getTotalX());
+		ResizeValidation.requireScale(y / current.getTotalY());
+		ResizeValidation.requireScale(z / current.getTotalZ());
+		if (topCenter.isSelected()) {
+			if (topCenter.isUniform()) {
+				ResizeValidation.requireBounds(bounds);
+				double scale = z / bounds.getTotalZ();
+				ResizeValidation.requireScaledDimensions(bounds, scale, scale, scale);
+			}
+			return;
+		}
+		boolean cornerUniform = leftFront.isUniform() || leftRear.isUniform() || rightFront.isUniform()
+				|| rightRear.isUniform();
+		boolean uniformY = Math.abs(y - current.getTotalY()) > Plane.getEPSILON()
+				&& (cornerUniform || leftMid.isUniform() || rightMid.isUniform());
+		boolean uniformX = Math.abs(x - current.getTotalX()) > Plane.getEPSILON()
+				&& (cornerUniform || frontMid.isUniform() || rearMid.isUniform());
+		if (uniformY && (leftSelected() || rightSelected())) {
+			double scale = y / current.getTotalY();
+			ResizeValidation.requireScaledDimensions(current, scale, scale, scale);
+		} else if (uniformX && (frontSelected() || rearSelected())) {
+			double scale = x / current.getTotalX();
+			ResizeValidation.requireScaledDimensions(current, scale, scale, scale);
+		}
 	}
 
 	public void set(double x, double y, double z) throws NowFXThreadException {
 		if (!Platform.isFxApplicationThread()) {
 			throw new NowFXThreadException();
 		}
+		validateResize(x, y, z);
 		Bounds b = getBounds();
+		lastAccepted = Optional.of(new ResizeSnapshot(controls, resizeChanged));
+		resizeChanged = true;
 		com.neuronrobotics.sdk.common.Log.debug("\n\nResizing to \n\t" + x + " \n\t" + y + " \n\t" + z);
-		BowlerStudio.runLater(() -> {
+		applyingNumericResize = true;
+		try {
 			if (topCenter.isSelected()) {
 				topCenter.manipulator.setInReferenceFrame(0, 0, z - b.getTotalZ());
 				if (topCenter.isUniform()) {
@@ -1562,7 +1702,9 @@ public class ResizeSessionManager {
 				rightMid.manipulator.fireSaveSynchronous();
 				return;
 			}
-		});
+		} finally {
+			applyingNumericResize = false;
+		}
 	}
 
 	public void hide() {

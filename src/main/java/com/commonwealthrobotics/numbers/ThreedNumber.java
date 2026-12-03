@@ -24,6 +24,8 @@ import javafx.application.Platform;
 
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.function.DoublePredicate;
 import java.util.regex.Pattern;
 
 import java.text.DecimalFormatSymbols;
@@ -50,6 +52,7 @@ public class ThreedNumber {
 	private double scale;
 	// private Affine resizeHandleLocation = new Affine();
 	private Runnable onChange;
+	private DoublePredicate valueValidator = value -> true;
 	private Affine reOrient;
 	private TextFieldDimension tfDimension;
 	private RulerManager ruler;
@@ -251,9 +254,15 @@ public class ThreedNumber {
 		return textField.isFocused();
 	}
 
+	public void setValueValidator(DoublePredicate valueValidator) {
+		this.valueValidator = Objects.requireNonNull(valueValidator);
+	}
+
 	private void runEnter(boolean cancelRequested) {
 		canceled = cancelRequested;
 		validate();
+		if (!canceled && !valueValidator.test(mostRecentValue))
+			return;
 		if (!canceled && Math.abs(mostRecentValue - initialValue) < 1e-6)
 			return;
 		hide();

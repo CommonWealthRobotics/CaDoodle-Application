@@ -236,6 +236,10 @@ public class ResizingHandle {
 		BowlerStudio.runLater(() -> TransformFactory.nrToAffine(tmp, location));
 	}
 
+	TransformNR getLocationInReferenceFrame() {
+		return TransformFactory.affineToNr(location);
+	}
+
 	public TransformNR getCurrentInGlobalFrame() {
 		TransformNR wp = manipulator.getFrameOfReference().copy();
 		TransformNR rsz = TransformFactory.affineToNr(resizeHandleLocation);

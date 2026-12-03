@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import com.commonwealthrobotics.RulerManager;
+import com.commonwealthrobotics.controls.ResizeValidation;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 
 import javafx.application.Platform;
@@ -40,6 +41,34 @@ class ThreedNumberThreadingTest {
 	private static ThreedNumber number(Runnable callback) {
 		return new ThreedNumber(new Affine(), new Affine(), callback, TextFieldDimension.None, new RulerManager(null),
 				4, new Vector3d(0, 0, 1));
+	}
+
+	@Test
+	void rejectedResizeStaysEditableAndAcceptsNegativeBoundary() throws Exception {
+		AtomicInteger calls = new AtomicInteger();
+		CountDownLatch accepted = new CountDownLatch(1);
+		onFx(() -> {
+			ThreedNumber number = number(() -> {
+				calls.incrementAndGet();
+				accepted.countDown();
+			});
+			number.setValueValidator(ResizeValidation::isValidDimension);
+			number.show();
+			TextField field = (TextField) number.getTextField().get(0);
+			for (String invalid : new String[]{"0", "-0.000"}) {
+				field.setText(invalid);
+				field.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+				assertTrue(field.isVisible(), "Rejected resize must stay editable");
+				assertEquals(0, calls.get(), "Rejected values must not reach the resize callback");
+			}
+			field.setText("-0.001");
+			field.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+			assertFalse(field.isVisible());
+			assertFalse(number.canceled);
+			assertEquals(-0.001, number.getMostRecentValue());
+		});
+		assertTrue(accepted.await(15, TimeUnit.SECONDS));
+		assertEquals(1, calls.get());
 	}
 
 	@Test
