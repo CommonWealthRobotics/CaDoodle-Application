@@ -1430,8 +1430,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		parametrics.getChildren().add(gp);
 
 		parametrics.setDisable(false);
-		int width = 170;
-		int c1Width = 100;
+		int width = 150;
+		int c1Width = 80;
 		gp.setPrefWidth(width + c1Width);
 		// gp.setMaxWidth(width+c1Width);
 
@@ -1526,7 +1526,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 						if (key.contains("CubeGeneration_X"))
 							text = "Y";
 						Label e = new Label(text);
-						e.setMinWidth(50);
+						e.setMinWidth(40);
 						gp.add(e, 0, line);
 
 						Parameter para = ap.get().getCsgDBinstance().get(key);
