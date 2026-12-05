@@ -3,6 +3,8 @@ package com.commonwealthrobotics;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.BiConsumer;
 
 import com.commonwealthrobotics.controls.SpriteDisplayMode;
 import com.commonwealthrobotics.controls.SelectionSession;
@@ -38,6 +40,7 @@ import javafx.scene.transform.Affine;
 
 public class WorkplaneManager implements EventHandler<MouseEvent> {
 
+	private Optional<BiConsumer<String, TransformNR>> objectPick = Optional.empty();
 	private GridHolder wpPick;
 	private BowlerStudio3dEngine engine;
 	private Affine workplaneLocation = new Affine();
@@ -153,24 +156,26 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 				for (MeshView indicatorMesh : indicatorMeshs)
 					indicatorMesh.setVisible(false);
 
-			// indicatorMesh = null;
-
-			if (onSelectEvent != null)
-				onSelectEvent.run();
-
+			Runnable selected = onSelectEvent;
+			Runnable cancelled = onCancel;
 			onSelectEvent = null;
+			onCancel = null;
+			objectPick = Optional.empty();
+			wpPick.removeEventFilter(MouseEvent.ANY, this);
+			wpPick.setMouseTransparent(true);
 
 			engine.getWorkplaneGroup().setVisible(true);
 			engine.getWorkplaneGroup().setMouseTransparent(true);
 			engine.groundToNormal();
 			session.setMode(SpriteDisplayMode.Default);
 
-			if (onCancel != null) {
-				onCancel.run();
-				onCancel = null;
-			}
 			placeWorkplaneVisualization();
 			engine.setToMovingMode(false);
+			// Complete teardown before callbacks can activate another picker.
+			if (selected != null)
+				selected.run();
+			if (cancelled != null)
+				cancelled.run();
 		});
 	}
 
@@ -212,6 +217,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	@Override
 	public void handle(MouseEvent ev) {
 		try {
+			if (!active)
+				return;
 			engine.setToMovingMode(true);
 			if (ev.getEventType() == MouseEvent.MOUSE_PRESSED) {
 				doClickEvent(ev);
@@ -349,7 +356,45 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		return TransformFactory.affineToNr(manipulator).times(localPose);
 	}
 
+	/** Picks only displayed object faces; grid/background contacts are ignored. */
+	public void pickObjectContact(Color color, BiConsumer<String, TransformNR> selected, Runnable cancelled) {
+		CSG indicator = new eu.mihosoft.vrl.v3d.Cylinder(2.5, 0, 5, 20).toCSG().setColor(color);
+		setIndicator(indicator, new Affine());
+		onSelectEvent = null;
+		onCancel = cancelled;
+		objectPick = Optional.of(selected);
+		activate(false);
+	}
+
+	public Optional<String> objectNameAt(PickResult pick) {
+		if (pick == null || pick.getIntersectedFace() < 0 || pick.getIntersectedPoint() == null)
+			return Optional.empty();
+		for (CSG csg : session.getMeshes().keySet()) {
+			if (session.getMeshes().get(csg).getDisplay() == pick.getIntersectedNode())
+				return Optional.of(csg.getName());
+		}
+		return Optional.empty();
+	}
+
 	public void doClickEvent(MouseEvent ev) {
+		if (ev.isConsumed())
+			return;
+		if (objectPick.isPresent()) {
+			if (ev.getButton() != javafx.scene.input.MouseButton.PRIMARY)
+				return;
+			Optional<String> name = objectNameAt(ev.getPickResult());
+			if (!name.isPresent())
+				return;
+			TransformNR contact = pickInteractionToPose(ev).copy();
+			BiConsumer<String, TransformNR> callback = objectPick.get();
+			objectPick = Optional.empty();
+			onCancel = null;
+			onSelectEvent = () -> callback.accept(name.get(), contact);
+			clicked = true;
+			ev.consume();
+			cancel();
+			return;
+		}
 		clicked = true;
 		session.submit(() -> {
 

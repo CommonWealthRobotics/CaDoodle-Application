@@ -246,6 +246,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private boolean resizeLiveMode = false;
 	private final Pane overlayPane; // Overlay pane for 2D objects
 	private FilletUIManager filletTool = new FilletUIManager();
+	private final BezierLoftPicking bezierLoftPicking = new BezierLoftPicking();
 	private ExtrudeUIManager extrudeManager = new ExtrudeUIManager();
 
 	public boolean isResizeLiveMode() {
@@ -3223,6 +3224,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void cancelOperationModes() {
+		bezierLoftPicking.cancel(workplane);
 		if (getControls() == null)
 			return;
 
@@ -3726,6 +3728,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setActiveProject(ActiveProject ap, WorkplaneManager workplane) {
+		bezierLoftPicking.cancel(this.workplane);
 		if (this.ap == null) {
 			setControls(new ControlSprites(this, engine, selection, manipulation, ap, ruler, workplane));
 			getControls().setSnapGrid(getSnapGridValue());
@@ -3754,7 +3757,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	@Override
 	public void onInitializationStart() {
-		// Auto-generated method stub
+		bezierLoftPicking.cancel(workplane);
 	}
 
 	@Override
@@ -3947,6 +3950,15 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	public void runFillet() {
 		com.neuronrobotics.sdk.common.Log.debug("on Fillet");
 		filletTool.run(selected, ap, this, workplane, ruler);
+	}
+
+	public void runBezierLoft() {
+		BowlerKernel.runLater(() -> {
+			if (!ap.isOpen() || ap.get().isOperationRunning())
+				return;
+			cancelOperationModes();
+			bezierLoftPicking.start(ap, this, workplane);
+		});
 	}
 
 	public void runExtrude(boolean sweep) {

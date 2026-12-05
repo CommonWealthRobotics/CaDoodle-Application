@@ -128,6 +128,8 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	@FXML
 	private Button extrudeButton;
 	@FXML
+	private Button bezierLoftButton;
+	@FXML
 	private Button hullButton;
 	@FXML
 	private Button bendButton;
@@ -486,6 +488,12 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	@FXML
 	void onExtrude(ActionEvent ae) {
 		session.runExtrude(false);
+		session.setKeyBindingFocus();
+	}
+
+	@FXML
+	void onBezierLoft(ActionEvent ae) {
+		session.runBezierLoft();
 		session.setKeyBindingFocus();
 	}
 
@@ -2195,6 +2203,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 			filletButton.setVisible(advanced);
 			renameBtn.setVisible(advanced);
 			extrudeButton.setVisible(advanced);
+			bezierLoftButton.setVisible(advanced);
 			boltHoleButton.setVisible(advanced);
 			hexDistributeButton.setVisible(advanced);
 

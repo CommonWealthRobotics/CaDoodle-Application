@@ -27,6 +27,7 @@
 .hexDistributeButtonImage { -fx-image: url("light/distribute.png"); }
 .boltHoleButtonImage-view     { -fx-image: url("light/boltHolePattern.png"); }
 .extrudeButton-image-view       { -fx-image: url("light/extrude.png"); }
+.bezier-loft-image-view         { -fx-image: url("light/bezier-loft.png"); }
 .filletButton-image-view        { -fx-image: url("light/fillet.png"); }
 #visbilityButton .image-view     { -fx-image: url("light/showMenu.png"); }
 .groupButton-image-view         { -fx-image: url("light/group.png"); }

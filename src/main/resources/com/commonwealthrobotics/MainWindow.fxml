@@ -868,6 +868,14 @@
                                     <Tooltip text="%mainwindow.pattern_copy_in_circle" />
                                  </tooltip>
                               </Button>
+                              <Button fx:id="bezierLoftButton" managed="${bezierLoftButton.visible}" minWidth="10.0" mnemonicParsing="false" onAction="#onBezierLoft" styleClass="image-button" visible="false">
+                                 <graphic>
+                                    <ImageView fitHeight="24.0" pickOnBounds="true" preserveRatio="true" styleClass="bezier-loft-image-view" />
+                                 </graphic>
+                                 <tooltip>
+                                    <Tooltip text="%mainwindow.bezier_loft" />
+                                 </tooltip>
+                              </Button>
                               <Separator orientation="VERTICAL" />
                               <Button fx:id="hullButton" graphicTextGap="0.0" minWidth="10.0" mnemonicParsing="false" onAction="#onHullOperation" styleClass="image-button">
                                  <graphic>
