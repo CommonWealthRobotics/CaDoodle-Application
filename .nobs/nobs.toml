@@ -64,4 +64,28 @@ dest = "/home/hephaestus/Documents/CaDoodle-workspace/ConfigurationDatabase.json
 read_only = true
 enabled = true
 
+[[sandbox.extra_binds]]
+source = "/tmp/.X11-unix/X0"
+dest = "/tmp/.X11-unix/X0"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/run/user/1000/.mutter-Xwaylandauth.9PA5Z3"
+dest = "/run/user/1000/.mutter-Xwaylandauth.9PA5Z3"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Downloads/CaDoodle-Pixel-runbook.md"
+dest = "/home/hephaestus/Downloads/CaDoodle-Pixel-runbook.md"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/git/CaDoodle"
+dest = "/home/hephaestus/git/CaDoodle"
+read_only = true
+enabled = true
+
 
