@@ -247,6 +247,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private final Pane overlayPane; // Overlay pane for 2D objects
 	private FilletUIManager filletTool = new FilletUIManager();
 	private final BezierLoftPicking bezierLoftPicking = new BezierLoftPicking();
+	private final BezierSliceBindings bezierSliceBindings = new BezierSliceBindings();
 	private ExtrudeUIManager extrudeManager = new ExtrudeUIManager();
 
 	public boolean isResizeLiveMode() {
@@ -655,6 +656,28 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				// thats ok
 			}
 
+			if (source instanceof BezierLoftOperation) {
+				BezierLoftOperation loft = (BezierLoftOperation) source;
+				CaDoodleFile boundFile = ap.get();
+				CSGDatabaseInstance db = boundFile.getCsgDBinstance();
+				Set<String> keys = new HashSet<>();
+				for (CSG shape : currentState)
+					for (String key : shape.getParameters(db))
+						if (loft.ownsSliceParameterKey(key))
+							keys.add(key);
+				IFileChangeListener fileListener = l;
+				File watchedFile = f;
+				for (String key : keys)
+					bezierSliceBindings.bind(db, key, loft,
+							() -> ap.isOpen() && ap.get() == boundFile && !boundFile.isRegenerating()
+									&& !boundFile.isOperationRunning() && boundFile.getPercentInitialized() >= 1,
+							() -> submit(() -> {
+								if (ap.isOpen() && ap.get() == boundFile)
+									myRegenerate(loft, fileListener, watchedFile);
+							}));
+				return;
+			}
+
 			for (String nameString : namesAdded) {
 
 				CSG n = null;
@@ -675,6 +698,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				IFileChangeListener myL = l;
 				File myFile = f;
 				for (String k : parameters) {
+					if (bezierSliceBindings.owns(db, k))
+						continue;
 					Parameter para = db.get(k);
 					// com.neuronrobotics.sdk.common.Log.error("Adding listener to " + k + " on " +
 					// nameString);
@@ -1539,7 +1564,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				Collections.sort(sortedList);
 				int numCadParaams = 0;
 				for (String key : sortedList) {
-					if (Simplify.isParameterKey(key)
+					if (BezierLoftOperation.isSliceParameterKey(key) || Simplify.isParameterKey(key)
 							|| (key.contains("CaDoodle") && key.contains(sel.getName().split("_")[0]))) {
 						numCadParaams++;
 						String[] parts = key.split("_");
@@ -1548,13 +1573,21 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 							text = "X";
 						if (key.contains("CubeGeneration_X"))
 							text = "Y";
+						if (BezierLoftOperation.isSliceParameterKey(key))
+							text = ap.getTranslation("bezier.slices");
 						Label e = new Label(text);
 						e.setMinWidth(40);
 						gp.add(e, 0, line);
 
 						Parameter para = ap.get().getCsgDBinstance().get(key);
 
-						if (StringParameter.class.isInstance(para)) {
+						if (BezierLoftOperation.isSliceParameterKey(key)) {
+							ComboBox<Integer> choices = BezierSliceControl.create(para, this::setKeyBindingFocus);
+							choices.setMinWidth(width);
+							choices.setAccessibleText(text);
+							e.setLabelFor(choices);
+							gp.add(choices, 1, line);
+						} else if (StringParameter.class.isInstance(para)) {
 							ArrayList<String> opts = para.getOptions();
 							if (opts.size() > 0)
 								setUpComboBoxParametrics(gp, line, text, para, opts, width);
@@ -3729,6 +3762,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	public void setActiveProject(ActiveProject ap, WorkplaneManager workplane) {
 		bezierLoftPicking.cancel(this.workplane);
+		bezierSliceBindings.clear();
 		if (this.ap == null) {
 			setControls(new ControlSprites(this, engine, selection, manipulation, ap, ruler, workplane));
 			getControls().setSnapGrid(getSnapGridValue());
@@ -3758,6 +3792,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	@Override
 	public void onInitializationStart() {
 		bezierLoftPicking.cancel(workplane);
+		bezierSliceBindings.clear();
 	}
 
 	@Override

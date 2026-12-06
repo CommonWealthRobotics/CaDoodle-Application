@@ -60,7 +60,8 @@ class BezierLoftResourcesTest {
 				try (InputStream input = Files.newInputStream(path)) {
 					PropertyResourceBundle bundle = new PropertyResourceBundle(
 							new InputStreamReader(input, StandardCharsets.UTF_8));
-					for (String key : new String[]{"mainwindow.bezier_loft", "BezierLoft", "BezierLoftOperation"}) {
+					for (String key : new String[]{"mainwindow.bezier_loft", "BezierLoft", "BezierLoftOperation",
+							"bezier.slices"}) {
 						assertEquals(1, lines.stream().filter(line -> line.startsWith(key + "=")).count(),
 								path + ": " + key);
 						assertFalse(bundle.getString(key).trim().isEmpty(), path + ": " + key);
