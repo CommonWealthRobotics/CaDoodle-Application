@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import com.commonwealthrobotics.ActiveProject;
+import com.commonwealthrobotics.controls.bezier.BezierHandleControllers;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
@@ -52,6 +53,9 @@ class LimbBoundsRefreshTest {
 			when(camera.getCamera()).thenReturn(new PerspectiveCamera());
 			when(camera.getZoomScale()).thenReturn(1.0);
 			set(session, "limbBounds", new LimbBoundsLifecycle());
+			// Mockito skips field initializers, so seed the Bezier controller registry the camera path touches.
+			set(session, "bezierHandleControllers", new BezierHandleControllers());
+			set(session, "bezierSourceChanges", new java.util.concurrent.ConcurrentHashMap<>());
 			set(session, "ap", project);
 			set(session, "engine", engine);
 			doReturn(controls).when(session).getControls();
