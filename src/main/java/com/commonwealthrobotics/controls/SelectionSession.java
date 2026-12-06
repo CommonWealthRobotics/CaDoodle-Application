@@ -32,6 +32,7 @@ import com.commonwealthrobotics.controls.bezier.BezierLoftPicking;
 import com.commonwealthrobotics.controls.bezier.BezierSliceBindings;
 import com.commonwealthrobotics.controls.bezier.BezierSliceControl;
 import com.commonwealthrobotics.controls.bezier.BezierHandleController;
+import com.neuronrobotics.bowlerkernel.Bezier3d.BezierEditor;
 import com.commonwealthrobotics.controls.bezier.BezierHandleControllers;
 import com.commonwealthrobotics.controls.bezier.BezierSourceChanges;
 import com.commonwealthrobotics.PluginType;
@@ -770,6 +771,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				if (!ap.isOpen() || ap.get() != project || project.isOperationRunning() || project.isRegenerating()
 						|| !project.getOperations().contains(operation))
 					return;
+				BezierEditor curve = operation.getEditor().orElse(null);
+				Vector3d control1 = curve == null ? null : curve.getControlOne();
+				Vector3d control2 = curve == null ? null : curve.getControlTwo();
+				boolean generated;
 				changes.internalEdit(() -> {
 					commit.run();
 					Thread regeneration = myRegenerate(operation, listener, file);
@@ -782,6 +787,33 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 						throw new IllegalStateException("Bezier regeneration wait interrupted", e);
 					}
 				});
+				java.util.Set<String> outputs = new java.util.HashSet<>(operation.getNamesAddedInThisOperation());
+				generated = false;
+				for (CSG generatedSolid : project.getStateAtOperation(operation))
+					generated |= outputs.contains(generatedSolid.getName()) && generatedSolid.getVertCount() > 0
+							&& generatedSolid.getTriCount() > 0;
+				if (generated)
+					return;
+				if (curve != null && control1 != null && control2 != null) {
+					Log.error("Bezier loft failed to generate; restoring the previous control points");
+					try {
+						operation.commitControlPoints(control1, control2);
+					} catch (Exception failure) {
+						throw new IllegalStateException("Bezier rollback could not save the previous control points",
+								failure);
+					}
+					changes.internalEdit(() -> {
+						Thread regeneration = myRegenerate(operation, listener, file);
+						if (regeneration == null)
+							throw new IllegalStateException("Bezier rollback regeneration was not started");
+						try {
+							regeneration.join();
+						} catch (InterruptedException e) {
+							Thread.currentThread().interrupt();
+							throw new IllegalStateException("Bezier rollback wait interrupted", e);
+						}
+					});
+				}
 			} finally {
 				BowlerStudio.runLater(() -> {
 					if (ap.isOpen() && ap.get() == project) {
