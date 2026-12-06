@@ -50,6 +50,28 @@ class BezierLoftResourcesTest {
 	}
 
 	@Test
+	void timelineHasADedicatedBezierLoftVisibilityCheckBox() throws Exception {
+		try (InputStream input = getClass().getResourceAsStream("MainWindow.fxml")) {
+			NodeList boxes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(input)
+					.getElementsByTagName("CheckBox");
+			Element box = null;
+			for (int i = 0; i < boxes.getLength(); i++) {
+				Element candidate = (Element) boxes.item(i);
+				if ("timelineBezierLoftShow".equals(candidate.getAttribute("fx:id")))
+					box = candidate;
+			}
+			assertNotNull(box, "Timeline needs its own show/hide check box for Bezier loft");
+			assertEquals("true", box.getAttribute("selected"));
+			assertEquals("bezier-loft-image-view",
+					((Element) box.getElementsByTagName("ImageView").item(0)).getAttribute("styleClass"));
+			Element parent = (Element) box.getParentNode().getParentNode();
+			assertEquals("timelineShowButtons", parent.getAttribute("fx:id"));
+			assertNotNull(MainController.class.getDeclaredField("timelineBezierLoftShow"));
+			assertNotNull(TimelineManager.class.getDeclaredField("timelineBezierLoftShow"));
+		}
+	}
+
+	@Test
 	void everyLanguageHasTooltipAndTimelineOperationLabels() throws Exception {
 		try (Stream<Path> files = Files.list(Paths.get("src/main/resources/lang"))) {
 			List<Path> bundles = files.filter(path -> path.getFileName().toString().startsWith("Messages"))

@@ -83,6 +83,7 @@ public class TimelineManager {
 	// private ArrayList<Button> otherButtons = new ArrayList<Button>();
 
 	private CheckBox timelineOtherShow;
+	private CheckBox timelineBezierLoftShow;
 	private int buttonSize = 100;
 	private String hideLabel = null;
 
@@ -167,7 +168,7 @@ public class TimelineManager {
 			CheckBox timelineAllignShow, CheckBox timelineGroupShow, CheckBox timelineHideShow,
 			CheckBox timelineMirrorShow, CheckBox timelineFilletShow, CheckBox timelineExtrudeShow,
 			CheckBox timelineRadialShow, CheckBox timelineLinearShow, CheckBox timelineDeleteShow,
-			CheckBox timelineMoveObjectShow, CheckBox timelineOtherShow) {
+			CheckBox timelineMoveObjectShow, CheckBox timelineOtherShow, CheckBox timelineBezierLoftShow) {
 		this.timelineScroll = timelineScroll;
 		this.baseBox = timeline;
 		this.session = session;
@@ -187,9 +188,11 @@ public class TimelineManager {
 		this.timelineDeleteShow = timelineDeleteShow;
 		this.timelineMoveObjectShow = timelineMoveObjectShow;
 		this.timelineOtherShow = timelineOtherShow;
+		this.timelineBezierLoftShow = timelineBezierLoftShow;
 		boxes = new ArrayList<CheckBox>(Arrays.asList(timelineAddOpShow, timelineResizeShow, timelineAllignShow,
 				timelineGroupShow, timelineHideShow, timelineMirrorShow, timelineFilletShow, timelineExtrudeShow,
-				timelineRadialShow, timelineLinearShow, timelineDeleteShow, timelineMoveObjectShow, timelineOtherShow));
+				timelineRadialShow, timelineLinearShow, timelineDeleteShow, timelineMoveObjectShow, timelineOtherShow,
+				timelineBezierLoftShow));
 
 		timelineShowButtons.getChildren().clear();
 		clear();
@@ -460,6 +463,8 @@ public class TimelineManager {
 					setupCheckBox(timelineRadialShow, toAdd, op);
 				} else if (LinearDistribution.class.isInstance(op)) {
 					setupCheckBox(timelineLinearShow, toAdd, op);
+				} else if (BezierLoftOperation.class.isInstance(op)) {
+					setupCheckBox(timelineBezierLoftShow, toAdd, op);
 				} else if (Delete.class.isInstance(op)) {
 					setupCheckBox(timelineDeleteShow, toAdd, op);
 				} else {

@@ -405,6 +405,8 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	private CheckBox timelineMoveObjectShow;
 	@FXML // fx:id="zoomInButton"@FXML
 	private CheckBox timelineOtherShow;
+	@FXML
+	private CheckBox timelineBezierLoftShow;
 	@FXML // fx:id="zoomInButton"@FXML
 	private Button objectWorkplane;
 	@FXML // fx:id="zoomInButton"
@@ -1209,7 +1211,8 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 				timelineManager.set(timelineScroll, timeline, session, engine, timelineShowButtons, timelineShowAll,
 						timelineAddOpShow, timelineResizeShow, timelineAllignShow, timelineGroupShow, timelineHideShow,
 						timelineMirrorShow, timelineFilletShow, timelineExtrudeShow, timelineRadialShow,
-						timelineLinearShow, timelineDeleteShow, timelineMoveObjectShow, timelineOtherShow);
+						timelineLinearShow, timelineDeleteShow, timelineMoveObjectShow, timelineOtherShow,
+						timelineBezierLoftShow);
 				label = new Label(shapeConfiguration.getText());
 				renameBtn = new Button(ap.getTranslation("rename"));
 
