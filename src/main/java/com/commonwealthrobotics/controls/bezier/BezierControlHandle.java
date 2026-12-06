@@ -31,6 +31,8 @@ import javafx.scene.transform.Scale;
 
 /** A workplane XY disc and Z arrow; both move the same world-space control point. */
 final class BezierControlHandle {
+	private static final Color RESTING_COLOR = Color.BLACK;
+	private static final Color HOVER_COLOR = Color.RED;
 	private final BowlerStudio3dEngine engine;
 	private final ActiveProject project;
 	private final Consumer<Vector3d> moved;
@@ -40,6 +42,7 @@ final class BezierControlHandle {
 	private final Affine arrowLocation = new Affine();
 	private final Scale scale = new Scale();
 	private final MeshView disc = new Cylinder(15, 1).toCSG().getMesh();
+	private final PhongMaterial discMaterial = new PhongMaterial(RESTING_COLOR);
 	private final Manipulation xy;
 	private final Manipulation z;
 	private final MoveUpArrow arrow;
@@ -49,6 +52,7 @@ final class BezierControlHandle {
 	private Point3D projectionStart = Point3D.ZERO;
 	private TransformNR dragFrame = new TransformNR();
 	private boolean pressed;
+	private boolean hovering;
 	private final List<Runnable> detach = new ArrayList<>();
 
 	BezierControlHandle(ActiveProject project, BowlerStudio3dEngine engine, Consumer<Vector3d> moved,
@@ -62,9 +66,17 @@ final class BezierControlHandle {
 		}, () -> {
 		});
 		arrow.setColor(Color.BLACK);
-		disc.setMaterial(new PhongMaterial(Color.BLACK));
+		disc.setMaterial(discMaterial);
 		disc.setViewOrder(-5);
 		disc.getTransforms().addAll(frame, location, cameraOrientation, scale);
+		filter(disc, MouseEvent.MOUSE_ENTERED, event -> {
+			hovering = true;
+			refreshColor();
+		});
+		filter(disc, MouseEvent.MOUSE_EXITED, event -> {
+			hovering = false;
+			refreshColor();
+		});
 		filter(disc, MouseEvent.MOUSE_PRESSED, event -> press(event, false));
 		filter(arrow.getMesh(), MouseEvent.MOUSE_PRESSED, event -> press(event, true));
 		filter(disc, MouseEvent.ANY, xy.getMouseEvents());
@@ -155,6 +167,10 @@ final class BezierControlHandle {
 	}
 
 	void update(Vector3d world, boolean visible) {
+		if (!visible && hovering) {
+			hovering = false;
+			refreshColor();
+		}
 		point = new Point3D(world.x, world.y, world.z);
 		TransformNR workplane = pressed ? dragFrame : project.get().getWorkplane();
 		TransformFactory.nrToAffine(workplane, frame);
@@ -185,5 +201,9 @@ final class BezierControlHandle {
 		xy.reset();
 		z.reset();
 		arrow.resetSelected();
+	}
+
+	private void refreshColor() {
+		discMaterial.setDiffuseColor(hovering ? HOVER_COLOR : RESTING_COLOR);
 	}
 }
