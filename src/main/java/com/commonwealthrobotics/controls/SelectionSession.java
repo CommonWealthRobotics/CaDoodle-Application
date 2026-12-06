@@ -27,6 +27,13 @@ import java.util.function.BooleanSupplier;
 
 
 import com.commonwealthrobotics.ActiveProject;
+import com.commonwealthrobotics.controls.bezier.BezierLoftDiagnostics;
+import com.commonwealthrobotics.controls.bezier.BezierLoftPicking;
+import com.commonwealthrobotics.controls.bezier.BezierSliceBindings;
+import com.commonwealthrobotics.controls.bezier.BezierSliceControl;
+import com.commonwealthrobotics.controls.bezier.BezierHandleController;
+import com.commonwealthrobotics.controls.bezier.BezierHandleControllers;
+import com.commonwealthrobotics.controls.bezier.BezierSourceChanges;
 import com.commonwealthrobotics.PluginType;
 import com.commonwealthrobotics.RulerManager;
 import com.commonwealthrobotics.TimelineManager;
@@ -248,6 +255,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private FilletUIManager filletTool = new FilletUIManager();
 	private final BezierLoftPicking bezierLoftPicking = new BezierLoftPicking();
 	private final BezierSliceBindings bezierSliceBindings = new BezierSliceBindings();
+	private final BezierHandleControllers bezierHandleControllers = new BezierHandleControllers();
+	private final Map<BezierLoftOperation, BezierSourceChanges> bezierSourceChanges = new java.util.concurrent.ConcurrentHashMap<>();
 	private ExtrudeUIManager extrudeManager = new ExtrudeUIManager();
 
 	public boolean isResizeLiveMode() {
@@ -407,6 +416,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		intitialization = false;
 		setUpParametrics(currentState, source);
+		refreshBezierSelection();
 		displayCurrent(source);
 
 		// TickToc.setEnabled(false);
@@ -609,6 +619,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				f = s.getFile();
 				if (f != null) {
 					File myFile = f;
+					CaDoodleFile watchedProject = ap.get();
 					l = new IFileChangeListener() {
 						@Override
 						public void onFileDelete(File fileThatIsDeleted) {
@@ -616,6 +627,12 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 						@Override
 						public void onFileChange(File fileThatChanged, @SuppressWarnings("rawtypes") WatchEvent event) {
+							if (!ap.isOpen() || ap.get() != watchedProject)
+								return;
+							if (source instanceof BezierLoftOperation && !bezierSourceChanges
+									.computeIfAbsent((BezierLoftOperation) source, op -> new BezierSourceChanges(myFile.toPath()))
+									.changedExternally())
+								return;
 							com.neuronrobotics.sdk.common.Log.debug("File Change updating " + source.getType());
 							Thread tr = myRegenerate(source, this, myFile);
 							if (tr != null) {
@@ -675,6 +692,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 								if (ap.isOpen() && ap.get() == boundFile)
 									myRegenerate(loft, fileListener, watchedFile);
 							}));
+				if (loft.getEditor().isPresent())
+					registerBezierController(loft, boundFile, fileListener, watchedFile);
 				return;
 			}
 
@@ -728,6 +747,68 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			}
 		}
 	}
+
+	private void registerBezierController(BezierLoftOperation operation, CaDoodleFile project,
+			IFileChangeListener listener, File file) {
+		BezierSourceChanges changes = bezierSourceChanges.computeIfAbsent(operation,
+				op -> new BezierSourceChanges(file.toPath()));
+		BowlerStudio.runLater(() -> {
+			if (!ap.isOpen() || ap.get() != project)
+				return;
+			bezierHandleControllers.register(operation, () -> new BezierHandleController(operation, this, ap, engine,
+					workplane, commit -> commitBezierChanges(operation, project, listener, file, changes, commit)));
+			refreshBezierSelection();
+		});
+	}
+
+	private void commitBezierChanges(BezierLoftOperation operation, CaDoodleFile project,
+			IFileChangeListener listener, File file, BezierSourceChanges changes, Runnable commit) {
+		submit(() -> {
+			try {
+				if (!ap.isOpen() || ap.get() != project || project.isOperationRunning() || project.isRegenerating()
+						|| !project.getOperations().contains(operation))
+					return;
+				changes.internalEdit(() -> {
+					commit.run();
+					Thread regeneration = myRegenerate(operation, listener, file);
+					if (regeneration == null)
+						throw new IllegalStateException("Bezier regeneration was not started");
+					try {
+						regeneration.join();
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+						throw new IllegalStateException("Bezier regeneration wait interrupted", e);
+					}
+				});
+			} finally {
+				BowlerStudio.runLater(() -> {
+					if (ap.isOpen() && ap.get() == project) {
+						bezierHandleControllers.refresh(operation);
+						refreshBezierSelection();
+					}
+				});
+			}
+		});
+	}
+
+	private void refreshBezierSelection() {
+		BowlerStudio.runLater(() -> {
+			if (!ap.isOpen()) {
+				bezierHandleControllers.clear();
+				return;
+			}
+			CaDoodleFile project = ap.get();
+			List<CaDoodleOperation> operations = new ArrayList<>(project.getOperations());
+			bezierHandleControllers.retainOperations(operations);
+			if (project.isRegenerating() || project.isOperationRunning()) {
+				bezierHandleControllers.hide();
+				return;
+			}
+			int applied = Math.min(project.getCurrentIndex(), operations.size());
+			bezierHandleControllers.select(selectedSnapshot(), operations.subList(0, applied));
+		});
+	}
+
 
 	private void displayCurrent(CaDoodleOperation source) {
 
@@ -2355,6 +2436,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void fireSelectionChanged() {
+		refreshBezierSelection();
 		if (getControls() != null)
 			getControls().selectionChanged(getSelected());
 		for (Runnable r : selectionListeners)
@@ -3257,6 +3339,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void cancelOperationModes() {
+		BowlerStudio.runLater(bezierHandleControllers::cancelDrag);
 		bezierLoftPicking.cancel(workplane);
 		if (getControls() == null)
 			return;
@@ -3622,6 +3705,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	public void onCameraChange(double screenW, double screenH, double zoom, double az, double el, double x, double y,
 			double z, double cameraFovDegrees) {
+		BowlerStudio.runLater(bezierHandleControllers::updateControls);
 		OptionalLong preview = limbBounds.preview();
 		if (!preview.isPresent()) {
 			BowlerStudio.runLater(() -> {
@@ -3763,6 +3847,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	public void setActiveProject(ActiveProject ap, WorkplaneManager workplane) {
 		bezierLoftPicking.cancel(this.workplane);
 		bezierSliceBindings.clear();
+		bezierSourceChanges.clear();
+		BowlerStudio.runLater(bezierHandleControllers::clear);
 		if (this.ap == null) {
 			setControls(new ControlSprites(this, engine, selection, manipulation, ap, ruler, workplane));
 			getControls().setSnapGrid(getSnapGridValue());
@@ -3787,22 +3873,27 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		TransformNR workplane2 = ap.get().getWorkplane();
 		ap.get().setWorkplane(workplane2);
 		requestFeatureEdgeRebuild();
+		refreshBezierSelection();
 	}
 
 	@Override
 	public void onInitializationStart() {
 		bezierLoftPicking.cancel(workplane);
 		bezierSliceBindings.clear();
+		bezierSourceChanges.clear();
+		BowlerStudio.runLater(bezierHandleControllers::clear);
 	}
 
 	@Override
 	public void onRegenerateDone() {
+		refreshBezierSelection();
 		// com.neuronrobotics.sdk.common.Log.debug("Enable parametrics ");
 		BowlerStudio.runLater(() -> parametrics.setDisable(false));
 	}
 
 	@Override
 	public void onRegenerateStart(CaDoodleOperation source) {
+		BowlerStudio.runLater(bezierHandleControllers::hide);
 		// com.neuronrobotics.sdk.common.Log.debug("Disable parametrics ");
 		BowlerStudio.runLater(() -> parametrics.setDisable(true));
 	}
