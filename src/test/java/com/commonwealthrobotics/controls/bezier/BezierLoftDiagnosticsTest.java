@@ -1,4 +1,4 @@
-package com.commonwealthrobotics.controls;
+package com.commonwealthrobotics.controls.bezier;
 
 import static org.junit.jupiter.api.Assertions.*;
 

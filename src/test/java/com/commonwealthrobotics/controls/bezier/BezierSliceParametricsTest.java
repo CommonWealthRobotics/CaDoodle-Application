@@ -1,4 +1,4 @@
-package com.commonwealthrobotics.controls;
+package com.commonwealthrobotics.controls.bezier;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 import com.commonwealthrobotics.ActiveProject;
+import com.commonwealthrobotics.controls.SelectionSession;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;

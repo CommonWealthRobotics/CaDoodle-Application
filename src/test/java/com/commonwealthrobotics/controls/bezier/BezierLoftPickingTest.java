@@ -1,4 +1,4 @@
-package com.commonwealthrobotics.controls;
+package com.commonwealthrobotics.controls.bezier;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -13,6 +13,7 @@ import org.mockito.ArgumentCaptor;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.WorkplaneManager;
+import com.commonwealthrobotics.controls.SelectionSession;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;

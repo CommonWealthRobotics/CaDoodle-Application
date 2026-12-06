@@ -14,7 +14,7 @@ import java.util.function.BiConsumer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import com.commonwealthrobotics.controls.BezierLoftPicking;
+import com.commonwealthrobotics.controls.bezier.BezierLoftPicking;
 import com.commonwealthrobotics.controls.SelectionSession;
 import com.commonwealthrobotics.controls.SelectionSession.MeshHolder;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;

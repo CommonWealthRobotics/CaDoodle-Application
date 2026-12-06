@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.concurrent.atomic.AtomicLong;
 
-import com.commonwealthrobotics.controls.BezierLoftDiagnostics;
+import com.commonwealthrobotics.controls.bezier.BezierLoftDiagnostics;
 import com.commonwealthrobotics.controls.SpriteDisplayMode;
 import com.commonwealthrobotics.controls.SelectionSession;
 import com.neuronrobotics.bowlerstudio.BowlerKernel;

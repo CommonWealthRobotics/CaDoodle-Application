@@ -1,0 +1,93 @@
+package com.commonwealthrobotics.controls.bezier;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;
+
+/** Owns one controller per operation; methods run on the FX thread. */
+public final class BezierHandleControllers {
+	private final List<BezierHandleController> controllers = new ArrayList<>();
+
+	public void register(BezierLoftOperation operation, Supplier<BezierHandleController> factory) {
+		for (BezierHandleController controller : controllers) {
+			if (controller.getOperation() == operation) {
+				controller.refresh();
+				return;
+			}
+		}
+		controllers.add(factory.get());
+	}
+
+	public void refresh(BezierLoftOperation operation) {
+		for (BezierHandleController controller : controllers) {
+			if (controller.getOperation() == operation)
+				controller.refresh();
+		}
+	}
+
+	public void cancelDrag() {
+		for (BezierHandleController controller : controllers)
+			controller.cancelDrag();
+	}
+
+	public List<BezierHandleController> getControllers() {
+		return Collections.unmodifiableList(new ArrayList<>(controllers));
+	}
+
+	public void retainOperations(List<CaDoodleOperation> operations) {
+		Iterator<BezierHandleController> iterator = controllers.iterator();
+		while (iterator.hasNext()) {
+			BezierHandleController controller = iterator.next();
+			if (!operations.contains(controller.getOperation())) {
+				controller.dispose();
+				iterator.remove();
+			}
+		}
+	}
+
+	public void select(List<String> selected, List<CaDoodleOperation> appliedOperations) {
+		Optional<BezierHandleController> match = Optional.empty();
+		if (selected.size() == 1) {
+			for (BezierHandleController controller : controllers) {
+				BezierLoftOperation operation = controller.getOperation();
+				if (appliedOperations.contains(operation)
+						&& operation.getNamesAddedInThisOperation().contains(selected.get(0))) {
+					if (match.isPresent()) {
+						// Ambiguous ownership must never activate two controllers.
+						hide();
+						return;
+					}
+					match = Optional.of(controller);
+				}
+			}
+		}
+		for (BezierHandleController controller : controllers) {
+			controller.setSelected(match.isPresent() && match.get() == controller);
+		}
+	}
+
+	public void updateControls() {
+		for (BezierHandleController controller : controllers) {
+			controller.updateControls();
+		}
+	}
+
+	public void hide() {
+		for (BezierHandleController controller : controllers) {
+			controller.setSelected(false);
+		}
+	}
+
+	public void clear() {
+		for (BezierHandleController controller : controllers) {
+			controller.dispose();
+		}
+		controllers.clear();
+	}
+}
