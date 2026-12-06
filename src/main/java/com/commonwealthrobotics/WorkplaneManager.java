@@ -268,22 +268,9 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 			int faceIndex = pickResult.getIntersectedFace();
 
 			if (faceIndex >= 0) {
-				Polygon fromMesh = getFaceNormalAngles(mesh, faceIndex);
-				try {
-					pureRot = TransformFactory
-							.csgToNR(PolygonUtil.calculateNormalTransform(fromMesh.getPlane().getNormal())).inverse();
-				} catch (ColinearPointsException e) {
-					// TODO Auto-generated catch block
-					e.printStackTrace();
-				}
 				if (source != null) {
-					Polygon p = fromMesh;
-					Polygon sourcePoly = getPolygonFromFaceIndex(faceIndex, source);
-					if (sourcePoly != null)
-						if (p.getBounds().isBoundsTouching(sourcePoly.getBounds())) {
-							// use the more accurate polygon
-							p = sourcePoly;
-						}
+					// Face indices address the original double-precision source triangle directly.
+					Polygon p = getPolygonFromFaceIndex(faceIndex, source);
 
 					if (p != null) {
 						try {
@@ -316,6 +303,16 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 					}
 
 				} else {
+					Polygon fromMesh = getFaceNormalAngles(mesh, faceIndex);
+					if (fromMesh != null) {
+						try {
+							pureRot = TransformFactory
+									.csgToNR(PolygonUtil.calculateNormalTransform(fromMesh.getPlane().getNormal()))
+									.inverse();
+						} catch (ColinearPointsException e) {
+							throw new IllegalArgumentException("Cannot orient picked mesh face " + faceIndex, e);
+						}
+					}
 					x = SelectionSession.roundToNearest(x, snapGridValue);
 					y = SelectionSession.roundToNearest(y, snapGridValue);
 					z = SelectionSession.roundToNearest(z, snapGridValue);
