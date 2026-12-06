@@ -2,6 +2,7 @@ package com.commonwealthrobotics.mcp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -98,7 +99,8 @@ public class McpProtocol {
 		return result;
 	}
 
-	private JsonObject toolsCall(JsonObject params) throws Exception {
+	// Serialize project capture, file writes, and execution across MCP clients.
+	private synchronized JsonObject toolsCall(JsonObject params) throws Exception {
 		if (api == null) {
 			throw new IllegalStateException("CaDoodle API not ready yet");
 		}
@@ -116,6 +118,57 @@ public class McpProtocol {
 
 		try {
 			switch (name) {
+				case "get_robot_options" :
+					content.add(textContent(api.getRobotOptions()));
+					break;
+				case "list_projects" :
+					content.add(textContent(api.listProjects()));
+					break;
+				case "new_project" :
+					content.add(textContent(api.newProject()));
+					break;
+				case "open_project" :
+					content.add(textContent(api.openProject(stringArg(argMap, "path"))));
+					break;
+				case "export_project" :
+					content.add(textContent(api.exportProject(argMap)));
+					break;
+				case "get_operation_types" :
+					content.add(textContent(api.getOperationDescriptions()));
+					break;
+				case "submit_script_file" :
+					content.add(textContent(
+							api.submitScriptFile(stringArg(argMap, "filename"), stringArg(argMap, "contents"))));
+					break;
+				case "list_script_files" :
+					content.add(textContent(api.listScriptFiles()));
+					break;
+				case "read_script_file" :
+					content.add(textContent(api.readScriptFile(integerArg(argMap, "operationIndex"))));
+					break;
+				case "update_script_file" :
+					content.add(textContent(
+							api.updateScriptFile(integerArg(argMap, "operationIndex"), stringArg(argMap, "contents"))));
+					break;
+				case "undo" :
+				case "redo" :
+					content.add(textContent(api.timeline(name, 0)));
+					break;
+				case "set_timeline_position" :
+					content.add(textContent(api.timeline("jump", integerArg(argMap, "operationIndex"))));
+					break;
+				case "get_workplane" :
+					content.add(textContent(api.getWorkplane()));
+					break;
+				case "set_workplane" :
+					content.add(textContent(api.setWorkplane(argMap)));
+					break;
+				case "unfreeze_timeline" :
+					content.add(textContent(api.unfreezeTimeline(integerArg(argMap, "operationIndex"))));
+					break;
+				case "save_project" :
+					content.add(textContent(api.saveProject()));
+					break;
 				case "get_current_state" :
 					content.add(textContent(api.getCurrentState()));
 					break;
@@ -141,6 +194,8 @@ public class McpProtocol {
 						opParams.putAll(nestedMap);
 					}
 					String operationType = stringArg(argMap, "operationType");
+					opParams.remove("operationType");
+					opParams.remove("params");
 					content.add(textContent(api.addOperation(operationType, opParams)));
 					break;
 				}
@@ -181,7 +236,7 @@ public class McpProtocol {
 					Map<String, Object> shot = api.takeScreenshot(width, height, path);
 					content.add(textContent(shot));
 					if (Boolean.TRUE.equals(shot.get("success")) && shot.get("path") != null) {
-						Path png = Path.of(shot.get("path").toString());
+						Path png = Paths.get(shot.get("path").toString());
 						if (Files.isRegularFile(png)) {
 							Map<String, Object> image = new HashMap<>();
 							image.put("type", "image");
@@ -271,6 +326,15 @@ public class McpProtocol {
 		return ((Number) value).doubleValue();
 	}
 
+	private static int integerArg(Map<String, Object> args, String key) {
+		double value = numberArg(args, key);
+		if (!Double.isFinite(value) || value != Math.rint(value) || value < Integer.MIN_VALUE
+				|| value > Integer.MAX_VALUE) {
+			throw new IllegalArgumentException("Expected integer argument: " + key);
+		}
+		return (int) value;
+	}
+
 	@SuppressWarnings("unchecked")
 	private Map<String, Object> jsonObjectToMap(JsonObject obj) {
 		return gson.fromJson(obj, Map.class);
@@ -319,13 +383,55 @@ public class McpProtocol {
 		tools.add(tool("get_csgs", "Get all CSGs with details", objectSchema()));
 		tools.add(tool("select_csgs", "Select CSGs by names",
 				objectSchema(prop("names", arrayOfStrings("Names of CSGs to select"), true))));
+		tools.add(tool("get_robot_options",
+				"List available Robot Lab limb names and controller types; may fetch the UI Git catalog",
+				objectSchema()));
+		tools.add(tool("list_projects", "List local CaDoodle projects", objectSchema()));
+		tools.add(tool("new_project", "Create and switch to a new CaDoodle project", objectSchema()));
+		tools.add(tool("open_project",
+				"Open a local .doodle file or import a project source ZIP; switches the active project",
+				objectSchema(prop("path", stringProp("Project file path on the CaDoodle host"), true))));
+		tools.add(tool("export_project",
+				"Export visible geometry and/or source ZIP and BOM notes into a new directory. External formats require installed exporters.",
+				objectSchema(prop("directory", stringProp("New output directory; its parent must exist"), true),
+						prop("formats", arrayOfStrings("Geometry formats: stl, obj, svg, 3mf, step, blend, freecad"),
+								false),
+						prop("source", booleanProp("Include project source ZIP"), false),
+						prop("notes", booleanProp("Include BOM notes"), false),
+						prop("manifold", booleanProp("Prevent non-manifold triangles"), false))));
+		tools.add(tool("get_operation_types", "List all supported modeling operations with their parameter schemas",
+				objectSchema()));
 		tools.add(tool("add_operation",
-				"Add a new operation. operationType is one of: Align, Delete, ExtrudeSurface, Fillet, Group, Hide, "
-						+ "LinearDistribution, Lock, Mirror, MoveCenter, Paste, RadialDistribution, Resize, SetMaterial, Show, "
-						+ "ToHole, ToSolid, UnGroup, UnLock, WireMeshView. "
-						+ "Group accepts optional params.intersect and params.hull booleans for boolean intersection / convex hull.",
-				objectSchema(prop("operationType", stringProp("Type of operation"), true),
-						prop("params", mapProp("Parameters for the operation"), false))));
+				"Add a modeling operation. Call get_operation_types for supported types and parameter schemas. "
+						+ "Use get_parameters and set_parameter for generated shape parameters.",
+				objectSchema(prop("operationType", stringProp("Type from get_operation_types"), true),
+						prop("params", mapProp("Parameters matching the operation's inputSchema"), false))));
+		tools.add(tool("submit_script_file",
+				"Store UTF-8 script contents in the active project and add an AddFromFile operation. Executes trusted code on the CaDoodle host.",
+				objectSchema(prop("filename",
+						stringProp("Filename including script extension, for example part.groovy"), true),
+						prop("contents", stringProp("Complete UTF-8 script source"), true))));
+		tools.add(tool("list_script_files", "List project AddFromFile script files and their operation indexes",
+				objectSchema()));
+		tools.add(tool("read_script_file", "Read the UTF-8 contents of a project AddFromFile script",
+				objectSchema(prop("operationIndex", integerProp("Zero-based AddFromFile timeline index"), true))));
+		tools.add(tool("update_script_file",
+				"Replace a project script's UTF-8 contents and regenerate from its AddFromFile operation. Executes trusted code.",
+				objectSchema(prop("operationIndex", integerProp("Zero-based AddFromFile timeline index"), true), prop(
+						"contents", stringProp("Complete replacement source; empty contents are allowed"), true))));
+		tools.add(tool("undo", "Undo the current timeline operation", objectSchema()));
+		tools.add(tool("redo", "Redo the next timeline operation", objectSchema()));
+		tools.add(tool("set_timeline_position", "Show the timeline through the specified operation",
+				objectSchema(prop("operationIndex", integerProp("Zero-based operation index"), true))));
+		tools.add(tool("get_workplane", "Get the active project workplane", objectSchema()));
+		tools.add(tool("set_workplane",
+				"Set the project workplane; omitted coordinates are zero. Use an empty object to reset to origin. Rotations are degrees.",
+				objectSchema(prop("x", numberProp(), false), prop("y", numberProp(), false),
+						prop("z", numberProp(), false), prop("azimuth", numberProp(), false),
+						prop("elevation", numberProp(), false), prop("tilt", numberProp(), false))));
+		tools.add(tool("unfreeze_timeline", "Clear a frozen timeline operation and reload the project",
+				objectSchema(prop("operationIndex", integerProp("Zero-based operation index"), true))));
+		tools.add(tool("save_project", "Save the active CaDoodle project", objectSchema()));
 		tools.add(tool("remove_operation", "Remove an operation by timeline index or name",
 				objectSchema(prop("operationId", stringProp("Timeline index or operation name"), true))));
 		tools.add(tool("regenerate", "Regenerate from a source operation; omit sourceOperationId to use current",
@@ -408,6 +514,13 @@ public class McpProtocol {
 			p.put("description", description);
 		}
 		return p;
+	}
+
+	private static Map<String, Object> booleanProp(String description) {
+		Map<String, Object> property = new HashMap<>();
+		property.put("type", "boolean");
+		property.put("description", description);
+		return property;
 	}
 
 	private static Map<String, Object> numberProp() {

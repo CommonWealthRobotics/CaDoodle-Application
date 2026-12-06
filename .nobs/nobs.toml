@@ -106,3 +106,9 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodl
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-218-Profuse_Skyhopper"
 read_only = true
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/.config/nobs"
+dest = "/home/hephaestus/.config/nobs"
+read_only = true
+enabled = true

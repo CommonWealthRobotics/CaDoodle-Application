@@ -3,7 +3,6 @@ package com.commonwealthrobotics.mcp;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,30 +11,10 @@ import java.util.Set;
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.controls.SelectionSession;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.AbstractAddFrom;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Align;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Delete;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.ExtrudeSurface;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.FailedToApplyOperation;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.FilletChamfer;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Group;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Hide;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.INamedOperation;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.LinearDistribution;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Lock;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Mirror;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.MirrorOrientation;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.MoveCenter;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Paste;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.RadialDistribution;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Resize;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.SetMaterial;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Show;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.ToHole;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.ToSolid;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.UnGroup;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.UnLock;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.WireMeshView;
 import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import com.neuronrobotics.sdk.common.Log;
@@ -52,36 +31,17 @@ import eu.mihosoft.vrl.v3d.parametrics.Parameter;
 public class CaDoodleAPI {
 	private final ActiveProject activeProject;
 	private final SelectionSession selectionSession;
+	private final ProjectScriptFiles scriptFiles;
+	private final McpProjectControls projectControls;
+	private final McpProjectFiles projectFiles;
 
-
-	// Operation type registry
-	private static final Map<String, Class<? extends com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation>> OPERATION_TYPES = new HashMap<>();
-	static {
-		OPERATION_TYPES.put("Align", Align.class);
-		OPERATION_TYPES.put("Delete", Delete.class);
-		OPERATION_TYPES.put("ExtrudeSurface", ExtrudeSurface.class);
-		OPERATION_TYPES.put("Fillet", FilletChamfer.class);
-		OPERATION_TYPES.put("Group", Group.class);
-		OPERATION_TYPES.put("Hide", Hide.class);
-		OPERATION_TYPES.put("LinearDistribution", LinearDistribution.class);
-		OPERATION_TYPES.put("Lock", Lock.class);
-		OPERATION_TYPES.put("Mirror", Mirror.class);
-		OPERATION_TYPES.put("MoveCenter", MoveCenter.class);
-		OPERATION_TYPES.put("Paste", Paste.class);
-		OPERATION_TYPES.put("RadialDistribution", RadialDistribution.class);
-		OPERATION_TYPES.put("Resize", Resize.class);
-		OPERATION_TYPES.put("SetMaterial", SetMaterial.class);
-		OPERATION_TYPES.put("Show", Show.class);
-		OPERATION_TYPES.put("ToHole", ToHole.class);
-		OPERATION_TYPES.put("ToSolid", ToSolid.class);
-		OPERATION_TYPES.put("UnGroup", UnGroup.class);
-		OPERATION_TYPES.put("UnLock", UnLock.class);
-		OPERATION_TYPES.put("WireMeshView", WireMeshView.class);
-	}
 
 	public CaDoodleAPI(ActiveProject activeProject, SelectionSession selectionSession) {
 		this.activeProject = activeProject;
 		this.selectionSession = selectionSession;
+		this.scriptFiles = new ProjectScriptFiles(activeProject, selectionSession);
+		this.projectControls = new McpProjectControls(activeProject);
+		this.projectFiles = new McpProjectFiles(activeProject, selectionSession, this::clearProjectView);
 	}
 
 
@@ -94,36 +54,33 @@ public class CaDoodleAPI {
 	public Map<String, Object> addOperation(String operationType, Map<String, Object> params) {
 		Map<String, Object> result = new HashMap<>();
 		try {
-			Class<? extends com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation> opClass = OPERATION_TYPES
-					.get(operationType);
-			if (opClass == null) {
-				result.put("success", false);
-				result.put("error", "Unknown operation type: " + operationType);
-				return result;
+			if (activeProject.get() == null || !activeProject.get().isInitialized()) {
+				throw new IllegalStateException("Project not initialized");
 			}
-
-			// Create operation instance
-			com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation op = opClass.getDeclaredConstructor()
-					.newInstance();
-
-			// Configure operation based on type
-			configureOperation(op, operationType, params);
+			if (activeProject.get().isOperationRunning() || activeProject.get().isRegenerating()) {
+				throw new IllegalStateException("Cannot add operation while another operation is running");
+			}
+			TransformNR workplane = selectionSession == null
+					? new TransformNR()
+					: selectionSession.getWorkplane().copy();
+			CaDoodleOperation op = McpRobotOperations.supports(operationType)
+					? McpRobotOperations.create(operationType, params, activeProject, selectionSession)
+					: McpOperations.create(operationType, params, activeProject.get(), workplane);
 
 			// Add operation to project
 			Thread thread = activeProject.addOp(op);
 
-			// Wait for operation to complete with timeout
 			if (thread != null) {
 				try {
-					thread.join(30000);
-					if (thread.isAlive()) {
-						result.put("error", "Operation timed out");
-						thread.interrupt();
-					}
+					thread.join();
 				} catch (InterruptedException e) {
 					Thread.currentThread().interrupt();
-					result.put("error", "Operation interrupted");
+					throw new IllegalStateException("Operation wait interrupted; completion is unknown", e);
 				}
+			}
+
+			if (thread == null || !activeProject.get().getOperations().contains(op)) {
+				throw new IllegalStateException("Operation was not applied");
 			}
 
 			List<String> addedNames = op.getNamesAddedInThisOperation();
@@ -138,250 +95,92 @@ public class CaDoodleAPI {
 		return result;
 	}
 
-	private void configureOperation(com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation op,
-			String type, Map<String, Object> params) {
-		// Common: set names if present
-		if (params.containsKey("names")) {
-			List<String> names = toStringList(params.get("names"));
-			try {
-				op.getClass().getMethod("setNames", List.class).invoke(op, names);
-			} catch (Exception e) {
-				Log.error("Failed to set names on operation: " + type);
-			}
-		}
+	public List<Map<String, Object>> getOperationDescriptions() {
+		List<Map<String, Object>> descriptions = McpOperations.getDescriptions();
+		descriptions.addAll(McpRobotOperations.descriptions());
+		return descriptions;
+	}
 
-		// Common: set workplane if present
-		if (params.containsKey("workplane")) {
-			try {
-				TransformNR wp = toTransformNR(params.get("workplane"));
-				try {
-					java.lang.reflect.Method setWorkplane = op.getClass().getMethod("setWorkplane", TransformNR.class);
-					setWorkplane.invoke(op, wp);
-				} catch (java.lang.reflect.InvocationTargetException | NoSuchMethodException e) {
-					// Operation doesn't support workplane
-				}
-			} catch (Exception e) {
-				Log.error("Failed to set workplane: " + e.getMessage());
-			}
+	private void clearProjectView() {
+		java.util.concurrent.FutureTask<Void> clear = new java.util.concurrent.FutureTask<>(() -> {
+			selectionSession.clearSelection();
+			selectionSession.clearScreen();
+			return null;
+		});
+		if (javafx.application.Platform.isFxApplicationThread()) {
+			clear.run();
+		} else {
+			javafx.application.Platform.runLater(clear);
 		}
-
-		// Type-specific configuration
-		switch (type) {
-			case "Align" :
-				if (op instanceof Align) {
-					Align align = (Align) op;
-					if (params.containsKey("bounds")) {
-						List<String> boundNames = toStringList(params.get("bounds"));
-						align.setBounds(boundNames);
-					}
-					// Set alignment parameters (x, y, z)
-					if (params.containsKey("x")) {
-						try {
-							com.neuronrobotics.bowlerstudio.scripting.cadoodle.Alignment alignment = com.neuronrobotics.bowlerstudio.scripting.cadoodle.Alignment
-									.valueOf(params.get("x").toString());
-							align.x = alignment;
-						} catch (Exception e) {
-							Log.error("Invalid alignment value: " + params.get("x"));
-						}
-					}
-					if (params.containsKey("y")) {
-						try {
-							com.neuronrobotics.bowlerstudio.scripting.cadoodle.Alignment alignment = com.neuronrobotics.bowlerstudio.scripting.cadoodle.Alignment
-									.valueOf(params.get("y").toString());
-							align.y = alignment;
-						} catch (Exception e) {
-							Log.error("Invalid alignment value: " + params.get("y"));
-						}
-					}
-					if (params.containsKey("z")) {
-						try {
-							com.neuronrobotics.bowlerstudio.scripting.cadoodle.Alignment alignment = com.neuronrobotics.bowlerstudio.scripting.cadoodle.Alignment
-									.valueOf(params.get("z").toString());
-							align.z = alignment;
-						} catch (Exception e) {
-							Log.error("Invalid alignment value: " + params.get("z"));
-						}
-					}
-				}
-				break;
-			case "Delete" :
-			case "Hide" :
-			case "Show" :
-			case "Lock" :
-			case "UnLock" :
-			case "ToHole" :
-			case "ToSolid" :
-			case "UnGroup" :
-			case "WireMeshView" :
-				// Configured via setNames above
-				break;
-			case "Group" :
-				if (op instanceof Group) {
-					Group group = (Group) op;
-					if (params.containsKey("intersect")) {
-						group.setIntersect(Boolean.parseBoolean(params.get("intersect").toString()));
-					}
-					if (params.containsKey("hull")) {
-						group.setHull(Boolean.parseBoolean(params.get("hull").toString()));
-					}
-				}
-				break;
-			case "ExtrudeSurface" :
-				if (op instanceof ExtrudeSurface) {
-					ExtrudeSurface ext = (ExtrudeSurface) op;
-					Object targets = params.containsKey("toExtrude") ? params.get("toExtrude") : params.get("toFillet");
-					Set<String> toExtrude = toStringSet(targets);
-					if (toExtrude.isEmpty() && params.containsKey("names")) {
-						toExtrude = toStringSet(params.get("names"));
-					}
-					if (!toExtrude.isEmpty()) {
-						ext.setToExtrude(toExtrude);
-					}
-					if (params.containsKey("sweep")) {
-						ext.setSweep(Boolean.parseBoolean(params.get("sweep").toString()));
-					}
-					if (params.containsKey("defz")) {
-						ext.setDefz(((Number) params.get("defz")).doubleValue());
-					}
-					if (params.containsKey("defrad")) {
-						ext.setDefrad(((Number) params.get("defrad")).doubleValue());
-					}
-					if (params.containsKey("defstep")) {
-						ext.setDefstep(((Number) params.get("defstep")).doubleValue());
-					}
-					if (params.containsKey("defangle")) {
-						ext.setDefangle(((Number) params.get("defangle")).doubleValue());
-					}
-					if (params.containsKey("defSpiral")) {
-						ext.setDefSpiral(((Number) params.get("defSpiral")).doubleValue());
-					}
-				}
-				break;
-			case "Fillet" :
-				if (op instanceof FilletChamfer) {
-					FilletChamfer fillet = (FilletChamfer) op;
-					Set<String> toFillet = toStringSet(params.get("toFillet"));
-					if (toFillet.isEmpty() && params.containsKey("names")) {
-						toFillet = toStringSet(params.get("names"));
-					}
-					if (!toFillet.isEmpty()) {
-						fillet.setToFillet(toFillet);
-					}
-				}
-				break;
-			case "LinearDistribution" :
-				if (op instanceof LinearDistribution) {
-					LinearDistribution dist = (LinearDistribution) op;
-					if (params.containsKey("names")) {
-						dist.setNames(toStringList(params.get("names")));
-					}
-					if (params.containsKey("workplane")) {
-						dist.setWorkplane(toTransformNR(params.get("workplane")));
-					}
-				}
-				break;
-			case "Mirror" :
-				if (op instanceof Mirror) {
-					Mirror mirror = (Mirror) op;
-					if (params.containsKey("mirrorPlane") || params.containsKey("location")) {
-						Object planeVal = params.containsKey("mirrorPlane")
-								? params.get("mirrorPlane")
-								: params.get("location");
-						try {
-							MirrorOrientation plane = MirrorOrientation.valueOf(planeVal.toString());
-							mirror.setLocation(plane);
-						} catch (Exception e) {
-							Log.error("Invalid mirror plane: " + planeVal);
-						}
-					}
-				}
-				break;
-			case "MoveCenter" :
-				if (op instanceof MoveCenter) {
-					MoveCenter move = (MoveCenter) op;
-					List<String> moveNames = toStringList(params.get("names"));
-					if (!moveNames.isEmpty()) {
-						move.setNames(moveNames, activeProject.get());
-					}
-					try {
-						if (params.containsKey("location")) {
-							move.setLocation(toTransformNR(params.get("location")));
-						} else {
-							move.setLocation(toTransformNR(params));
-						}
-					} catch (Exception e) {
-						throw new RuntimeException("Invalid MoveCenter location: " + e.getMessage(), e);
-					}
-				}
-				break;
-			case "Paste" :
-				if (op instanceof Paste) {
-					Paste paste = (Paste) op;
-					if (params.containsKey("location")) {
-						paste.setLocation(toTransformNR(params.get("location")));
-					} else if (params.containsKey("translateX") || params.containsKey("translateY")
-							|| params.containsKey("translateZ")) {
-						paste.setLocation(toTransformNR(params));
-					} else {
-						// Default paste offset like the UI
-						paste.setLocation(new TransformNR(20, 0, 0));
-					}
-				}
-				break;
-			case "RadialDistribution" :
-				if (op instanceof RadialDistribution) {
-					RadialDistribution dist = (RadialDistribution) op;
-					if (params.containsKey("names")) {
-						dist.setNames(toStringList(params.get("names")));
-					}
-					if (params.containsKey("workplane")) {
-						dist.setWorkplane(toTransformNR(params.get("workplane")));
-					}
-				}
-				break;
-			case "Resize" :
-				if (op instanceof Resize) {
-					Resize resize = (Resize) op;
-					if (params.containsKey("names")) {
-						resize.setNames(toStringList(params.get("names")));
-					}
-					if (params.containsKey("workplane")) {
-						resize.setWorkplane(toTransformNR(params.get("workplane")));
-					} else {
-						try {
-							resize.setWorkplane(selectionSession.getWorkplane().copy());
-						} catch (Exception e) {
-							resize.setWorkplane(new TransformNR());
-						}
-					}
-					if (params.containsKey("height") && params.containsKey("leftFront")
-							&& params.containsKey("rightRear")) {
-						resize.setResize(toTransformNR(params.get("height")), toTransformNR(params.get("leftFront")),
-								toTransformNR(params.get("rightRear")));
-					} else if (paramsContainsBounds(params)) {
-						applyBoundsToResize(resize, params);
-					}
-				}
-				break;
-			case "SetMaterial" :
-				if (op instanceof SetMaterial) {
-					SetMaterial setMat = (SetMaterial) op;
-					if (params.containsKey("materialType")) {
-						setMat.setMaterialType(params.get("materialType").toString());
-					}
-					if (params.containsKey("material")) {
-						setMat.setMaterial(params.get("material").toString());
-					}
-					if (params.containsKey("infillPercent")) {
-						setMat.setInfillPercent(((Number) params.get("infillPercent")).doubleValue());
-					}
-					if (params.containsKey("density")) {
-						setMat.setDensity(((Number) params.get("density")).doubleValue());
-					}
-				}
-				break;
+		try {
+			clear.get();
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("Project switch interrupted", e);
+		} catch (java.util.concurrent.ExecutionException e) {
+			throw new IllegalStateException("Cannot clear project view", e.getCause());
 		}
 	}
+
+	public Map<String, Object> getRobotOptions() throws Exception {
+		return McpRobotOperations.options();
+	}
+
+	public List<Map<String, Object>> listProjects() throws Exception {
+		return projectFiles.list();
+	}
+
+	public Map<String, Object> newProject() throws Exception {
+		return projectFiles.create();
+	}
+
+	public Map<String, Object> openProject(String path) throws Exception {
+		return projectFiles.open(path);
+	}
+
+	public Map<String, Object> exportProject(Map<String, Object> options) throws Exception {
+		return projectFiles.export(options);
+	}
+
+	public Map<String, Object> submitScriptFile(String filename, String contents) throws Exception {
+		return scriptFiles.submit(filename, contents);
+	}
+
+	public Map<String, Object> listScriptFiles() throws Exception {
+		Map<String, Object> result = new HashMap<>();
+		result.put("files", scriptFiles.list());
+		result.put("success", true);
+		return result;
+	}
+
+	public Map<String, Object> readScriptFile(int operationIndex) throws Exception {
+		return scriptFiles.read(operationIndex);
+	}
+
+	public Map<String, Object> updateScriptFile(int operationIndex, String contents) throws Exception {
+		return scriptFiles.update(operationIndex, contents);
+	}
+
+	public Map<String, Object> timeline(String action, int index) {
+		return projectControls.timeline(action, index);
+	}
+
+	public Map<String, Object> getWorkplane() {
+		return projectControls.getWorkplane();
+	}
+
+	public Map<String, Object> setWorkplane(Map<String, Object> coordinates) {
+		return projectControls.setWorkplane(coordinates);
+	}
+
+	public Map<String, Object> unfreezeTimeline(int operationIndex) throws Exception {
+		return projectControls.unfreeze(operationIndex);
+	}
+
+	public Map<String, Object> saveProject() throws Exception {
+		return projectControls.save();
+	}
+
 
 	/**
 	 * Remove an operation from the project by timeline index or operation name.
@@ -837,8 +636,8 @@ public class CaDoodleAPI {
 			TransformNR leftFront = new TransformNR(maxX, maxY, minZ);
 			TransformNR height = new TransformNR(0, 0, maxZ);
 
-			Resize resize = new Resize().setNames(List.of(csgName)).setWorkplane(workplane).setResize(height, leftFront,
-					rightRear);
+			Resize resize = new Resize().setNames(java.util.Collections.singletonList(csgName)).setWorkplane(workplane)
+					.setResize(height, leftFront, rightRear);
 			Thread thread = activeProject.addOp(resize);
 			waitForThread(thread, 60000, result);
 			if (result.containsKey("error")) {
@@ -1220,6 +1019,10 @@ public class CaDoodleAPI {
 				return result;
 			}
 
+			if (thread == null || !activeProject.get().getOperations().contains(op)) {
+				throw new IllegalStateException("Operation was not applied");
+			}
+
 			List<String> addedNames = op.getNamesAddedInThisOperation();
 			try {
 				selectionSession.selectAllFromCurrentState(addedNames);
@@ -1329,12 +1132,14 @@ public class CaDoodleAPI {
 		try {
 			thread.join(timeoutMs);
 			if (thread.isAlive()) {
-				result.put("error", "Operation timed out");
+				result.put("success", false);
+				result.put("error", "Operation timed out; completion is unknown");
 				thread.interrupt();
 			}
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			result.put("error", "Operation interrupted");
+			result.put("success", false);
+			result.put("error", "Operation interrupted; completion is unknown");
 		}
 	}
 
@@ -1393,7 +1198,7 @@ public class CaDoodleAPI {
 			double az = numberOr(map, "rotateAzimuth", numberOr(map, "rotateX", 0.0));
 			double el = numberOr(map, "rotateElevation", numberOr(map, "rotateY", 0.0));
 			double tl = numberOr(map, "rotateTilt", numberOr(map, "rotateZ", 0.0));
-			tf.setRotation(new RotationNR(az, el, tl));
+			tf.setRotation(new RotationNR(tl, az, el));
 		}
 		return tf;
 	}
@@ -1412,53 +1217,6 @@ public class CaDoodleAPI {
 		return fallback;
 	}
 
-	private boolean paramsContainsBounds(Map<String, Object> params) {
-		return params.containsKey("minX") && params.containsKey("minY") && params.containsKey("minZ")
-				&& params.containsKey("maxX") && params.containsKey("maxY") && params.containsKey("maxZ");
-	}
-
-	private void applyBoundsToResize(Resize resize, Map<String, Object> params) {
-		double minX = ((Number) params.get("minX")).doubleValue();
-		double minY = ((Number) params.get("minY")).doubleValue();
-		double minZ = ((Number) params.get("minZ")).doubleValue();
-		double maxX = ((Number) params.get("maxX")).doubleValue();
-		double maxY = ((Number) params.get("maxY")).doubleValue();
-		double maxZ = ((Number) params.get("maxZ")).doubleValue();
-		TransformNR rightRear = new TransformNR(minX, minY, minZ);
-		TransformNR leftFront = new TransformNR(maxX, maxY, minZ);
-		TransformNR height = new TransformNR(0, 0, maxZ);
-		resize.setResize(height, leftFront, rightRear);
-	}
-
-	@SuppressWarnings("unchecked")
-	private List<String> toStringList(Object value) {
-		List<String> out = new ArrayList<>();
-		if (value == null) {
-			return out;
-		}
-		if (value instanceof List) {
-			for (Object item : (List<?>) value) {
-				if (item != null) {
-					out.add(item.toString());
-				}
-			}
-			return out;
-		}
-		if (value instanceof Set) {
-			for (Object item : (Set<?>) value) {
-				if (item != null) {
-					out.add(item.toString());
-				}
-			}
-			return out;
-		}
-		out.add(value.toString());
-		return out;
-	}
-
-	private Set<String> toStringSet(Object value) {
-		return new LinkedHashSet<>(toStringList(value));
-	}
 
 	private Bounds getCSGBounds(CSG csg) {
 		try {

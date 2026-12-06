@@ -13,6 +13,11 @@ The core Java Application for CaDoodle
 
 This is the source code for the Java Application of Cadoodle. 
 
+## MCP API
+
+See the [MCP modeling and project-file guide](docs/mcp-api.md) for operation
+discovery, script submission and editing, and project workflows.
+
 # Installers
 
 The installers for specific operating systems can be found here: https://github.com/CommonWealthRobotics/CaDoodle/releases
