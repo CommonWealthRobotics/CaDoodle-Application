@@ -17,6 +17,7 @@ import eu.mihosoft.vrl.v3d.CSG;
 import eu.mihosoft.vrl.v3d.Vector3d;
 import javafx.application.Platform;
 import javafx.geometry.Point3D;
+import javafx.scene.DepthTest;
 import javafx.scene.Node;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.PhongMaterial;
@@ -47,11 +48,12 @@ public class BezierHandleController {
 		this.operation = operation;
 		this.engine = engine;
 		this.commitAndRegenerate = commitAndRegenerate;
-		BezierEditor editor = operation.getEditor().orElseThrow(() -> new IllegalStateException("Loft is not generated"));
+		BezierEditor editor = operation.getEditor()
+				.orElseThrow(() -> new IllegalStateException("Loft is not generated"));
 		state = new BezierDragState(editor.getControlOne(), editor.getControlTwo());
 		start = editor.getStartPoint();
 		end = editor.getEndPoint();
-		handles = new BezierControlHandle[] {
+		handles = new BezierControlHandle[]{
 				new BezierControlHandle(project, engine, point -> move(0, point), this::release),
 				new BezierControlHandle(project, engine, point -> move(1, point), this::release)};
 		for (BezierControlHandle handle : handles)
@@ -62,21 +64,30 @@ public class BezierHandleController {
 		for (Cylinder line : lines) {
 			line.setMaterial(new PhongMaterial(Color.BLACK));
 			line.setMouseTransparent(true);
+			line.setDepthTest(DepthTest.DISABLE);
+			line.setViewOrder(-5);
 			line.setVisible(false);
 			engine.addUserNode(line);
 		}
 	}
 
-	public BezierLoftOperation getOperation() { return operation; }
-	public boolean isDragging() { return dragging; }
+	public BezierLoftOperation getOperation() {
+		return operation;
+	}
+
+	public boolean isDragging() {
+		return dragging;
+	}
 
 	public void setSelected(boolean value) {
 		onFx(() -> {
-			if (disposed || selected == value) return;
+			if (disposed || selected == value)
+				return;
 			selected = value;
 			state.select(value && !pendingCommit);
 			dragging = false;
-			for (BezierControlHandle handle : handles) handle.reset();
+			for (BezierControlHandle handle : handles)
+				handle.reset();
 			clearPreviews();
 			updateView();
 		});
@@ -84,7 +95,8 @@ public class BezierHandleController {
 
 	public void refresh() {
 		onFx(() -> {
-			if (disposed) return;
+			if (disposed)
+				return;
 			pendingCommit = false;
 			operation.getEditor().ifPresent(editor -> {
 				state.refresh(editor.getControlOne(), editor.getControlTwo());
@@ -93,27 +105,36 @@ public class BezierHandleController {
 			});
 			state.select(selected);
 			dragging = false;
-			for (BezierControlHandle handle : handles) handle.reset();
+			for (BezierControlHandle handle : handles)
+				handle.reset();
 			clearPreviews();
 			updateView();
 		});
 	}
 
-	public void updateControls() { onFx(() -> { if (!disposed) updateView(); }); }
+	public void updateControls() {
+		onFx(() -> {
+			if (!disposed)
+				updateView();
+		});
+	}
 
 	public void cancelDrag() {
 		onFx(() -> {
-			if (disposed) return;
+			if (disposed)
+				return;
 			state.cancel();
 			dragging = false;
-			for (BezierControlHandle handle : handles) handle.reset();
+			for (BezierControlHandle handle : handles)
+				handle.reset();
 			clearPreviews();
 			updateView();
 		});
 	}
 
 	private void move(int index, Vector3d point) {
-		if (disposed || !state.move(index, point)) return;
+		if (disposed || !state.move(index, point))
+			return;
 		dragging = true;
 		updateView();
 		BezierDragState.Points points = state.points();
@@ -144,7 +165,8 @@ public class BezierHandleController {
 		clearPreviews();
 		dragging = false;
 		Optional<BezierDragState.Points> commit = state.release();
-		if (disposed || !commit.isPresent()) return;
+		if (disposed || !commit.isPresent())
+			return;
 		BezierDragState.Points points = commit.get();
 		pendingCommit = true;
 		state.select(false);
@@ -164,7 +186,8 @@ public class BezierHandleController {
 		handles[0].update(points.first, selected);
 		handles[1].update(points.second, selected);
 		for (BezierControlHandle handle : handles)
-			for (MeshView mesh : handle.meshes()) mesh.setMouseTransparent(pendingCommit);
+			for (MeshView mesh : handle.meshes())
+				mesh.setMouseTransparent(pendingCommit);
 		line(lines[0], start, points.first);
 		line(lines[1], end, points.second);
 	}
@@ -175,7 +198,8 @@ public class BezierHandleController {
 		Point3D delta = b.subtract(a);
 		double length = delta.magnitude();
 		line.setVisible(selected && length > 0);
-		if (length == 0) return;
+		if (length == 0)
+			return;
 		Point3D midpoint = a.midpoint(b);
 		Point3D axis = new Point3D(0, 1, 0).crossProduct(delta);
 		double angle = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, delta.getY() / length))));
@@ -185,27 +209,33 @@ public class BezierHandleController {
 	}
 
 	private void clearPreviews() {
-		for (MeshView mesh : previews) engine.removeUserNode(mesh);
+		for (MeshView mesh : previews)
+			engine.removeUserNode(mesh);
 		previews.clear();
 	}
 
 	public void dispose() {
 		onFx(() -> {
-			if (disposed) return;
+			if (disposed)
+				return;
 			disposed = true;
 			state.select(false);
 			dragging = false;
 			clearPreviews();
 			for (BezierControlHandle handle : handles) {
 				handle.dispose();
-				for (MeshView mesh : handle.meshes()) engine.removeUserNode(mesh);
+				for (MeshView mesh : handle.meshes())
+					engine.removeUserNode(mesh);
 			}
-			for (Node line : lines) engine.removeUserNode(line);
+			for (Node line : lines)
+				engine.removeUserNode(line);
 		});
 	}
 
 	private static void onFx(Runnable action) {
-		if (Platform.isFxApplicationThread()) action.run();
-		else Platform.runLater(action);
+		if (Platform.isFxApplicationThread())
+			action.run();
+		else
+			Platform.runLater(action);
 	}
 }

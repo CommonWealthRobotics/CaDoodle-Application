@@ -65,7 +65,8 @@ class BezierHandleControllersTest {
 	@Test
 	void ambiguousOwnershipNeverSelectsTwoControllers() {
 		BezierHandleController first = add("shared"), second = add("shared");
-		controllers.select(Collections.singletonList("shared"), Arrays.asList(first.getOperation(), second.getOperation()));
+		controllers.select(Collections.singletonList("shared"),
+				Arrays.asList(first.getOperation(), second.getOperation()));
 		verify(first).setSelected(false);
 		verify(second).setSelected(false);
 		verify(first, never()).setSelected(true);

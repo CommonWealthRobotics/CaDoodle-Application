@@ -21,38 +21,57 @@ final class BezierDragState {
 	BezierDragState(Vector3d first, Vector3d second) {
 		refresh(first, second);
 	}
+
 	void refresh(Vector3d first, Vector3d second) {
 		baseline = new Points(first, second);
 		draft = new Points(first, second);
 		dragging = false;
 	}
+
 	void select(boolean selected) {
 		this.selected = selected;
 		cancel();
 	}
+
 	void cancel() {
 		draft = new Points(baseline.first, baseline.second);
 		dragging = false;
 	}
+
 	boolean move(int index, Vector3d point) {
-		if (!selected) return false;
+		if (!selected)
+			return false;
 		Vector3d old = index == 0 ? draft.first : draft.second;
-		if (same(old, point)) return false;
+		if (same(old, point))
+			return false;
 		draft = index == 0 ? new Points(point, draft.second) : new Points(draft.first, point);
 		dragging = true;
 		return true;
 	}
+
 	Optional<Points> release() {
-		if (!dragging) return Optional.empty();
+		if (!dragging)
+			return Optional.empty();
 		dragging = false;
-		if (same(baseline.first, draft.first) && same(baseline.second, draft.second)) return Optional.empty();
+		if (same(baseline.first, draft.first) && same(baseline.second, draft.second))
+			return Optional.empty();
 		baseline = new Points(draft.first, draft.second);
 		return Optional.of(new Points(draft.first, draft.second));
 	}
-	Points points() { return new Points(draft.first, draft.second); }
-	boolean isDragging() { return dragging; }
+
+	Points points() {
+		return new Points(draft.first, draft.second);
+	}
+
+	boolean isDragging() {
+		return dragging;
+	}
+
 	private static boolean same(Vector3d a, Vector3d b) {
 		return a.x == b.x && a.y == b.y && a.z == b.z;
 	}
-	private static Vector3d copy(Vector3d p) { return new Vector3d(p.x, p.y, p.z); }
+
+	private static Vector3d copy(Vector3d p) {
+		return new Vector3d(p.x, p.y, p.z);
+	}
 }

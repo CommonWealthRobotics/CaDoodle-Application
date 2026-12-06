@@ -58,18 +58,15 @@ final class BezierControlHandle {
 		this.moved = moved;
 		xy = manipulation(false);
 		z = manipulation(true);
-		arrow = new MoveUpArrow(new Affine(), frame, arrowLocation, scale, z, () -> begin(true), () -> {});
+		arrow = new MoveUpArrow(new Affine(), frame, arrowLocation, scale, z, () -> {
+		}, () -> {
+		});
 		arrow.setColor(Color.BLACK);
 		disc.setMaterial(new PhongMaterial(Color.BLACK));
 		disc.setViewOrder(-5);
 		disc.getTransforms().addAll(frame, location, cameraOrientation, scale);
-		filter(disc, MouseEvent.MOUSE_PRESSED, event -> {
-			if (event.getButton() == MouseButton.PRIMARY && !Manipulation.isControlOrCommandPressed(event)) {
-				begin(false);
-				xy.setStartingWorkplanePosition(projectionStart);
-				event.consume();
-			}
-		});
+		filter(disc, MouseEvent.MOUSE_PRESSED, event -> press(event, false));
+		filter(arrow.getMesh(), MouseEvent.MOUSE_PRESSED, event -> press(event, true));
 		filter(disc, MouseEvent.ANY, xy.getMouseEvents());
 		for (MeshView mesh : meshes()) {
 			mesh.setDepthTest(DepthTest.DISABLE);
@@ -93,26 +90,37 @@ final class BezierControlHandle {
 		reset();
 		xy.clearListeners();
 		z.clearListeners();
-		for (Runnable removal : detach) removal.run();
+		for (Runnable removal : detach)
+			removal.run();
 		detach.clear();
 	}
 
 	private Manipulation manipulation(boolean vertical) {
-		Manipulation result = new Manipulation(new Affine(),
-				vertical ? new Vector3d(0, 0, 1) : new Vector3d(1, 1, 0), new TransformNR(),
-				(x, y, increment) -> project(x, y, vertical), vertical, false);
+		Manipulation result = new Manipulation(new Affine(), vertical ? new Vector3d(0, 0, 1) : new Vector3d(1, 1, 0),
+				new TransformNR(), (x, y, increment) -> project(x, y, vertical), vertical, false);
 		result.setFrameOfReference(() -> dragFrame);
 		result.setSnapGridStatus(false);
 		result.addEventListener(event -> {
-			if (event != null && pressed) moved.accept(new Vector3d(candidate.getX(), candidate.getY(), candidate.getZ()));
+			if (event != null && pressed)
+				moved.accept(new Vector3d(candidate.getX(), candidate.getY(), candidate.getZ()));
 		});
 		return result;
 	}
 
-	private void begin(boolean vertical) {
-		if (vertical && z.getState() != Manipulation.DragState.Dragging)
+	private void press(MouseEvent event, boolean vertical) {
+		if (event.getButton() != MouseButton.PRIMARY || Manipulation.isControlOrCommandPressed(event)) {
+			if (vertical)
+				arrow.resetSelected();
 			return;
-		reset();
+		}
+		begin(vertical);
+		(vertical ? z : xy).setStartingWorkplanePosition(projectionStart);
+		event.consume();
+	}
+
+	private void begin(boolean vertical) {
+		xy.reset();
+		z.reset();
 		pressed = true;
 		start = point;
 		candidate = point;
@@ -120,7 +128,7 @@ final class BezierControlHandle {
 		projectionStart = vertical
 				? new Point3D(arrowLocation.getTx(), arrowLocation.getTy(), arrowLocation.getTz())
 				: new Point3D(location.getTx(), location.getTy(), location.getTz());
-		// MoveUpArrow installs its own start after onSelect; use the identical unsnapped origin.
+		// Keep the arrow display offset out of the control-point displacement.
 		z.setIncrement(Manipulation.SNAP_GRID_OFF);
 		(vertical ? z : xy).setState(Manipulation.DragState.Dragging);
 	}
@@ -142,14 +150,17 @@ final class BezierControlHandle {
 		return worldStart.add(workplane.deltaTransform(displacement));
 	}
 
-	List<MeshView> meshes() { return Arrays.asList(disc, arrow.getMesh()); }
+	List<MeshView> meshes() {
+		return Arrays.asList(disc, arrow.getMesh());
+	}
 
 	void update(Vector3d world, boolean visible) {
 		point = new Point3D(world.x, world.y, world.z);
 		TransformNR workplane = pressed ? dragFrame : project.get().getWorkplane();
 		TransformFactory.nrToAffine(workplane, frame);
 		TransformNR camera = new TransformNR(engine.getFlyingCamera().getCamerFrame().getRotation());
-		TransformFactory.nrToAffine(new TransformNR(workplane.inverse().times(camera).getRotation()), cameraOrientation);
+		TransformFactory.nrToAffine(new TransformNR(workplane.inverse().times(camera).getRotation()),
+				cameraOrientation);
 		Affine inverse = new Affine();
 		TransformFactory.nrToAffine(workplane.inverse(), inverse);
 		Point3D local = inverse.transform(point);
@@ -163,7 +174,8 @@ final class BezierControlHandle {
 		arrowLocation.setTx(local.getX());
 		arrowLocation.setTy(local.getY());
 		arrowLocation.setTz(local.getZ() + 5 + ResizingHandle.getSize() * size);
-		for (MeshView mesh : meshes()) mesh.setVisible(visible);
+		for (MeshView mesh : meshes())
+			mesh.setVisible(visible);
 	}
 
 	void reset() {

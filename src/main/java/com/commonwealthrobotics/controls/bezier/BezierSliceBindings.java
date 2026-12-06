@@ -25,8 +25,8 @@ public final class BezierSliceBindings {
 	private Optional<CSGDatabaseInstance> database = Optional.empty();
 	private final Map<String, Binding> bindings = new HashMap<>();
 
-	public synchronized void bind(CSGDatabaseInstance db, String key, BezierLoftOperation owner, BooleanSupplier enabled,
-			Runnable regenerate) {
+	public synchronized void bind(CSGDatabaseInstance db, String key, BezierLoftOperation owner,
+			BooleanSupplier enabled, Runnable regenerate) {
 		if (!database.filter(current -> current == db).isPresent()) {
 			clear();
 			database = Optional.of(db);

@@ -450,6 +450,11 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private Thread myRegenerate(CaDoodleOperation source, IFileChangeListener l, File f) {
+		return myRegenerate(source, l, f, () -> {
+		});
+	}
+
+	private Thread myRegenerate(CaDoodleOperation source, IFileChangeListener l, File f, Runnable beforeRegenerate) {
 		if (SplashManager.isVisibleSplash() || ap.get().isOperationRunning()) {
 			Log.error("Rejecting regeneration " + l + " spash: " + SplashManager.isVisibleSplash()
 					+ " operation running status " + ap.get().isOperationRunning());
@@ -471,44 +476,37 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		com.neuronrobotics.sdk.common.Log.debug("Regenerating from CaDoodle " + source);
 
-		// new Exception().printStackTrace();
+		CaDoodleFile boundProject = ap.get();
 		Thread tr = new Thread(() -> {
 			try {
-				ap.get().getCsgDBinstance().saveDatabase();
-			} catch (Exception e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
-			}
-
-			Thread t;
-			try {
-				t = ap.regenerateFrom(source);
-				if (t == null) {
-					SplashManager.closeSplash();
+				if (!ap.isOpen() || ap.get() != boundProject)
 					return;
+				boundProject.getCsgDBinstance().saveDatabase();
+				beforeRegenerate.run();
+				Thread regeneration = ap.regenerateFrom(source);
+				if (regeneration == null) {
+					SplashManager.closeSplash();
+					throw new IllegalStateException("Regeneration was not started");
 				}
-				try {
-					t.join();
-				} catch (InterruptedException e) {
-					// Auto-generated catch block
-					com.neuronrobotics.sdk.common.Log.error(e);
-				}
-			} catch (FailedToApplyOperation e) {
+				regeneration.join();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
 				Log.error(e);
-			}
-
-			if ((f != null) && (l != null)) {
-				FileChangeWatcher w;
+			} catch (Exception e) {
+				Log.error(e);
+			} finally {
 				try {
-					w = FileChangeWatcher.watch(f);
-					myWatchers.put(w, source);
-					w.addIFileChangeListener(l);
+					if (f != null && l != null && ap.isOpen() && ap.get() == boundProject) {
+						FileChangeWatcher watcher = FileChangeWatcher.watch(f);
+						myWatchers.put(watcher, source);
+						watcher.addIFileChangeListener(l);
+					}
 				} catch (IOException e) {
-					// Auto-generated catch block
-					com.neuronrobotics.sdk.common.Log.error(e);
+					Log.error(e);
+				} finally {
+					regenerating = false;
 				}
 			}
-			regenerating = false;
 		});
 
 		tr.start();
@@ -627,14 +625,18 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 						@Override
 						public void onFileChange(File fileThatChanged, @SuppressWarnings("rawtypes") WatchEvent event) {
-							if (!ap.isOpen() || ap.get() != watchedProject)
+							if (!ap.isOpen() || ap.get() != watchedProject
+									|| !watchedProject.getOperations().contains(source))
 								return;
-							if (source instanceof BezierLoftOperation && !bezierSourceChanges
-									.computeIfAbsent((BezierLoftOperation) source, op -> new BezierSourceChanges(myFile.toPath()))
-									.changedExternally())
+							if (source instanceof BezierLoftOperation
+									&& !bezierSourceChanges.computeIfAbsent((BezierLoftOperation) source,
+											op -> new BezierSourceChanges(myFile.toPath())).changedExternally())
 								return;
 							com.neuronrobotics.sdk.common.Log.debug("File Change updating " + source.getType());
-							Thread tr = myRegenerate(source, this, myFile);
+							Thread tr = source instanceof BezierLoftOperation
+									? myRegenerate(source, this, myFile,
+											() -> ((BezierLoftOperation) source).reloadSource())
+									: myRegenerate(source, this, myFile);
 							if (tr != null) {
 								try {
 									tr.join();
@@ -761,8 +763,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		});
 	}
 
-	private void commitBezierChanges(BezierLoftOperation operation, CaDoodleFile project,
-			IFileChangeListener listener, File file, BezierSourceChanges changes, Runnable commit) {
+	private void commitBezierChanges(BezierLoftOperation operation, CaDoodleFile project, IFileChangeListener listener,
+			File file, BezierSourceChanges changes, Runnable commit) {
 		submit(() -> {
 			try {
 				if (!ap.isOpen() || ap.get() != project || project.isOperationRunning() || project.isRegenerating()
@@ -800,6 +802,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			CaDoodleFile project = ap.get();
 			List<CaDoodleOperation> operations = new ArrayList<>(project.getOperations());
 			bezierHandleControllers.retainOperations(operations);
+			bezierSourceChanges.keySet().removeIf(operation -> !operations.contains(operation));
 			if (project.isRegenerating() || project.isOperationRunning()) {
 				bezierHandleControllers.hide();
 				return;
