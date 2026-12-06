@@ -21,6 +21,8 @@ import javafx.event.EventHandler;
 import javafx.event.EventType;
 import javafx.geometry.Point3D;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.DepthTest;
 import javafx.scene.paint.Color;
 import javafx.scene.paint.PhongMaterial;
 import javafx.scene.shape.MeshView;
@@ -34,6 +36,7 @@ final class BezierControlHandle {
 	private final Consumer<Vector3d> moved;
 	private final Affine frame = new Affine();
 	private final Affine location = new Affine();
+	private final Affine cameraOrientation = new Affine();
 	private final Affine arrowLocation = new Affine();
 	private final Scale scale = new Scale();
 	private final MeshView disc = new Cylinder(15, 1).toCSG().getMesh();
@@ -59,14 +62,20 @@ final class BezierControlHandle {
 		arrow.setColor(Color.BLACK);
 		disc.setMaterial(new PhongMaterial(Color.BLACK));
 		disc.setViewOrder(-5);
-		disc.getTransforms().addAll(frame, location, scale);
+		disc.getTransforms().addAll(frame, location, cameraOrientation, scale);
 		filter(disc, MouseEvent.MOUSE_PRESSED, event -> {
-			begin(false);
-			xy.setStartingWorkplanePosition(projectionStart);
+			if (event.getButton() == MouseButton.PRIMARY && !Manipulation.isControlOrCommandPressed(event)) {
+				begin(false);
+				xy.setStartingWorkplanePosition(projectionStart);
+				event.consume();
+			}
 		});
 		filter(disc, MouseEvent.ANY, xy.getMouseEvents());
 		for (MeshView mesh : meshes()) {
+			mesh.setDepthTest(DepthTest.DISABLE);
 			filter(mesh, MouseEvent.MOUSE_RELEASED, event -> {
+				if (event.getButton() != MouseButton.PRIMARY || !pressed)
+					return;
 				pressed = false;
 				released.run();
 				reset();
@@ -101,6 +110,8 @@ final class BezierControlHandle {
 	}
 
 	private void begin(boolean vertical) {
+		if (vertical && z.getState() != Manipulation.DragState.Dragging)
+			return;
 		reset();
 		pressed = true;
 		start = point;
@@ -137,6 +148,8 @@ final class BezierControlHandle {
 		point = new Point3D(world.x, world.y, world.z);
 		TransformNR workplane = pressed ? dragFrame : project.get().getWorkplane();
 		TransformFactory.nrToAffine(workplane, frame);
+		TransformNR camera = new TransformNR(engine.getFlyingCamera().getCamerFrame().getRotation());
+		TransformFactory.nrToAffine(new TransformNR(workplane.inverse().times(camera).getRotation()), cameraOrientation);
 		Affine inverse = new Affine();
 		TransformFactory.nrToAffine(workplane.inverse(), inverse);
 		Point3D local = inverse.transform(point);
