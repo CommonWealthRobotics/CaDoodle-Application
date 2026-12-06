@@ -1357,7 +1357,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 					Log.debug("Setup Move Starting point");
 
 					TransformNR wp = ap.get().getWorkplane();
-					TransformNR screenLocation = workplane.pickInteractionToPose(event);
+					TransformNR screenLocation = poseFromMeshClick(event);
 					// pickInteractionToPose returns world space and applies the
 					// source CSG's manipulator exactly once; composing it again
 					// here would double the manipulator's offset
@@ -3927,6 +3927,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	 */
 	public void setLimbs(LimbControlManager limbs) {
 		this.limbs = limbs;
+	}
+
+	public TransformNR poseFromMeshClick(MouseEvent event) {
+		return workplane.pickInteractionToPose(event);
 	}
 
 	public void submit(Runnable r) {

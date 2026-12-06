@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
+import java.util.concurrent.atomic.AtomicLong;
 
 import com.commonwealthrobotics.controls.BezierLoftDiagnostics;
 import com.commonwealthrobotics.controls.SpriteDisplayMode;
@@ -42,6 +43,9 @@ import javafx.scene.transform.Affine;
 public class WorkplaneManager implements EventHandler<MouseEvent> {
 
 	private Optional<BiConsumer<String, TransformNR>> objectPick = Optional.empty();
+	private final AtomicLong objectPickRevision = new AtomicLong();
+	private boolean objectPickPending;
+	private final EventHandler<MouseEvent> objectPressCapture = this::captureObjectPress;
 	private GridHolder wpPick;
 	private BowlerStudio3dEngine engine;
 	private Affine workplaneLocation = new Affine();
@@ -142,7 +146,12 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		if (!active)
 			return;
 
+		final long revision = objectPickRevision.incrementAndGet();
 		BowlerKernel.runLater(() -> {
+			if (revision != objectPickRevision.get())
+				return;
+			objectPickPending = false;
+			engine.getRoot().removeEventFilter(MouseEvent.MOUSE_PRESSED, objectPressCapture);
 			active = false;
 			updater = null;
 			engine.getWorkplaneGroup().removeEventFilter(MouseEvent.ANY, this);
@@ -284,11 +293,9 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 				if (source != null) {
 					Polygon p = fromMesh;
 					Polygon sourcePoly = getPolygonFromFaceIndex(faceIndex, source);
+					// Rendered triangles retain source order; bounds overlap rejects zero-thickness faces;
 					if (sourcePoly != null)
-						if (p.getBounds().isBoundsTouching(sourcePoly.getBounds())) {
-							// use the more accurate polygon
-							p = sourcePoly;
-						}
+						p = sourcePoly;
 
 					if (p != null) {
 						try {
@@ -371,7 +378,15 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		onSelectEvent = null;
 		onCancel = cancelled;
 		objectPick = Optional.of(selected);
+		objectPickPending = false;
+		final long revision = objectPickRevision.incrementAndGet();
 		activate(false);
+		BowlerKernel.runLater(() -> {
+			if (revision == objectPickRevision.get() && objectPick.isPresent()) {
+				engine.getRoot().removeEventFilter(MouseEvent.MOUSE_PRESSED, objectPressCapture);
+				engine.getRoot().addEventFilter(MouseEvent.MOUSE_PRESSED, objectPressCapture);
+			}
+		});
 	}
 
 	public Optional<String> objectNameAt(PickResult pick) {
@@ -384,48 +399,71 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		return Optional.empty();
 	}
 
+	private void captureObjectPress(MouseEvent event) {
+		if (!active || !objectPick.isPresent())
+			return;
+		PickResult pick = event.getPickResult();
+		BezierLoftDiagnostics.log("root press event=" + BezierLoftDiagnostics.identity(event) + " revision="
+				+ objectPickRevision.get() + " pending=" + objectPickPending + " consumed=" + event.isConsumed()
+				+ " button=" + event.getButton() + " node="
+				+ BezierLoftDiagnostics.identity(pick == null ? null : pick.getIntersectedNode()) + " face="
+				+ (pick == null ? "<none>" : pick.getIntersectedFace()) + " meshLocalPoint="
+				+ (pick == null ? "<none>" : pick.getIntersectedPoint()));
+		if (event.isConsumed() || event.getButton() != javafx.scene.input.MouseButton.PRIMARY)
+			return;
+		Optional<String> name = objectNameAt(event.getPickResult());
+		if (!name.isPresent()) {
+			BezierLoftDiagnostics.log("root press ignored: no displayed object face");
+			return;
+		}
+		MouseEvent snapshot = event.copyFor(event.getSource(), event.getTarget());
+		event.consume();
+		if (objectPickPending) {
+			BezierLoftDiagnostics.log("root press ignored: previous contact is still processing");
+			return;
+		}
+		objectPickPending = true;
+		final long revision = objectPickRevision.get();
+		BezierLoftDiagnostics.log("queue contact revision=" + revision + " object=" + name.get());
+		try {
+			session.submit(() -> {
+				try {
+					TransformNR contact = session.poseFromMeshClick(snapshot).copy();
+					BezierLoftDiagnostics.log("computed contact revision=" + revision + " object=" + name.get()
+							+ " worldPose=" + BezierLoftDiagnostics.pose(contact));
+					BowlerKernel.runLater(() -> {
+						if (revision != objectPickRevision.get() || !objectPick.isPresent() || !active) {
+							BezierLoftDiagnostics.log("discard stale contact revision=" + revision);
+							return;
+						}
+						setCurrentAbsolutePose(contact);
+						BiConsumer<String, TransformNR> callback = objectPick.get();
+						onCancel = null;
+						onSelectEvent = () -> callback.accept(name.get(), contact);
+						clicked = true;
+						cancel();
+					});
+				} catch (Throwable failure) {
+					releaseObjectPress(revision, failure);
+				}
+			});
+		} catch (Throwable failure) {
+			releaseObjectPress(revision, failure);
+		}
+	}
+
+	private void releaseObjectPress(long revision, Throwable failure) {
+		Log.error(failure);
+		BowlerKernel.runLater(() -> {
+			if (revision == objectPickRevision.get())
+				objectPickPending = false;
+		});
+	}
+
 	public void doClickEvent(MouseEvent ev) {
-		if (objectPick.isPresent()) {
-			PickResult pick = ev.getPickResult();
-			BezierLoftDiagnostics.log("raw click event=" + BezierLoftDiagnostics.identity(ev) + " type="
-					+ ev.getEventType() + " button=" + ev.getButton() + " consumed=" + ev.isConsumed()
-					+ " workplaneActive=" + active + " source=" + BezierLoftDiagnostics.identity(ev.getSource())
-					+ " node=" + BezierLoftDiagnostics.identity(pick == null ? null : pick.getIntersectedNode())
-					+ " face=" + (pick == null ? "<none>" : pick.getIntersectedFace()) + " meshLocalPoint="
-					+ (pick == null ? "<none>" : pick.getIntersectedPoint()));
-		}
-		if (ev.isConsumed()) {
-			if (objectPick.isPresent())
-				BezierLoftDiagnostics.log("click rejected: event already consumed");
+		// Object presses belong to the root capture filter, before mesh drag handlers;
+		if (objectPick.isPresent() || ev.isConsumed())
 			return;
-		}
-		if (objectPick.isPresent()) {
-			if (ev.getButton() != javafx.scene.input.MouseButton.PRIMARY) {
-				BezierLoftDiagnostics.log("click rejected: not primary button");
-				return;
-			}
-			Optional<String> name = objectNameAt(ev.getPickResult());
-			if (!name.isPresent()) {
-				BezierLoftDiagnostics.log("click rejected: picked node/face does not resolve to a displayed object");
-				return;
-			}
-			BezierLoftDiagnostics.log("resolved object=" + name.get() + "; calculating click-time world pose");
-			TransformNR contact = pickInteractionToPose(ev).copy();
-			BezierLoftDiagnostics
-					.log("captured object=" + name.get() + " worldPose=" + BezierLoftDiagnostics.pose(contact));
-			BiConsumer<String, TransformNR> callback = objectPick.get();
-			objectPick = Optional.empty();
-			onCancel = null;
-			onSelectEvent = () -> {
-				BezierLoftDiagnostics.log(
-						"deliver captured object=" + name.get() + " worldPose=" + BezierLoftDiagnostics.pose(contact));
-				callback.accept(name.get(), contact);
-			};
-			clicked = true;
-			ev.consume();
-			cancel();
-			return;
-		}
 		clicked = true;
 		session.submit(() -> {
 
