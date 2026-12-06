@@ -3953,9 +3953,12 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void runBezierLoft() {
+		BezierLoftDiagnostics.log("runBezierLoft requested");
 		BowlerKernel.runLater(() -> {
-			if (!ap.isOpen() || ap.get().isOperationRunning())
+			if (!ap.isOpen() || ap.get().isOperationRunning()) {
+				BezierLoftDiagnostics.log("runBezierLoft rejected: project closed or operation running");
 				return;
+			}
 			cancelOperationModes();
 			bezierLoftPicking.start(ap, this, workplane);
 		});

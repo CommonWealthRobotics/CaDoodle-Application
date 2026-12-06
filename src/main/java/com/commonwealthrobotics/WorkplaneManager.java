@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 
+import com.commonwealthrobotics.controls.BezierLoftDiagnostics;
 import com.commonwealthrobotics.controls.SpriteDisplayMode;
 import com.commonwealthrobotics.controls.SelectionSession;
 import com.neuronrobotics.bowlerstudio.BowlerKernel;
@@ -217,6 +218,9 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	@Override
 	public void handle(MouseEvent ev) {
 		try {
+			if (ev.getEventType() == MouseEvent.MOUSE_PRESSED)
+				BezierLoftDiagnostics.log("workplane dispatch event=" + BezierLoftDiagnostics.identity(ev) + " active="
+						+ active + " objectPicker=" + objectPick.isPresent() + " consumed=" + ev.isConsumed());
 			if (!active)
 				return;
 			engine.setToMovingMode(true);
@@ -358,6 +362,10 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 
 	/** Picks only displayed object faces; grid/background contacts are ignored. */
 	public void pickObjectContact(Color color, BiConsumer<String, TransformNR> selected, Runnable cancelled) {
+		BezierLoftDiagnostics.log("workplane arm color=" + color + " displayedObjects=" + session.getMeshes().size());
+		for (CSG object : session.getMeshes().keySet())
+			BezierLoftDiagnostics.log("pickable object=" + object.getName() + " node="
+					+ BezierLoftDiagnostics.identity(session.getMeshes().get(object).getDisplay()));
 		CSG indicator = new eu.mihosoft.vrl.v3d.Cylinder(2.5, 0, 5, 20).toCSG().setColor(color);
 		setIndicator(indicator, new Affine());
 		onSelectEvent = null;
@@ -377,19 +385,42 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void doClickEvent(MouseEvent ev) {
-		if (ev.isConsumed())
-			return;
 		if (objectPick.isPresent()) {
-			if (ev.getButton() != javafx.scene.input.MouseButton.PRIMARY)
+			PickResult pick = ev.getPickResult();
+			BezierLoftDiagnostics.log("raw click event=" + BezierLoftDiagnostics.identity(ev) + " type="
+					+ ev.getEventType() + " button=" + ev.getButton() + " consumed=" + ev.isConsumed()
+					+ " workplaneActive=" + active + " source=" + BezierLoftDiagnostics.identity(ev.getSource())
+					+ " node=" + BezierLoftDiagnostics.identity(pick == null ? null : pick.getIntersectedNode())
+					+ " face=" + (pick == null ? "<none>" : pick.getIntersectedFace()) + " meshLocalPoint="
+					+ (pick == null ? "<none>" : pick.getIntersectedPoint()));
+		}
+		if (ev.isConsumed()) {
+			if (objectPick.isPresent())
+				BezierLoftDiagnostics.log("click rejected: event already consumed");
+			return;
+		}
+		if (objectPick.isPresent()) {
+			if (ev.getButton() != javafx.scene.input.MouseButton.PRIMARY) {
+				BezierLoftDiagnostics.log("click rejected: not primary button");
 				return;
+			}
 			Optional<String> name = objectNameAt(ev.getPickResult());
-			if (!name.isPresent())
+			if (!name.isPresent()) {
+				BezierLoftDiagnostics.log("click rejected: picked node/face does not resolve to a displayed object");
 				return;
+			}
+			BezierLoftDiagnostics.log("resolved object=" + name.get() + "; calculating click-time world pose");
 			TransformNR contact = pickInteractionToPose(ev).copy();
+			BezierLoftDiagnostics
+					.log("captured object=" + name.get() + " worldPose=" + BezierLoftDiagnostics.pose(contact));
 			BiConsumer<String, TransformNR> callback = objectPick.get();
 			objectPick = Optional.empty();
 			onCancel = null;
-			onSelectEvent = () -> callback.accept(name.get(), contact);
+			onSelectEvent = () -> {
+				BezierLoftDiagnostics.log(
+						"deliver captured object=" + name.get() + " worldPose=" + BezierLoftDiagnostics.pose(contact));
+				callback.accept(name.get(), contact);
+			};
 			clicked = true;
 			ev.consume();
 			cancel();
