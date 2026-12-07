@@ -65,7 +65,7 @@ public class BezierHandleController {
 			line.setMaterial(new PhongMaterial(Color.BLACK));
 			line.setMouseTransparent(true);
 			line.setDepthTest(DepthTest.DISABLE);
-			line.setViewOrder(-5);
+			line.setViewOrder(BezierControlHandle.VIEW_ORDER_LAYER);
 			line.setVisible(false);
 			engine.addUserNode(line);
 		}

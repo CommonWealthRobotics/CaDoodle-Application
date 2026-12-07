@@ -72,9 +72,9 @@ class BezierHandleInteractionTest {
 			fixture.controller.setSelected(true);
 			assertEquals(10, fixture.nodes.size());
 			assertTrue(fixture.nodes.stream().allMatch(Node::isVisible));
-			// Handle surfaces are depth tested; the two guide lines stay flat overlays.
-			assertTrue(fixture.nodes.stream().filter(node -> node instanceof MeshView)
-					.allMatch(node -> node.getDepthTest() == DepthTest.ENABLE));
+			// Everything that draws the control skips the depth test, so the model
+			// can never hide it; the same treatment the guide lines already used.
+			assertTrue(fixture.nodes.stream().allMatch(node -> node.getDepthTest() == DepthTest.DISABLE));
 			fixture.fire(surface, MouseEvent.MOUSE_PRESSED);
 			// Manipulation deliberately ignores the first 200 ms of a press.
 			PauseTransition threshold = new PauseTransition(Duration.millis(250));

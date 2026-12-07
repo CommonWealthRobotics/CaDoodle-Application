@@ -184,27 +184,27 @@ class BezierAxisArrowTest {
 	}
 
 	@Test
-	void allSurfacesShareOneDepthTestedLayer() throws Exception {
+	void surfacesRenderInTheGuideLineLayerWithoutADepthTest() throws Exception {
 		fx(() -> {
 			handle.update(new Vector3d(0, 0, 0), true);
 			java.util.Set<Double> orders = new java.util.HashSet<>();
 			for (MeshView mesh : handle.meshes()) {
-				assertEquals(DepthTest.ENABLE, mesh.getDepthTest(), "surfaces must be depth tested");
+				// Skipping the depth test is what keeps the controls above the model;
+				// it is the same treatment the guide lines already had.
+				assertEquals(DepthTest.DISABLE, mesh.getDepthTest(), "surfaces must skip the depth test");
 				orders.add(mesh.getViewOrder());
 			}
-			assertEquals(1, orders.size(), "surfaces must share one draw order: " + orders);
+			assertEquals(4, orders.size(), "surfaces must be ordered among themselves: " + orders);
 		});
 	}
 
 	@Test
-	void depthOrderIsNotRewrittenAsTheCameraOrbits() throws Exception {
+	void everySurfaceSitsInFrontOfTheGuideLineLayer() throws Exception {
 		fx(() -> {
 			handle.update(new Vector3d(0, 0, 0), true);
-			double first = handle.meshes().get(1).getViewOrder();
-			// A painter sort would hand the cone a different order from another angle.
-			handle.update(new Vector3d(0, 0, 0), true);
-			assertEquals(first, handle.meshes().get(1).getViewOrder());
-			assertEquals(first, handle.meshes().get(3).getViewOrder());
+			for (MeshView mesh : handle.meshes())
+				assertTrue(mesh.getViewOrder() < BezierControlHandle.VIEW_ORDER_LAYER,
+						() -> "surface order " + mesh.getViewOrder() + " must be above the model");
 		});
 	}
 
