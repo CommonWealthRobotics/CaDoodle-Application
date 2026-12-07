@@ -1,7 +1,7 @@
 package com.commonwealthrobotics.controls.bezier;
 
-import java.util.Arrays;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -14,25 +14,41 @@ import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.SceneStyleConfig;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
+import eu.mihosoft.vrl.v3d.CSG;
 import eu.mihosoft.vrl.v3d.Cylinder;
 import eu.mihosoft.vrl.v3d.Vector3d;
-import javafx.geometry.Point2D;
 import javafx.event.EventHandler;
 import javafx.event.EventType;
+import javafx.geometry.Point2D;
 import javafx.geometry.Point3D;
-import javafx.scene.input.MouseEvent;
-import javafx.scene.input.MouseButton;
 import javafx.scene.DepthTest;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.paint.Color;
-import javafx.scene.paint.PhongMaterial;
 import javafx.scene.shape.MeshView;
 import javafx.scene.transform.Affine;
 import javafx.scene.transform.Scale;
 
-/** A workplane XY disc and Z arrow; both move the same world-space control point. */
+/**
+ * A camera-facing workplane disc plus X, Y, and Z arrows; all move the same
+ * world-space control point, each arrow constrained to its axis.
+ */
 final class BezierControlHandle {
-	private static final Color RESTING_COLOR = Color.BLACK;
-	private static final Color HOVER_COLOR = Color.RED;
+	/** Resting colours; the X red is darker than {@link BezierHoverMesh#HIGHLIGHT_COLOR}. */
+	private static final Color DISC_COLOR = Color.BLACK;
+	private static final Color X_COLOR = Color.rgb(128, 0, 0);
+	private static final Color Y_COLOR = Color.GREEN;
+	private static final Color Z_COLOR = Color.BLUE;
+	private static final double ARROW_RADIUS = 10;
+	private static final double ARROW_LENGTH = 24;
+	/** Base offset so the cone starts clear of the 15 mm disc. */
+	private static final double ARROW_OFFSET = 18;
+
+	/** Which degrees of freedom a drag may change. */
+	enum Axis {
+		PLANE, X, Y, Z
+	}
+
 	private final BowlerStudio3dEngine engine;
 	private final ActiveProject project;
 	private final Consumer<Vector3d> moved;
@@ -41,18 +57,20 @@ final class BezierControlHandle {
 	private final Affine cameraOrientation = new Affine();
 	private final Affine arrowLocation = new Affine();
 	private final Scale scale = new Scale();
-	private final MeshView disc = new Cylinder(15, 1).toCSG().getMesh();
-	private final PhongMaterial discMaterial = new PhongMaterial(RESTING_COLOR);
-	private final Manipulation xy;
-	private final Manipulation z;
+	private final BezierHoverMesh disc;
+	private final BezierHoverMesh xArrow;
+	private final BezierHoverMesh yArrow;
+	private final Manipulation drag;
 	private final MoveUpArrow arrow;
 	private Point3D point = Point3D.ZERO;
+	private Point3D localPoint = Point3D.ZERO;
 	private Point3D start = Point3D.ZERO;
 	private Point3D candidate = Point3D.ZERO;
 	private Point3D projectionStart = Point3D.ZERO;
 	private TransformNR dragFrame = new TransformNR();
+	private Axis activeAxis = Axis.PLANE;
 	private boolean pressed;
-	private boolean hovering;
+	private boolean showing;
 	private final List<Runnable> detach = new ArrayList<>();
 
 	BezierControlHandle(ActiveProject project, BowlerStudio3dEngine engine, Consumer<Vector3d> moved,
@@ -60,37 +78,42 @@ final class BezierControlHandle {
 		this.project = project;
 		this.engine = engine;
 		this.moved = moved;
-		xy = manipulation(false);
-		z = manipulation(true);
-		arrow = new MoveUpArrow(new Affine(), frame, arrowLocation, scale, z, () -> {
+		drag = new Manipulation(new Affine(), new Vector3d(1, 1, 0), new TransformNR(),
+				(x, y, increment) -> project(x, y), false, false);
+		drag.setFrameOfReference(() -> dragFrame);
+		drag.setSnapGridStatus(false);
+		drag.addEventListener(event -> {
+			if (event != null && pressed)
+				moved.accept(new Vector3d(candidate.getX(), candidate.getY(), candidate.getZ()));
+		});
+		arrow = new MoveUpArrow(new Affine(), frame, arrowLocation, scale, drag, () -> {
 		}, () -> {
 		});
-		arrow.setColor(Color.BLACK);
-		disc.setMaterial(discMaterial);
-		disc.setViewOrder(-5);
-		disc.getTransforms().addAll(frame, location, cameraOrientation, scale);
-		filter(disc, MouseEvent.MOUSE_ENTERED, event -> {
-			hovering = true;
-			refreshColor();
-		});
-		filter(disc, MouseEvent.MOUSE_EXITED, event -> {
-			hovering = false;
-			refreshColor();
-		});
-		filter(disc, MouseEvent.MOUSE_PRESSED, event -> press(event, false));
-		filter(arrow.getMesh(), MouseEvent.MOUSE_PRESSED, event -> press(event, true));
-		filter(disc, MouseEvent.ANY, xy.getMouseEvents());
-		for (MeshView mesh : meshes()) {
+		arrow.setColor(Z_COLOR);
+		arrow.setSelectedColor(BezierHoverMesh.HIGHLIGHT_COLOR);
+		disc = new BezierHoverMesh(new Cylinder(15, 1).toCSG().getMesh(), DISC_COLOR);
+		disc.mesh().getTransforms().addAll(frame, location, cameraOrientation, scale);
+		xArrow = new BezierHoverMesh(axisArrow(true), X_COLOR);
+		xArrow.mesh().getTransforms().addAll(frame, location, scale);
+		yArrow = new BezierHoverMesh(axisArrow(false), Y_COLOR);
+		yArrow.mesh().getTransforms().addAll(frame, location, scale);
+		for (BezierHoverMesh mesh : hoverMeshes())
+			mesh.mesh().setViewOrder(-5);
+		for (Axis axis : Axis.values()) {
+			MeshView mesh = surface(axis);
 			mesh.setDepthTest(DepthTest.DISABLE);
-			filter(mesh, MouseEvent.MOUSE_RELEASED, event -> {
-				if (event.getButton() != MouseButton.PRIMARY || !pressed)
-					return;
-				pressed = false;
-				released.run();
-				reset();
-				event.consume();
-			});
+			filter(mesh, MouseEvent.MOUSE_PRESSED, event -> press(event, axis));
+			// MoveUpArrow already binds the drag to the Z arrow.
+			if (axis != Axis.Z)
+				filter(mesh, MouseEvent.ANY, drag.getMouseEvents());
+			filter(mesh, MouseEvent.MOUSE_RELEASED, event -> release(event, released));
 		}
+	}
+
+	/** A cone whose apex points along the workplane +X or +Y axis, clear of the disc. */
+	private static MeshView axisArrow(boolean xAxis) {
+		CSG cone = new Cylinder(ARROW_RADIUS, 0, ARROW_LENGTH, 16).toCSG();
+		return (xAxis ? cone.roty(-90).movex(ARROW_OFFSET) : cone.rotx(90).movey(ARROW_OFFSET)).getMesh();
 	}
 
 	private void filter(MeshView mesh, EventType<MouseEvent> type, EventHandler<MouseEvent> handler) {
@@ -100,77 +123,115 @@ final class BezierControlHandle {
 
 	void dispose() {
 		reset();
-		xy.clearListeners();
-		z.clearListeners();
+		drag.clearListeners();
 		for (Runnable removal : detach)
 			removal.run();
 		detach.clear();
+		for (BezierHoverMesh mesh : hoverMeshes())
+			mesh.dispose();
 	}
 
-	private Manipulation manipulation(boolean vertical) {
-		Manipulation result = new Manipulation(new Affine(), vertical ? new Vector3d(0, 0, 1) : new Vector3d(1, 1, 0),
-				new TransformNR(), (x, y, increment) -> project(x, y, vertical), vertical, false);
-		result.setFrameOfReference(() -> dragFrame);
-		result.setSnapGridStatus(false);
-		result.addEventListener(event -> {
-			if (event != null && pressed)
-				moved.accept(new Vector3d(candidate.getX(), candidate.getY(), candidate.getZ()));
-		});
-		return result;
-	}
-
-	private void press(MouseEvent event, boolean vertical) {
+	private void press(MouseEvent event, Axis axis) {
 		if (event.getButton() != MouseButton.PRIMARY || Manipulation.isControlOrCommandPressed(event)) {
-			if (vertical)
+			if (axis == Axis.Z)
 				arrow.resetSelected();
 			return;
 		}
-		begin(vertical);
-		(vertical ? z : xy).setStartingWorkplanePosition(projectionStart);
+		begin(axis, event.getSceneX(), event.getSceneY());
+		drag.setStartingWorkplanePosition(projectionStart);
 		event.consume();
 	}
 
-	private void begin(boolean vertical) {
-		xy.reset();
-		z.reset();
+	private void release(MouseEvent event, Runnable released) {
+		if (event.getButton() != MouseButton.PRIMARY || !pressed)
+			return;
+		pressed = false;
+		released.run();
+		reset();
+		event.consume();
+	}
+
+	private void begin(Axis axis, double sceneX, double sceneY) {
+		drag.reset();
 		pressed = true;
+		activeAxis = axis;
 		start = point;
 		candidate = point;
 		dragFrame = project.get().getWorkplane().copy();
-		projectionStart = vertical
-				? new Point3D(arrowLocation.getTx(), arrowLocation.getTy(), arrowLocation.getTz())
-				: new Point3D(location.getTx(), location.getTy(), location.getTz());
-		// Keep the arrow display offset out of the control-point displacement.
-		z.setIncrement(Manipulation.SNAP_GRID_OFF);
-		(vertical ? z : xy).setState(Manipulation.DragState.Dragging);
+		// Anchor at the press point, not the handle centre; otherwise grabbing an
+		// offset cone jumps the control point by the cone's offset.
+		projectionStart = projectOnAxis(axis, sceneX, sceneY, localPoint);
+		drag.setState(Manipulation.DragState.Dragging);
 	}
 
-	private Point3D project(double x, double y, boolean vertical) {
-		Point2D screen = engine.getOverlayPane().sceneToLocal(new Point2D(x, y));
-		Point3D projected = vertical
-				? new Point3D(projectionStart.getX(), projectionStart.getY(),
-						engine.sceneToWorldFixedXY_WP(screen, projectionStart.getX(), projectionStart.getY()))
-				: engine.sceneToWorldFixedZ_WP(screen, projectionStart.getZ());
-		Point3D displacement = projected.subtract(projectionStart);
+	private Point3D project(double sceneX, double sceneY) {
+		Point3D projected = projectOnAxis(activeAxis, sceneX, sceneY, projectionStart);
+		Point3D displacement = constrained(projected.subtract(projectionStart), activeAxis);
 		Affine rotation = new Affine();
 		TransformFactory.nrToAffine(dragFrame, rotation);
 		candidate = worldPointFromDisplacement(start, rotation, displacement);
 		return projected;
 	}
 
+	/** The workplane-local point on the dragged axis, at the anchor's other coordinates. */
+	private Point3D projectOnAxis(Axis axis, double sceneX, double sceneY, Point3D anchor) {
+		Point2D screen = engine.getOverlayPane().sceneToLocal(new Point2D(sceneX, sceneY));
+		if (axis == Axis.Z)
+			return new Point3D(anchor.getX(), anchor.getY(),
+					engine.sceneToWorldFixedXY_WP(screen, anchor.getX(), anchor.getY()));
+		return engine.sceneToWorldFixedZ_WP(screen, anchor.getZ());
+	}
+
+	/** Drops the displacement components the given handle may not change. */
+	static Point3D constrained(Point3D displacement, Axis axis) {
+		switch (axis) {
+			case X :
+				return new Point3D(displacement.getX(), 0, 0);
+			case Y :
+				return new Point3D(0, displacement.getY(), 0);
+			case Z :
+				return new Point3D(0, 0, displacement.getZ());
+			case PLANE :
+			default :
+				return new Point3D(displacement.getX(), displacement.getY(), 0);
+		}
+	}
+
 	static Point3D worldPointFromDisplacement(Point3D worldStart, Affine workplane, Point3D displacement) {
 		return worldStart.add(workplane.deltaTransform(displacement));
 	}
 
+	/** One entry per {@link Axis}, in that order. */
 	List<MeshView> meshes() {
-		return Arrays.asList(disc, arrow.getMesh());
+		List<MeshView> result = new ArrayList<>();
+		for (Axis axis : Axis.values())
+			result.add(surface(axis));
+		return result;
+	}
+
+	private MeshView surface(Axis axis) {
+		switch (axis) {
+			case X :
+				return xArrow.mesh();
+			case Y :
+				return yArrow.mesh();
+			case Z :
+				return arrow.getMesh();
+			case PLANE :
+			default :
+				return disc.mesh();
+		}
+	}
+
+	private List<BezierHoverMesh> hoverMeshes() {
+		return Arrays.asList(disc, xArrow, yArrow);
 	}
 
 	void update(Vector3d world, boolean visible) {
-		if (!visible && hovering) {
-			hovering = false;
-			refreshColor();
-		}
+		// A hidden node receives no exit event, so clear the arrow's highlight here.
+		if (showing && !visible)
+			arrow.resetSelected();
+		showing = visible;
 		point = new Point3D(world.x, world.y, world.z);
 		TransformNR workplane = pressed ? dragFrame : project.get().getWorkplane();
 		TransformFactory.nrToAffine(workplane, frame);
@@ -179,31 +240,26 @@ final class BezierControlHandle {
 				cameraOrientation);
 		Affine inverse = new Affine();
 		TransformFactory.nrToAffine(workplane.inverse(), inverse);
-		Point3D local = inverse.transform(point);
+		localPoint = inverse.transform(point);
 		double size = engine.screenToSceneMMscale(point) * SceneStyleConfig.getDouble("handle.scale", 0.75);
 		scale.setX(size);
 		scale.setY(size);
 		scale.setZ(size);
-		location.setTx(local.getX());
-		location.setTy(local.getY());
-		location.setTz(local.getZ());
-		arrowLocation.setTx(local.getX());
-		arrowLocation.setTy(local.getY());
-		arrowLocation.setTz(local.getZ() + 5 + ResizingHandle.getSize() * size);
-		for (MeshView mesh : meshes())
+		location.setTx(localPoint.getX());
+		location.setTy(localPoint.getY());
+		location.setTz(localPoint.getZ());
+		arrowLocation.setTx(localPoint.getX());
+		arrowLocation.setTy(localPoint.getY());
+		arrowLocation.setTz(localPoint.getZ() + 5 + ResizingHandle.getSize() * size);
+		for (BezierHoverMesh mesh : hoverMeshes())
 			mesh.setVisible(visible);
+		arrow.getMesh().setVisible(visible);
 	}
 
 	void reset() {
 		pressed = false;
-		xy.setState(Manipulation.DragState.IDLE);
-		z.setState(Manipulation.DragState.IDLE);
-		xy.reset();
-		z.reset();
+		drag.setState(Manipulation.DragState.IDLE);
+		drag.reset();
 		arrow.resetSelected();
-	}
-
-	private void refreshColor() {
-		discMaterial.setDiffuseColor(hovering ? HOVER_COLOR : RESTING_COLOR);
 	}
 }

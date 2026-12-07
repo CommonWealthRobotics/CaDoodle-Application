@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
@@ -43,15 +44,25 @@ import javafx.util.Duration;
 class BezierHandleInteractionTest {
 	@Test
 	void planarMouseDragShowsSlicesThenCommitsOnceOnRelease() throws Exception {
-		interaction(0);
+		interaction("plane");
+	}
+
+	@Test
+	void xMouseDragShowsSlicesThenCommitsOnceOnRelease() throws Exception {
+		interaction("x");
+	}
+
+	@Test
+	void yMouseDragShowsSlicesThenCommitsOnceOnRelease() throws Exception {
+		interaction("y");
 	}
 
 	@Test
 	void verticalMouseDragShowsSlicesThenCommitsOnceOnRelease() throws Exception {
-		interaction(1);
+		interaction("z");
 	}
 
-	private void interaction(int handleIndex) throws Exception {
+	private void interaction(String surface) throws Exception {
 		new javafx.embed.swing.JFXPanel();
 		AtomicReference<Fixture> reference = new AtomicReference<>();
 		fx(() -> reference.set(new Fixture()));
@@ -59,24 +70,24 @@ class BezierHandleInteractionTest {
 		CompletableFuture<Void> dragged = new CompletableFuture<>();
 		fx(() -> {
 			fixture.controller.setSelected(true);
-			assertEquals(6, fixture.nodes.size());
+			assertEquals(10, fixture.nodes.size());
 			assertTrue(fixture.nodes.stream().allMatch(Node::isVisible));
 			assertTrue(fixture.nodes.stream().allMatch(node -> node.getDepthTest() == DepthTest.DISABLE));
-			fixture.fire(handleIndex, MouseEvent.MOUSE_PRESSED);
+			fixture.fire(surface, MouseEvent.MOUSE_PRESSED);
 			// Manipulation deliberately ignores the first 200 ms of a press.
 			PauseTransition threshold = new PauseTransition(Duration.millis(250));
 			threshold.setOnFinished(event -> {
 				try {
-					fixture.fire(handleIndex, MouseEvent.MOUSE_DRAGGED);
+					fixture.fire(surface, MouseEvent.MOUSE_DRAGGED);
 					assertTrue(fixture.controller.isDragging());
-					assertEquals(7, fixture.nodes.size());
+					assertEquals(11, fixture.nodes.size());
 					verify(fixture.operation, never()).commitControlPoints(any(), any());
 					assertFalse(fixture.commit.get().isPresent());
-					fixture.fire(handleIndex, MouseEvent.MOUSE_RELEASED);
+					fixture.fire(surface, MouseEvent.MOUSE_RELEASED);
 					assertFalse(fixture.controller.isDragging());
-					assertEquals(6, fixture.nodes.size());
+					assertEquals(10, fixture.nodes.size());
 					assertTrue(fixture.commit.get().isPresent());
-					fixture.fire(handleIndex, MouseEvent.MOUSE_RELEASED);
+					fixture.fire(surface, MouseEvent.MOUSE_RELEASED);
 					dragged.complete(null);
 				} catch (Throwable failure) {
 					dragged.completeExceptionally(failure);
@@ -129,8 +140,14 @@ class BezierHandleInteractionTest {
 			when(camera.getCamerFrame()).thenReturn(new TransformNR());
 			when(engine.getOverlayPane()).thenReturn(new AnchorPane());
 			when(engine.screenToSceneMMscale(any())).thenReturn(1.0);
-			when(engine.sceneToWorldFixedZ_WP(any(), anyDouble())).thenReturn(new Point3D(14, 25, 30));
-			when(engine.sceneToWorldFixedXY_WP(any(), anyDouble(), anyDouble())).thenReturn(60.0);
+			// First call anchors the drag at the press point, later calls track the pointer.
+			AtomicInteger projection = new AtomicInteger();
+			when(engine.sceneToWorldFixedZ_WP(any(), anyDouble())).thenAnswer(invocation -> {
+				int step = projection.getAndIncrement() * 10;
+				return new Point3D(14 + step, 25 + step, 30 + step);
+			});
+			when(engine.sceneToWorldFixedXY_WP(any(), anyDouble(), anyDouble()))
+					.thenAnswer(invocation -> 60.0 + projection.getAndIncrement() * 10);
 			doAnswer(invocation -> {
 				nodes.add((Node) invocation.getArguments()[0]);
 				return null;
@@ -146,12 +163,28 @@ class BezierHandleInteractionTest {
 					});
 		}
 
-		void fire(int index, EventType<MouseEvent> type) {
-			MeshView mesh = (MeshView) nodes.get(index);
+		void fire(String surface, EventType<MouseEvent> type) {
+			// Node order per handle is disc, X, Y, Z.
+			MeshView mesh = (MeshView) nodes.get(index(surface));
 			Event.fireEvent(mesh,
 					new MouseEvent(type, 0, 0, 0, 0, MouseButton.PRIMARY, 1, false, false, false, false,
 							type != MouseEvent.MOUSE_RELEASED, false, false, false, false, false,
 							new PickResult(mesh, Point3D.ZERO, 1)));
+		}
+
+		private static int index(String surface) {
+			switch (surface) {
+				case "plane" :
+					return 0;
+				case "x" :
+					return 1;
+				case "y" :
+					return 2;
+				case "z" :
+					return 3;
+				default :
+					throw new IllegalArgumentException(surface);
+			}
 		}
 	}
 }

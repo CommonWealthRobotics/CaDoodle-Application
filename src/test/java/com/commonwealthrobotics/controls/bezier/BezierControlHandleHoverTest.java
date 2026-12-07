@@ -1,19 +1,26 @@
 package com.commonwealthrobotics.controls.bezier;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
+
 import static org.mockito.Mockito.*;
 
+import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.commonwealthrobotics.ActiveProject;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
+
+import eu.mihosoft.vrl.v3d.Vector3d;
 
 import javafx.application.Platform;
 import javafx.event.Event;
@@ -28,49 +35,79 @@ import javafx.scene.paint.PhongMaterial;
 import javafx.scene.shape.MeshView;
 
 class BezierControlHandleHoverTest {
+	private static final Color X_RED = Color.rgb(128, 0, 0);
+	private BezierControlHandle handle;
+
 	@BeforeAll
-	static void startFx() throws Exception {
+	static void startFx() {
 		new javafx.embed.swing.JFXPanel();
 	}
 
-	@Test
-	void discTurnsRedOnEnterAndBlackOnExit() throws Exception {
-		AtomicReference<BezierControlHandle> reference = new AtomicReference<>();
-		fx(() -> reference.set(new BezierControlHandle(mock(ActiveProject.class), engine(), point -> {
-		}, () -> {
-		})));
-		BezierControlHandle handle = reference.get();
-		Node disc = handle.meshes().get(0);
-		try {
-			assertColor(disc, Color.BLACK);
-			fire(disc, MouseEvent.MOUSE_ENTERED);
-			assertColor(disc, Color.RED);
-			fire(disc, MouseEvent.MOUSE_EXITED);
-			assertColor(disc, Color.BLACK);
-		} finally {
-			fx(() -> handle.dispose());
-		}
-	}
-
-	private static BowlerStudio3dEngine engine() {
+	@BeforeEach
+	void createHandle() throws Exception {
 		BowlerStudio3dEngine engine = mock(BowlerStudio3dEngine.class);
 		VirtualCameraMobileBase camera = mock(VirtualCameraMobileBase.class);
 		when(engine.getFlyingCamera()).thenReturn(camera);
 		when(camera.getCamerFrame()).thenReturn(new TransformNR());
-		return engine;
+		ActiveProject project = mock(ActiveProject.class);
+		CaDoodleFile file = mock(CaDoodleFile.class);
+		when(project.get()).thenReturn(file);
+		when(file.getWorkplane()).thenReturn(new TransformNR());
+		AtomicReference<BezierControlHandle> reference = new AtomicReference<>();
+		fx(() -> reference.set(new BezierControlHandle(project, engine, point -> {
+		}, () -> {
+		})));
+		handle = reference.get();
+	}
+
+	@AfterEach
+	void disposeHandle() throws Exception {
+		fx(() -> handle.dispose());
+	}
+
+	@Test
+	void eachSurfaceHighlightsOnEnterAndRestoresItsOwnColourOnExit() throws Exception {
+		List<MeshView> surfaces = handle.meshes();
+		assertHoverRestores(surfaces.get(0), Color.BLACK);
+		assertHoverRestores(surfaces.get(1), X_RED);
+		assertHoverRestores(surfaces.get(2), Color.GREEN);
+		assertHoverRestores(surfaces.get(3), Color.BLUE);
+	}
+
+	@Test
+	void xRestingRedStaysDistinctFromTheSharedHighlight() throws Exception {
+		fx(() -> assertNotEquals(BezierHoverMesh.HIGHLIGHT_COLOR, color(handle.meshes().get(1))));
+	}
+
+	@Test
+	void hidingAHighlightedZArrowRestoresBlue() throws Exception {
+		MeshView zArrow = handle.meshes().get(3);
+		fx(() -> {
+			handle.update(new Vector3d(0, 0, 0), true);
+			fire(zArrow, MouseEvent.MOUSE_ENTERED);
+			assertEquals(BezierHoverMesh.HIGHLIGHT_COLOR, color(zArrow));
+			handle.update(new Vector3d(0, 0, 0), false);
+			assertEquals(Color.BLUE, color(zArrow));
+		});
+	}
+
+	private static void assertHoverRestores(MeshView mesh, Color resting) throws Exception {
+		fx(() -> {
+			assertEquals(resting, color(mesh));
+			fire(mesh, MouseEvent.MOUSE_ENTERED);
+			assertEquals(BezierHoverMesh.HIGHLIGHT_COLOR, color(mesh));
+			fire(mesh, MouseEvent.MOUSE_EXITED);
+			assertEquals(resting, color(mesh));
+		});
 	}
 
 	private static Color color(Node node) {
 		return ((PhongMaterial) ((MeshView) node).getMaterial()).getDiffuseColor();
 	}
 
-	private static void assertColor(Node node, Color expected) throws Exception {
-		fx(() -> assertEquals(expected, color(node)));
-	}
-
-	private static void fire(Node node, EventType<MouseEvent> type) throws Exception {
-		fx(() -> Event.fireEvent(node, new MouseEvent(type, 0, 0, 0, 0, MouseButton.NONE, 0, false, false, false, false,
-				false, false, false, false, false, false, new PickResult(node, Point3D.ZERO, 1))));
+	private static void fire(Node node, EventType<MouseEvent> type) {
+		Event.fireEvent(node, new MouseEvent(type, 0, 0, 0, 0, MouseButton.NONE, 0, false, false, false, false, false,
+				false, false, false, false, false, new PickResult(node, Point3D.ZERO, 1)));
 	}
 
 	private static void fx(Runnable action) throws Exception {
