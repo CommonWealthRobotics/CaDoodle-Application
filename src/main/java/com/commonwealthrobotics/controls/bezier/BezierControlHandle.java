@@ -19,6 +19,7 @@ import eu.mihosoft.vrl.v3d.Cylinder;
 import eu.mihosoft.vrl.v3d.Vector3d;
 import javafx.event.EventHandler;
 import javafx.event.EventType;
+import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.geometry.Point3D;
 import javafx.scene.DepthTest;
@@ -39,10 +40,15 @@ final class BezierControlHandle {
 	private static final Color X_COLOR = Color.rgb(128, 0, 0);
 	private static final Color Y_COLOR = Color.GREEN;
 	private static final Color Z_COLOR = Color.BLUE;
-	private static final double ARROW_RADIUS = 10;
-	private static final double ARROW_LENGTH = 24;
-	/** Base offset so the cone starts clear of the 15 mm disc. */
-	private static final double ARROW_OFFSET = 18;
+	/** Same gap and proportion as {@link MoveUpArrow}: 15 wide, 30 tall, 5 clear of the disc. */
+	private static final double ARROW_GAP = 5;
+	private static final double ARROW_HEIGHT_FACTOR = 2;
+	/**
+	 * Handles draw above the model and above the guide lines, and are painter-sorted
+	 * among themselves; a lower value is painted later, i.e. on top. The range stays
+	 * below the guide lines, which use -5.
+	 */
+	private static final double VIEW_ORDER_BASE = -10;
 
 	/** Which degrees of freedom a drag may change. */
 	enum Axis {
@@ -56,6 +62,8 @@ final class BezierControlHandle {
 	private final Affine location = new Affine();
 	private final Affine cameraOrientation = new Affine();
 	private final Affine arrowLocation = new Affine();
+	private final Affine xOffset = new Affine();
+	private final Affine yOffset = new Affine();
 	private final Scale scale = new Scale();
 	private final BezierHoverMesh disc;
 	private final BezierHoverMesh xArrow;
@@ -91,14 +99,12 @@ final class BezierControlHandle {
 		});
 		arrow.setColor(Z_COLOR);
 		arrow.setSelectedColor(BezierHoverMesh.HIGHLIGHT_COLOR);
-		disc = new BezierHoverMesh(new Cylinder(15, 1).toCSG().getMesh(), DISC_COLOR);
+		disc = new BezierHoverMesh(new Cylinder(ResizingHandle.getSize(), 1).toCSG().getMesh(), DISC_COLOR);
 		disc.mesh().getTransforms().addAll(frame, location, cameraOrientation, scale);
 		xArrow = new BezierHoverMesh(axisArrow(true), X_COLOR);
-		xArrow.mesh().getTransforms().addAll(frame, location, scale);
+		xArrow.mesh().getTransforms().addAll(frame, location, xOffset, scale);
 		yArrow = new BezierHoverMesh(axisArrow(false), Y_COLOR);
-		yArrow.mesh().getTransforms().addAll(frame, location, scale);
-		for (BezierHoverMesh mesh : hoverMeshes())
-			mesh.mesh().setViewOrder(-5);
+		yArrow.mesh().getTransforms().addAll(frame, location, yOffset, scale);
 		for (Axis axis : Axis.values()) {
 			MeshView mesh = surface(axis);
 			mesh.setDepthTest(DepthTest.DISABLE);
@@ -110,10 +116,14 @@ final class BezierControlHandle {
 		}
 	}
 
-	/** A cone whose apex points along the workplane +X or +Y axis, clear of the disc. */
+	/**
+	 * A cone the same size and distance from the control point as the Z arrow,
+	 * rotated to point along the workplane +X or +Y axis.
+	 */
 	private static MeshView axisArrow(boolean xAxis) {
-		CSG cone = new Cylinder(ARROW_RADIUS, 0, ARROW_LENGTH, 16).toCSG();
-		return (xAxis ? cone.roty(-90).movex(ARROW_OFFSET) : cone.rotx(90).movey(ARROW_OFFSET)).getMesh();
+		CSG cone = new Cylinder(ResizingHandle.getSize(), 0, ResizingHandle.getSize() * ARROW_HEIGHT_FACTOR, 16)
+				.toCSG();
+		return (xAxis ? cone.roty(-90) : cone.rotx(90)).getMesh();
 	}
 
 	private void filter(MeshView mesh, EventType<MouseEvent> type, EventHandler<MouseEvent> handler) {
@@ -250,10 +260,49 @@ final class BezierControlHandle {
 		location.setTz(localPoint.getZ());
 		arrowLocation.setTx(localPoint.getX());
 		arrowLocation.setTy(localPoint.getY());
-		arrowLocation.setTz(localPoint.getZ() + 5 + ResizingHandle.getSize() * size);
+		// Same offset scheme as the Z arrow so all three arrows look identical.
+		double axisOffset = ARROW_GAP + ResizingHandle.getSize() * size;
+		arrowLocation.setTz(localPoint.getZ() + axisOffset);
+		xOffset.setTx(axisOffset);
+		yOffset.setTy(axisOffset);
 		for (BezierHoverMesh mesh : hoverMeshes())
 			mesh.setVisible(visible);
 		arrow.getMesh().setVisible(visible);
+		sortForPainter();
+	}
+
+	/** Paints the nearest surface last, so the disc and cones occlude each other. */
+	private void sortForPainter() {
+		Point3D origin = cameraOrigin();
+		Point3D forward = cameraForward();
+		List<Axis> order = new ArrayList<>(Arrays.asList(Axis.values()));
+		// Nearest first; a lower viewOrder is painted later, on top.
+		order.sort((a, b) -> Double.compare(depth(a, origin, forward), depth(b, origin, forward)));
+		for (int i = 0; i < order.size(); i++)
+			surface(order.get(i)).setViewOrder(VIEW_ORDER_BASE + i);
+	}
+
+	private double depth(Axis axis, Point3D origin, Point3D forward) {
+		return surface(axis).localToScene(surfaceCentre(axis)).subtract(origin).dotProduct(forward);
+	}
+
+	/** Centre of a surface in its own local coordinates. */
+	private Point3D surfaceCentre(Axis axis) {
+		Bounds bounds = surface(axis).getBoundsInLocal();
+		return new Point3D((bounds.getMinX() + bounds.getMaxX()) / 2, (bounds.getMinY() + bounds.getMaxY()) / 2,
+				(bounds.getMinZ() + bounds.getMaxZ()) / 2);
+	}
+
+	/** Eye position, matching the ray origin used by the engine's screen projection. */
+	private Point3D cameraOrigin() {
+		TransformNR camera = engine.getFlyingCamera().getCamerFrame()
+				.times(new TransformNR(0, 0, engine.getFlyingCamera().getZoomDepth()));
+		return new Point3D(camera.getX(), camera.getY(), camera.getZ());
+	}
+
+	private Point3D cameraForward() {
+		double[][] rotation = engine.getFlyingCamera().getCamerFrame().getRotation().getRotationMatrix();
+		return new Point3D(rotation[0][2], rotation[1][2], rotation[2][2]);
 	}
 
 	void reset() {
