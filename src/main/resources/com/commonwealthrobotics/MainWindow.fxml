@@ -818,7 +818,7 @@
                      <children>
                         <HBox fx:id="advancedButtons" managed="${advancedButtons.visible}">
                            <children>
-                              <Button minWidth="10.0" fx:id="breakUpButton" disable="true" mnemonicParsing="false" onAction="#onBreakUp" styleClass="image-button">
+                              <Button fx:id="breakUpButton" disable="true" minWidth="10.0" mnemonicParsing="false" onAction="#onBreakUp" styleClass="image-button">
                                  <graphic>
                                     <ImageView fitHeight="24.0" fitWidth="32.0" pickOnBounds="true" preserveRatio="true" styleClass="break-up-image-view" />
                                  </graphic>
@@ -826,7 +826,7 @@
                                     <Tooltip text="%BreakUp" />
                                  </tooltip>
                               </Button>
-                              <Button minWidth="10.0" fx:id="simplifyButton" disable="true" mnemonicParsing="false" onAction="#onSimplify" styleClass="image-button">
+                              <Button fx:id="simplifyButton" disable="true" minWidth="10.0" mnemonicParsing="false" onAction="#onSimplify" styleClass="image-button">
                                  <graphic>
                                     <ImageView fitHeight="24.0" fitWidth="32.0" pickOnBounds="true" preserveRatio="true" styleClass="simplify-image-view" />
                                  </graphic>
@@ -835,7 +835,7 @@
                                  </tooltip>
                               </Button>
                               <Separator orientation="VERTICAL" />
-                              <Button minWidth="10.0" fx:id="convertToBlenderButton" mnemonicParsing="false" onAction="#onConvertToBlender" styleClass="image-button">
+                              <Button fx:id="convertToBlenderButton" minWidth="10.0" mnemonicParsing="false" onAction="#onConvertToBlender" styleClass="image-button">
                                  <graphic>
                                     <ImageView fitHeight="24.0" pickOnBounds="true" preserveRatio="true" styleClass="blender-image-view" />
                                  </graphic>
@@ -843,7 +843,7 @@
                                     <Tooltip text="%mainwindow.convert_to_blender" />
                                  </tooltip>
                               </Button>
-                              <Button minWidth="10.0" fx:id="convertToFreeCADButton" mnemonicParsing="false" onAction="#onConvertToFreeCAD" styleClass="image-button">
+                              <Button fx:id="convertToFreeCADButton" minWidth="10.0" mnemonicParsing="false" onAction="#onConvertToFreeCAD" styleClass="image-button">
                                  <graphic>
                                     <ImageView fitHeight="24.0" pickOnBounds="true" preserveRatio="true" styleClass="freecad-image-view" />
                                  </graphic>
@@ -851,7 +851,7 @@
                                     <Tooltip text="%mainwindow.convert_to_freecad" />
                                  </tooltip>
                               </Button>
-                              <Button minWidth="10.0" fx:id="convertToOpenSCADButton" mnemonicParsing="false" onAction="#onConvertToOpenSCAD" styleClass="image-button">
+                              <Button fx:id="convertToOpenSCADButton" minWidth="10.0" mnemonicParsing="false" onAction="#onConvertToOpenSCAD" styleClass="image-button">
                                  <graphic>
                                     <ImageView fitHeight="24.0" pickOnBounds="true" preserveRatio="true" styleClass="openscad-image-view" />
                                  </graphic>
@@ -860,7 +860,7 @@
                                  </tooltip>
                               </Button>
                               <Separator orientation="VERTICAL" />
-                              <Button minWidth="10.0" fx:id="hexDistributeButton" mnemonicParsing="false" onAction="#onHexDistribute" styleClass="image-button">
+                              <Button fx:id="hexDistributeButton" minWidth="10.0" mnemonicParsing="false" onAction="#onHexDistribute" styleClass="image-button">
                                  <graphic>
                                     <ImageView fitHeight="24.0" pickOnBounds="true" preserveRatio="true" styleClass="hexDistributeButtonImage" />
                                  </graphic>
@@ -876,6 +876,7 @@
                                     <Tooltip text="%mainwindow.pattern_copy_in_circle" />
                                  </tooltip>
                               </Button>
+                              <Separator orientation="VERTICAL" />
                               <Button fx:id="bezierLoftButton" managed="${bezierLoftButton.visible}" minWidth="10.0" mnemonicParsing="false" onAction="#onBezierLoft" styleClass="image-button" visible="false">
                                  <graphic>
                                     <ImageView fitHeight="24.0" pickOnBounds="true" preserveRatio="true" styleClass="bezier-loft-image-view" />
@@ -884,7 +885,6 @@
                                     <Tooltip text="%mainwindow.bezier_loft" />
                                  </tooltip>
                               </Button>
-                              <Separator orientation="VERTICAL" />
                               <Button fx:id="hullButton" graphicTextGap="0.0" minWidth="10.0" mnemonicParsing="false" onAction="#onHullOperation" styleClass="image-button">
                                  <graphic>
                                     <ImageView fitHeight="24.0" pickOnBounds="true" preserveRatio="true" styleClass="hullImage" />
