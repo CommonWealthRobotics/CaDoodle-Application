@@ -53,10 +53,10 @@ final class BezierControlHandle {
 	/** Draw order shared with the guide lines; same layer, so the model never covers it. */
 	static final double VIEW_ORDER_LAYER = -5;
 	/**
-	 * The four surfaces are painter-sorted within the layer: lowest is painted last,
-	 * i.e. on top.
+	 * The four surfaces are painter-sorted just inside the layer: lowest is painted
+	 * last, i.e. on top. The band stays above the guide line's own order.
 	 */
-	private static final double VIEW_ORDER_TOP = VIEW_ORDER_LAYER - 3;
+	private static final double VIEW_ORDER_TOP = VIEW_ORDER_LAYER - 4;
 
 	/** Which degrees of freedom a drag may change. */
 	enum Axis {
