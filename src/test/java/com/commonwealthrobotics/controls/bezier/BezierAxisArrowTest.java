@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import com.commonwealthrobotics.ActiveProject;
+import com.commonwealthrobotics.controls.ResizingHandle;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
@@ -21,6 +22,7 @@ import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import eu.mihosoft.vrl.v3d.Vector3d;
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
+import javafx.scene.shape.TriangleMesh;
 import javafx.scene.shape.MeshView;
 
 /**
@@ -29,6 +31,9 @@ import javafx.scene.shape.MeshView;
  * axis while still being the right colour.
  */
 class BezierAxisArrowTest {
+	/** Mirrors the production constants the arrow geometry is built from. */
+	private static final double SHAFT_RADIUS_FACTOR = 0.3;
+	private static final double CONE_BASE = 5 + ResizingHandle.getSize();
 	private static BezierControlHandle handle;
 
 	@BeforeAll
@@ -85,12 +90,38 @@ class BezierAxisArrowTest {
 	}
 
 	@Test
-	void zConeStaysCentredOnTheControlPoint() throws Exception {
+	void zArrowStaysCentredAndItsShaftReachesPastTheControlPoint() throws Exception {
 		fx(() -> {
 			Bounds z = handle.meshes().get(3).getBoundsInParent();
 			assertEquals(0, z.getCenterX(), 1e-6, () -> describe("Z", z));
 			assertEquals(0, z.getCenterY(), 1e-6, () -> describe("Z", z));
-			assertTrue(z.getMinZ() > 0, () -> describe("Z", z));
+			// The shaft must extend through the centre, which sits at z 0.
+			assertTrue(z.getMinZ() < 0, () -> "shaft must reach past the centre: " + describe("Z", z));
+			assertTrue(z.getMaxZ() > 0, () -> describe("Z", z));
+		});
+	}
+
+	@Test
+	void shaftRunsFromPastTheCentreIntoTheCone() throws Exception {
+		fx(() -> {
+			MeshView z = handle.meshes().get(3);
+			TriangleMesh mesh = (TriangleMesh) z.getMesh();
+			double shaftRadius = ResizingHandle.getSize() * SHAFT_RADIUS_FACTOR;
+			double shaftTop = -Double.MAX_VALUE;
+			double shaftBottom = Double.MAX_VALUE;
+			for (int i = 0; i < mesh.getPoints().size(); i += 3) {
+				double radius = Math.hypot(mesh.getPoints().get(i), mesh.getPoints().get(i + 1));
+				double point = mesh.getPoints().get(i + 2);
+				if (Math.abs(radius - shaftRadius) < shaftRadius * 0.05) {
+					shaftTop = Math.max(shaftTop, point);
+					shaftBottom = Math.min(shaftBottom, point);
+				}
+			}
+			// A shaft that stops short of the cone leaves it floating; the tail must
+			// also pass the centre so it reads as an arrow.
+			String measured = "shaft spans " + shaftBottom + ".." + shaftTop;
+			assertTrue(shaftBottom < 0, () -> "tail must pass the centre, " + measured);
+			assertTrue(shaftTop > ResizingHandle.getSize(), () -> "shaft must reach into the cone, " + measured);
 		});
 	}
 

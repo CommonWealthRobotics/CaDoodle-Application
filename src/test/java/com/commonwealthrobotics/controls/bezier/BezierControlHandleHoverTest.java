@@ -35,7 +35,7 @@ import javafx.scene.paint.PhongMaterial;
 import javafx.scene.shape.MeshView;
 
 class BezierControlHandleHoverTest {
-	private static final Color X_RED = Color.rgb(128, 0, 0);
+	private static final Color X_RED = Color.rgb(255, 130, 130);
 	private BezierControlHandle handle;
 
 	@BeforeAll
@@ -75,20 +75,31 @@ class BezierControlHandleHoverTest {
 	}
 
 	@Test
-	void xRestingRedStaysDistinctFromTheSharedHighlight() throws Exception {
-		fx(() -> assertNotEquals(BezierHoverMesh.HIGHLIGHT_COLOR, color(handle.meshes().get(1))));
+	void xRestingRedIsLighterAndDistinctFromTheSharedHighlight() throws Exception {
+		fx(() -> {
+			Color x = color(handle.meshes().get(1));
+			assertNotEquals(BezierHoverMesh.HIGHLIGHT_COLOR, x);
+			assertTrue(luminance(x) > luminance(BezierHoverMesh.HIGHLIGHT_COLOR),
+					() -> "X " + x + " must be lighter than highlight " + BezierHoverMesh.HIGHLIGHT_COLOR);
+		});
 	}
 
 	@Test
-	void hidingAHighlightedZArrowRestoresBlue() throws Exception {
-		MeshView zArrow = handle.meshes().get(3);
+	void hidingAHighlightedArrowRestoresItsColour() throws Exception {
 		fx(() -> {
-			handle.update(new Vector3d(0, 0, 0), true);
-			fire(zArrow, MouseEvent.MOUSE_ENTERED);
-			assertEquals(BezierHoverMesh.HIGHLIGHT_COLOR, color(zArrow));
-			handle.update(new Vector3d(0, 0, 0), false);
-			assertEquals(Color.BLUE, color(zArrow));
+			for (MeshView mesh : handle.meshes()) {
+				handle.update(new Vector3d(0, 0, 0), true);
+				Color resting = color(mesh);
+				fire(mesh, MouseEvent.MOUSE_ENTERED);
+				assertEquals(BezierHoverMesh.HIGHLIGHT_COLOR, color(mesh));
+				handle.update(new Vector3d(0, 0, 0), false);
+				assertEquals(resting, color(mesh));
+			}
 		});
+	}
+
+	private static double luminance(Color color) {
+		return 0.2126 * color.getRed() + 0.7152 * color.getGreen() + 0.0722 * color.getBlue();
 	}
 
 	private static void assertHoverRestores(MeshView mesh, Color resting) throws Exception {
