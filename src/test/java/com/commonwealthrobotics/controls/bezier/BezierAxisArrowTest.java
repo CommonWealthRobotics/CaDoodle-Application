@@ -25,6 +25,7 @@ import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import eu.mihosoft.vrl.v3d.Vector3d;
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
+import javafx.scene.DepthTest;
 import javafx.scene.shape.MeshView;
 import javafx.scene.shape.TriangleMesh;
 
@@ -183,13 +184,27 @@ class BezierAxisArrowTest {
 	}
 
 	@Test
-	void everySurfaceUsesItsOwnPaintOrder() throws Exception {
+	void allSurfacesShareOneDepthTestedLayer() throws Exception {
 		fx(() -> {
 			handle.update(new Vector3d(0, 0, 0), true);
 			java.util.Set<Double> orders = new java.util.HashSet<>();
-			for (MeshView mesh : handle.meshes())
+			for (MeshView mesh : handle.meshes()) {
+				assertEquals(DepthTest.ENABLE, mesh.getDepthTest(), "surfaces must be depth tested");
 				orders.add(mesh.getViewOrder());
-			assertEquals(4, orders.size(), "surfaces must be depth sorted among themselves: " + orders);
+			}
+			assertEquals(1, orders.size(), "surfaces must share one draw order: " + orders);
+		});
+	}
+
+	@Test
+	void depthOrderIsNotRewrittenAsTheCameraOrbits() throws Exception {
+		fx(() -> {
+			handle.update(new Vector3d(0, 0, 0), true);
+			double first = handle.meshes().get(1).getViewOrder();
+			// A painter sort would hand the cone a different order from another angle.
+			handle.update(new Vector3d(0, 0, 0), true);
+			assertEquals(first, handle.meshes().get(1).getViewOrder());
+			assertEquals(first, handle.meshes().get(3).getViewOrder());
 		});
 	}
 

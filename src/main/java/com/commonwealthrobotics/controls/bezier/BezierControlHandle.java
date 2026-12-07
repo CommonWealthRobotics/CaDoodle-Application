@@ -18,7 +18,6 @@ import eu.mihosoft.vrl.v3d.Cylinder;
 import eu.mihosoft.vrl.v3d.Vector3d;
 import javafx.event.EventHandler;
 import javafx.event.EventType;
-import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.geometry.Point3D;
 import javafx.scene.DepthTest;
@@ -51,11 +50,10 @@ final class BezierControlHandle {
 	/** Shaft end overlap, as a fraction of the disc radius; keeps the union manifold. */
 	private static final double SHAFT_EMBED = 0.05;
 	/**
-	 * Handles draw above the model and above the guide lines, and are painter-sorted
-	 * among themselves; a lower value is painted later, i.e. on top. The range stays
-	 * below the guide lines, which use -5.
+	 * One shared draw order for all four surfaces: they occlude each other through
+	 * the depth buffer, so they must be painted as a single layer.
 	 */
-	private static final double VIEW_ORDER_BASE = -10;
+	private static final double VIEW_ORDER_HANDLE = -10;
 
 	/** Which degrees of freedom a drag may change. */
 	enum Axis {
@@ -109,7 +107,8 @@ final class BezierControlHandle {
 		zArrow.mesh().getTransforms().addAll(frame, location);
 		for (Axis axis : Axis.values()) {
 			MeshView mesh = surface(axis);
-			mesh.setDepthTest(DepthTest.DISABLE);
+			mesh.setDepthTest(DepthTest.ENABLE);
+			mesh.setViewOrder(VIEW_ORDER_HANDLE);
 			filter(mesh, MouseEvent.MOUSE_PRESSED, event -> press(event, axis));
 			filter(mesh, MouseEvent.ANY, drag.getMouseEvents());
 			filter(mesh, MouseEvent.MOUSE_RELEASED, event -> release(event, released));
@@ -290,7 +289,6 @@ final class BezierControlHandle {
 		location.setTz(localPoint.getZ());
 		for (BezierHoverMesh mesh : hoverMeshes())
 			mesh.setVisible(visible);
-		sortForPainter();
 	}
 
 	/**
@@ -303,40 +301,6 @@ final class BezierControlHandle {
 		xArrow.mesh().setMesh(arrow(Axis.X, size).getMesh());
 		yArrow.mesh().setMesh(arrow(Axis.Y, size).getMesh());
 		zArrow.mesh().setMesh(arrow(Axis.Z, size).getMesh());
-	}
-
-	/** Paints the nearest surface last, so the disc and cones occlude each other. */
-	private void sortForPainter() {
-		Point3D origin = cameraOrigin();
-		Point3D forward = cameraForward();
-		List<Axis> order = new ArrayList<>(Arrays.asList(Axis.values()));
-		// Nearest first; a lower viewOrder is painted later, on top.
-		order.sort((a, b) -> Double.compare(depth(a, origin, forward), depth(b, origin, forward)));
-		for (int i = 0; i < order.size(); i++)
-			surface(order.get(i)).setViewOrder(VIEW_ORDER_BASE + i);
-	}
-
-	private double depth(Axis axis, Point3D origin, Point3D forward) {
-		return surface(axis).localToScene(surfaceCentre(axis)).subtract(origin).dotProduct(forward);
-	}
-
-	/** Centre of a surface in its own local coordinates. */
-	private Point3D surfaceCentre(Axis axis) {
-		Bounds bounds = surface(axis).getBoundsInLocal();
-		return new Point3D((bounds.getMinX() + bounds.getMaxX()) / 2, (bounds.getMinY() + bounds.getMaxY()) / 2,
-				(bounds.getMinZ() + bounds.getMaxZ()) / 2);
-	}
-
-	/** Eye position, matching the ray origin used by the engine's screen projection. */
-	private Point3D cameraOrigin() {
-		TransformNR camera = engine.getFlyingCamera().getCamerFrame()
-				.times(new TransformNR(0, 0, engine.getFlyingCamera().getZoomDepth()));
-		return new Point3D(camera.getX(), camera.getY(), camera.getZ());
-	}
-
-	private Point3D cameraForward() {
-		double[][] rotation = engine.getFlyingCamera().getCamerFrame().getRotation().getRotationMatrix();
-		return new Point3D(rotation[0][2], rotation[1][2], rotation[2][2]);
 	}
 
 	void reset() {
