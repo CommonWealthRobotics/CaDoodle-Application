@@ -40,10 +40,16 @@ final class BezierControlHandle {
 	private static final Color Y_COLOR = Color.GREEN;
 	private static final Color Z_COLOR = Color.BLUE;
 	private static final double DISC_RADIUS = ResizingHandle.getSize();
-	/** Gap between the disc edge and the cone base, in unscaled handle units. */
-	private static final double ARROW_GAP = 5;
+	/**
+	 * Constant clearance from the disc edge to the cone base, in world units. The
+	 * arrow's distance from the centre is this plus the scaled disc radius, so this
+	 * stays a visible gap at every zoom level.
+	 */
+	private static final double ARROW_STANDOFF = 5;
 	/** Shaft radius relative to the cone base; thin enough to read as a stem, not a second cone. */
 	private static final double SHAFT_RADIUS_FACTOR = 0.3;
+	/** Shaft end overlap, as a fraction of the disc radius; keeps the union manifold. */
+	private static final double SHAFT_EMBED = 0.05;
 	/**
 	 * Handles draw above the model and above the guide lines, and are painter-sorted
 	 * among themselves; a lower value is painted later, i.e. on top. The range stays
@@ -76,6 +82,8 @@ final class BezierControlHandle {
 	private TransformNR dragFrame = new TransformNR();
 	private Axis activeAxis = Axis.PLANE;
 	private boolean pressed;
+	/** Scale the arrow meshes were built at, so they can be rebuilt when zoom changes. */
+	private double builtScale = 1;
 	private final List<Runnable> detach = new ArrayList<>();
 
 	BezierControlHandle(ActiveProject project, BowlerStudio3dEngine engine, Consumer<Vector3d> moved,
@@ -93,12 +101,12 @@ final class BezierControlHandle {
 		});
 		disc = new BezierHoverMesh(new Cylinder(DISC_RADIUS, 1).toCSG().getMesh(), DISC_COLOR);
 		disc.mesh().getTransforms().addAll(frame, location, cameraOrientation, scale);
-		xArrow = new BezierHoverMesh(arrow(Axis.X), X_COLOR);
-		xArrow.mesh().getTransforms().addAll(frame, location, scale);
-		yArrow = new BezierHoverMesh(arrow(Axis.Y), Y_COLOR);
-		yArrow.mesh().getTransforms().addAll(frame, location, scale);
-		zArrow = new BezierHoverMesh(arrow(Axis.Z), Z_COLOR);
-		zArrow.mesh().getTransforms().addAll(frame, location, scale);
+		xArrow = new BezierHoverMesh(arrow(Axis.X, 1), X_COLOR);
+		xArrow.mesh().getTransforms().addAll(frame, location);
+		yArrow = new BezierHoverMesh(arrow(Axis.Y, 1), Y_COLOR);
+		yArrow.mesh().getTransforms().addAll(frame, location);
+		zArrow = new BezierHoverMesh(arrow(Axis.Z, 1), Z_COLOR);
+		zArrow.mesh().getTransforms().addAll(frame, location);
 		for (Axis axis : Axis.values()) {
 			MeshView mesh = surface(axis);
 			mesh.setDepthTest(DepthTest.DISABLE);
@@ -109,12 +117,13 @@ final class BezierControlHandle {
 	}
 
 	/**
-	 * An arrow along the given workplane axis: a cone with a thin shaft
-	 * running from its base back past the control point, so it reads as an arrow
-	 * rather than a cone floating in space.
+	 * One CSG per axis, merged in a single boolean union: a cone head and the thin
+	 * shaft joining it to the disc edge, so the handle reads as an arrow rather than
+	 * a cone floating in space. Built at the given scale, so the constant clearance
+	 * stays constant on screen while the handle itself grows and shrinks.
 	 */
-	private static MeshView arrow(Axis axis) {
-		CSG merged = arrowShaft().union(cone());
+	private static MeshView arrow(Axis axis, double size) {
+		CSG merged = arrowShaft(size).union(cone(size));
 		switch (axis) {
 			case X :
 				return merged.roty(-90).getMesh();
@@ -128,21 +137,27 @@ final class BezierControlHandle {
 	}
 
 	/** Head of the arrow, clear of the disc, pointing along local +Z. */
-	private static CSG cone() {
-		return new Cylinder(DISC_RADIUS, 0, DISC_RADIUS * 2, 16).toCSG().movez(coneBase());
+	private static CSG cone(double size) {
+		double radius = DISC_RADIUS * size;
+		return new Cylinder(radius, 0, radius * 2, 16).toCSG().movez(standoff(size));
 	}
 
-	/** Base of the arrow head, measured from the control point along the axis. */
-	private static double coneBase() {
-		return ARROW_GAP + DISC_RADIUS;
+	/** Distance from the control point to the arrow head's base. */
+	private static double standoff(double size) {
+		return ARROW_STANDOFF + DISC_RADIUS * size;
 	}
 
-	/** Shaft from the arrow head back past the control point, along local +Z. */
-	private static CSG arrowShaft() {
-		double radius = ResizingHandle.getSize() * SHAFT_RADIUS_FACTOR;
-		// Runs from past the centre up to the cone base, so the two visibly join.
-		double pastCentre = DISC_RADIUS / 3;
-		return new Cylinder(radius, radius, coneBase() + pastCentre, 16).toCSG().movez(-pastCentre);
+	/**
+	 * Shaft from the disc edge out to the arrow head, along local +Z. Its length is
+	 * the arrow's distance from the centre minus the disc radius. The ends are
+	 * embedded slightly: an exactly touching boolean leaves the mesh non-manifold.
+	 */
+	private static CSG arrowShaft(double size) {
+		double radius = DISC_RADIUS * SHAFT_RADIUS_FACTOR * size;
+		double overlap = SHAFT_EMBED * DISC_RADIUS * size;
+		double discEdge = DISC_RADIUS * size;
+		return new Cylinder(radius, radius, standoff(size) - discEdge + 2 * overlap, 16).toCSG()
+				.movez(discEdge - overlap);
 	}
 
 	private void filter(MeshView mesh, EventType<MouseEvent> type, EventHandler<MouseEvent> handler) {
@@ -264,6 +279,9 @@ final class BezierControlHandle {
 		TransformFactory.nrToAffine(workplane.inverse(), inverse);
 		localPoint = inverse.transform(point);
 		double size = engine.screenToSceneMMscale(point) * SceneStyleConfig.getDouble("handle.scale", 0.75);
+		if (size != builtScale)
+			rebuildArrows(size);
+		// The disc scales with the transform; the arrows are baked at this size.
 		scale.setX(size);
 		scale.setY(size);
 		scale.setZ(size);
@@ -273,6 +291,18 @@ final class BezierControlHandle {
 		for (BezierHoverMesh mesh : hoverMeshes())
 			mesh.setVisible(visible);
 		sortForPainter();
+	}
+
+	/**
+	 * Reruns the union at a new scale. The arrow's clearance from the disc must stay
+	 * constant on screen, so the geometry is scale dependent; rebuilding keeps the
+	 * arrows off the centre when zoomed out.
+	 */
+	private void rebuildArrows(double size) {
+		builtScale = size;
+		xArrow.mesh().setMesh(arrow(Axis.X, size).getMesh());
+		yArrow.mesh().setMesh(arrow(Axis.Y, size).getMesh());
+		zArrow.mesh().setMesh(arrow(Axis.Z, size).getMesh());
 	}
 
 	/** Paints the nearest surface last, so the disc and cones occlude each other. */

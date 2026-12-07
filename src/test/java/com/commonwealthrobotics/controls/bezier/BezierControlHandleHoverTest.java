@@ -49,6 +49,7 @@ class BezierControlHandleHoverTest {
 		VirtualCameraMobileBase camera = mock(VirtualCameraMobileBase.class);
 		when(engine.getFlyingCamera()).thenReturn(camera);
 		when(camera.getCamerFrame()).thenReturn(new TransformNR());
+		when(engine.screenToSceneMMscale(any())).thenReturn(1.0);
 		ActiveProject project = mock(ActiveProject.class);
 		CaDoodleFile file = mock(CaDoodleFile.class);
 		when(project.get()).thenReturn(file);
