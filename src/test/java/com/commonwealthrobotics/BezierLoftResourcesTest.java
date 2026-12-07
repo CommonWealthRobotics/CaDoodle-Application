@@ -24,7 +24,7 @@ import org.w3c.dom.NodeList;
 
 class BezierLoftResourcesTest {
 	@Test
-	void buttonPrecedesHullSeparatorAndCanStartWithoutSelection() throws Exception {
+	void buttonSitsInItsOwnGroupAndCanStartWithoutSelection() throws Exception {
 		try (InputStream input = getClass().getResourceAsStream("MainWindow.fxml")) {
 			NodeList buttons = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(input)
 					.getElementsByTagName("Button");
@@ -40,10 +40,10 @@ class BezierLoftResourcesTest {
 					((Element) button.getElementsByTagName("Tooltip").item(0)).getAttribute("text"));
 			assertEquals("bezier-loft-image-view",
 					((Element) button.getElementsByTagName("ImageView").item(0)).getAttribute("styleClass"));
-			Element separator = nextElement(button);
-			assertEquals("Separator", separator.getTagName());
+			Element separator = previousElement(button);
+			assertEquals("Separator", separator.getTagName(), "The loft group starts with its own separator");
 			assertEquals("VERTICAL", separator.getAttribute("orientation"));
-			assertEquals("hullButton", nextElement(separator).getAttribute("fx:id"));
+			assertEquals("hullButton", nextElement(button).getAttribute("fx:id"));
 			Element group = (Element) button.getParentNode().getParentNode();
 			assertEquals("advancedButtons", group.getAttribute("fx:id"));
 		}
@@ -127,5 +127,13 @@ class BezierLoftResourcesTest {
 			next = next.getNextSibling();
 		assertNotNull(next);
 		return (Element) next;
+	}
+
+	private static Element previousElement(Node node) {
+		Node previous = node.getPreviousSibling();
+		while (previous != null && previous.getNodeType() != Node.ELEMENT_NODE)
+			previous = previous.getPreviousSibling();
+		assertNotNull(previous);
+		return (Element) previous;
 	}
 }
