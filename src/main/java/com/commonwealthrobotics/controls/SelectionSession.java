@@ -188,7 +188,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	private final HashMap<CSG, MeshHolder> meshes = new HashMap<CSG, MeshHolder>();
 	private PauseTransition edgeRebuildTimer;
-	private PauseTransition edgeWidthUpdateTimer;
+	private PauseTransition cameraSettleTimer;
 	private final double MAX_NUMBER_FILED = 9999;
 	private Label shapeConfiguration;
 	private Accordion shapeConfigurationBox;
@@ -300,7 +300,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	@SuppressWarnings("static-access")
 	public SelectionSession(BowlerStudio3dEngine e, ActiveProject ap, RulerManager ruler) {
 		this.engine = e;
-		engine.addListener(camera -> requestFeatureEdgeWidthUpdate());
+		engine.addListener(camera -> requestCameraSettleUpdate());
 
 		this.ruler = ruler;
 		workplane = new WorkplaneManager(ap, engine, this);
@@ -1174,7 +1174,6 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			return;
 		if (!SceneStyleConfig.getBoolean("edges.enabled", true))
 			return;
-
 		BowlerStudio.runLater(() -> {
 			double delayMs = SceneStyleConfig.getDouble("edges.sceneSettleDelayMs", 500.0);
 
@@ -1188,25 +1187,28 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		});
 	}
 
-	private void requestFeatureEdgeWidthUpdate() {
-		if (!SceneStyleConfig.getBoolean("edges.enabled", true))
-			return;
-
+	/**
+	 * Camera-dependent view state: Bezier handle size/orientation and screen-space
+	 * hairline widths. Both are re-derived once the camera stops, not per frame.
+	 */
+	private void requestCameraSettleUpdate() {
 		BowlerStudio.runLater(() -> {
 			double delayMs = SceneStyleConfig.getDouble("edges.cameraSettleDelayMs", 120.0);
 
-			if (edgeWidthUpdateTimer == null) {
-				edgeWidthUpdateTimer = new PauseTransition();
-				edgeWidthUpdateTimer.setOnFinished(event -> {
+			if (cameraSettleTimer == null) {
+				cameraSettleTimer = new PauseTransition();
+				cameraSettleTimer.setOnFinished(event -> {
 					if (engine.isMoving((long) delayMs)) {
-						requestFeatureEdgeWidthUpdate();
-					} else
+						requestCameraSettleUpdate();
+					} else {
+						BowlerStudio.runLater(() -> bezierHandleControllers.updateControls());
 						refreshFeatureEdgeWidths();
+					}
 				});
 			}
 
-			edgeWidthUpdateTimer.setDuration(Duration.millis(Math.max(0.0, delayMs)));
-			edgeWidthUpdateTimer.playFromStart();
+			cameraSettleTimer.setDuration(Duration.millis(Math.max(0.0, delayMs)));
+			cameraSettleTimer.playFromStart();
 		});
 	}
 
@@ -3740,7 +3742,6 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	public void onCameraChange(double screenW, double screenH, double zoom, double az, double el, double x, double y,
 			double z, double cameraFovDegrees) {
-		BowlerStudio.runLater(bezierHandleControllers::updateControls);
 		OptionalLong preview = limbBounds.preview();
 		if (!preview.isPresent()) {
 			BowlerStudio.runLater(() -> {

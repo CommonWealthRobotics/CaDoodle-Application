@@ -15,6 +15,7 @@ import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
 import eu.mihosoft.vrl.v3d.CSG;
 import eu.mihosoft.vrl.v3d.Cylinder;
+import eu.mihosoft.vrl.v3d.Sphere;
 import eu.mihosoft.vrl.v3d.Vector3d;
 import javafx.event.EventHandler;
 import javafx.event.EventType;
@@ -100,7 +101,7 @@ final class BezierControlHandle {
 			if (event != null && pressed)
 				moved.accept(new Vector3d(candidate.getX(), candidate.getY(), candidate.getZ()));
 		});
-		disc = new BezierHoverMesh(new Cylinder(DISC_RADIUS, 1).toCSG().getMesh(), DISC_COLOR);
+		disc = new BezierHoverMesh(new Sphere(DISC_RADIUS).toCSG().getMesh(), DISC_COLOR);
 		disc.mesh().getTransforms().addAll(frame, location, cameraOrientation, scale);
 		xArrow = new BezierHoverMesh(arrow(Axis.X, 1), X_COLOR);
 		xArrow.mesh().getTransforms().addAll(frame, location);

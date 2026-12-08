@@ -73,6 +73,7 @@ public final class BezierHandleControllers {
 	}
 
 	public void updateControls() {
+		//Log.debug("Updating Bezier handles");
 		for (BezierHandleController controller : controllers) {
 			controller.updateControls();
 		}
