@@ -2305,26 +2305,6 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	private void setUpComboBoxParametrics(GridPane gp, int line, String text, Parameter para, ArrayList<String> opts,
 			int width) {
-		// ComboBox<String> options = new ComboBox<String>();
-		// if (para.getName().toLowerCase().endsWith("font")) {
-		// options.setCellFactory(lv -> new javafx.scene.control.ListCell<String>() {
-		// @Override
-		// protected void updateItem(String item, boolean empty) {
-		// super.updateItem(item, empty);
-		// setFont(new Font(item,Font.getDefault().getSize()));
-		// setText(item);
-		// }
-		// });
-		//
-		// options.setButtonCell(new javafx.scene.control.ListCell<String>() {
-		// @Override
-		// protected void updateItem(String item, boolean empty) {
-		// super.updateItem(item, empty);
-		// setFont(new Font(item,Font.getDefault().getSize()));
-		// setText(item);
-		// }
-		// });
-		// }
 
 		ComboBox<String> options = new ComboBox<String>();
 
@@ -2360,9 +2340,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				}
 			});
 
-			if (ap.isAdvancedMode()) {
-				opts = new ArrayList<String>(Font.getFontNames());
-			}
+			opts = new ArrayList<String>(Font.getFontNames());
+
 		}
 
 		for (String s : opts) {
