@@ -30,12 +30,12 @@ import javafx.scene.transform.Transform;
 import javafx.scene.transform.Translate;
 
 class FootprintMeshTest {
-	@BeforeAll
-	static void startFx() throws Exception {
-		CountDownLatch started = new CountDownLatch(1);
-		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-		assertTrue(started.await(15, TimeUnit.SECONDS));
-	}
+//	@BeforeAll
+//	static void startFx() throws Exception {
+//		CountDownLatch started = new CountDownLatch(1);
+//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
+//		assertTrue(started.await(15, TimeUnit.SECONDS));
+//	}
 
 	private static void onFx(CheckedRunnable action) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(() -> {

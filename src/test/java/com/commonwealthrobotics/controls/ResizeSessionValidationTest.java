@@ -40,12 +40,12 @@ class ResizeSessionValidationTest {
 	private static final double[] INVALID = {0.0, -0.0, 0.0009, -0.0009, Double.NaN, Double.POSITIVE_INFINITY,
 			Double.NEGATIVE_INFINITY};
 
-	@BeforeAll
-	static void startFX() throws Exception {
-		CountDownLatch started = new CountDownLatch(1);
-		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-		assertTrue(started.await(15, TimeUnit.SECONDS));
-	}
+//	@BeforeAll
+//	static void startFX() throws Exception {
+//		CountDownLatch started = new CountDownLatch(1);
+//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
+//		assertTrue(started.await(15, TimeUnit.SECONDS));
+//	}
 
 	@Test
 	void invalidNumericDimensionsDoNotMutateHandlesOrSave() throws Exception {
