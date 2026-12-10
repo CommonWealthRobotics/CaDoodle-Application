@@ -9,7 +9,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import com.neuronrobotics.bowlerkernel.Bezier3d.Manipulation;
@@ -24,12 +23,12 @@ import javafx.scene.transform.Affine;
 import javafx.scene.transform.Scale;
 
 class ControlMaterialThreadTest {
-//	@BeforeAll
-//	static void startFx() throws Exception {
-//		CountDownLatch started = new CountDownLatch(1);
-//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-//		assertTrue(started.await(15, TimeUnit.SECONDS));
-//	}
+	//	@BeforeAll
+	//	static void startFx() throws Exception {
+	//		CountDownLatch started = new CountDownLatch(1);
+	//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
+	//		assertTrue(started.await(15, TimeUnit.SECONDS));
+	//	}
 
 	private static void onFx(Runnable action) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(action, null);

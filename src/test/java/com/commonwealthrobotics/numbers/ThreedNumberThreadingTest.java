@@ -9,7 +9,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import com.commonwealthrobotics.RulerManager;
@@ -25,12 +24,12 @@ import javafx.scene.transform.Affine;
 import eu.mihosoft.vrl.v3d.Vector3d;
 
 class ThreedNumberThreadingTest {
-//	@BeforeAll
-//	static void startFx() throws Exception {
-//		CountDownLatch started = new CountDownLatch(1);
-//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-//		assertTrue(started.await(15, TimeUnit.SECONDS));
-//	}
+	//	@BeforeAll
+	//	static void startFx() throws Exception {
+	//		CountDownLatch started = new CountDownLatch(1);
+	//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
+	//		assertTrue(started.await(15, TimeUnit.SECONDS));
+	//	}
 
 	private static void onFx(Runnable action) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(action, null);

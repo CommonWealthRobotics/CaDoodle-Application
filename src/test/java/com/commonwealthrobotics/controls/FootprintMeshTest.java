@@ -2,13 +2,11 @@ package com.commonwealthrobotics.controls;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
@@ -30,12 +28,12 @@ import javafx.scene.transform.Transform;
 import javafx.scene.transform.Translate;
 
 class FootprintMeshTest {
-//	@BeforeAll
-//	static void startFx() throws Exception {
-//		CountDownLatch started = new CountDownLatch(1);
-//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-//		assertTrue(started.await(15, TimeUnit.SECONDS));
-//	}
+	//	@BeforeAll
+	//	static void startFx() throws Exception {
+	//		CountDownLatch started = new CountDownLatch(1);
+	//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
+	//		assertTrue(started.await(15, TimeUnit.SECONDS));
+	//	}
 
 	private static void onFx(CheckedRunnable action) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(() -> {

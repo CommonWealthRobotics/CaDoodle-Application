@@ -3,13 +3,11 @@ package com.commonwealthrobotics.rotate;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Collections;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import com.commonwealthrobotics.RulerManager;
@@ -30,12 +28,12 @@ import javafx.scene.input.PickResult;
 import javafx.scene.transform.Affine;
 
 class RotationHandleInteractionTest {
-//	@BeforeAll
-//	static void startFx() throws Exception {
-//		CountDownLatch started = new CountDownLatch(1);
-//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-//		assertTrue(started.await(15, TimeUnit.SECONDS));
-//	}
+	//	@BeforeAll
+	//	static void startFx() throws Exception {
+	//		CountDownLatch started = new CountDownLatch(1);
+	//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
+	//		assertTrue(started.await(15, TimeUnit.SECONDS));
+	//	}
 
 	private static void onFx(Runnable action) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(action, null);
