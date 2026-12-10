@@ -7,7 +7,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -20,13 +19,13 @@ import javafx.scene.transform.Affine;
 
 /** Pending affine writes coalesce; the latest pose survives each FX queue drain. */
 class ManipulationCoalesceTest {
-//
-//	@BeforeAll
-//	static void startFX() throws Exception {
-//		CountDownLatch started = new CountDownLatch(1);
-//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-//		assertTrue(started.await(15, TimeUnit.SECONDS));
-//	}
+	//
+	//	@BeforeAll
+	//	static void startFX() throws Exception {
+	//		CountDownLatch started = new CountDownLatch(1);
+	//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
+	//		assertTrue(started.await(15, TimeUnit.SECONDS));
+	//	}
 
 	private static void runOnFx(Runnable action) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(action, null);

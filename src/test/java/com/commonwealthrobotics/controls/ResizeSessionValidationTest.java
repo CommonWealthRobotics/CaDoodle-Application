@@ -2,7 +2,6 @@ package com.commonwealthrobotics.controls;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Matchers.any;
 import static org.mockito.Matchers.anyDouble;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
@@ -19,11 +18,9 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import com.neuronrobotics.bowlerkernel.Bezier3d.Manipulation;
@@ -40,12 +37,12 @@ class ResizeSessionValidationTest {
 	private static final double[] INVALID = {0.0, -0.0, 0.0009, -0.0009, Double.NaN, Double.POSITIVE_INFINITY,
 			Double.NEGATIVE_INFINITY};
 
-//	@BeforeAll
-//	static void startFX() throws Exception {
-//		CountDownLatch started = new CountDownLatch(1);
-//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-//		assertTrue(started.await(15, TimeUnit.SECONDS));
-//	}
+	//	@BeforeAll
+	//	static void startFX() throws Exception {
+	//		CountDownLatch started = new CountDownLatch(1);
+	//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
+	//		assertTrue(started.await(15, TimeUnit.SECONDS));
+	//	}
 
 	@Test
 	void invalidNumericDimensionsDoNotMutateHandlesOrSave() throws Exception {
