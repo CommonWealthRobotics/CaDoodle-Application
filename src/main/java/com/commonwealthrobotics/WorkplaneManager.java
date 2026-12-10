@@ -339,14 +339,16 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void doClickEvent(MouseEvent ev) {
+		if (ev.isConsumed())
+			return;
 		clicked = true;
+		ev.consume();
 		session.submit(() -> {
 
 			// onCancel = null;// non cancel but instead completed
 			// this must not be in UI thread
 			cancel();
 
-			ev.consume();
 			BowlerKernel.runLater(() -> {
 				engine.getWorkplaneGroup().setMouseTransparent(true);
 				engine.groundToNormal();
