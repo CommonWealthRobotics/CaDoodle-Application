@@ -313,9 +313,10 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 							throw new IllegalArgumentException("Cannot orient picked mesh face " + faceIndex, e);
 						}
 					}
-					x = SelectionSession.roundToNearest(x, snapGridValue);
-					y = SelectionSession.roundToNearest(y, snapGridValue);
-					z = SelectionSession.roundToNearest(z, snapGridValue);
+					Point3D planePoint = meshView.localToParent(intersectedPoint);
+					x = SelectionSession.roundToNearest(planePoint.getX(), snapGridValue);
+					y = SelectionSession.roundToNearest(planePoint.getY(), snapGridValue);
+					z = SelectionSession.roundToNearest(planePoint.getZ(), snapGridValue);
 				}
 
 			} else
