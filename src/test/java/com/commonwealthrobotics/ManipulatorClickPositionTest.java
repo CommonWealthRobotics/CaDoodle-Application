@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -31,19 +30,19 @@ import javafx.scene.transform.Affine;
  */
 class ManipulatorClickPositionTest {
 
-//	@BeforeAll
-//	static void startFX() throws Exception {
-//		CountDownLatch fxStarted = new CountDownLatch(1);
-//		Thread t = new Thread(() -> {
-//			com.sun.javafx.application.PlatformImpl.startup(() -> {
-//			});
-//			fxStarted.countDown();
-//		}, "fx-test-init");
-//		t.setDaemon(true);
-//		t.start();
-//		assertTrue(fxStarted.await(15, TimeUnit.SECONDS));
-//		awaitFxIdle();
-//	}
+	//	@BeforeAll
+	//	static void startFX() throws Exception {
+	//		CountDownLatch fxStarted = new CountDownLatch(1);
+	//		Thread t = new Thread(() -> {
+	//			com.sun.javafx.application.PlatformImpl.startup(() -> {
+	//			});
+	//			fxStarted.countDown();
+	//		}, "fx-test-init");
+	//		t.setDaemon(true);
+	//		t.start();
+	//		assertTrue(fxStarted.await(15, TimeUnit.SECONDS));
+	//		awaitFxIdle();
+	//	}
 
 	private static void awaitFxIdle() throws Exception {
 		CountDownLatch done = new CountDownLatch(1);
