@@ -1474,8 +1474,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		meshView.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
 			screenPositionOfLatestMeshClick = null;
-			if (workplane.isActive())
+			if (workplane.isActive()) {
+				workplane.doClickEvent(event);
 				return;
+			}
 			if (event.getButton() == MouseButton.PRIMARY) {
 
 				if (event.isShiftDown()) {
