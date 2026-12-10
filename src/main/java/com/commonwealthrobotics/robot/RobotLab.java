@@ -481,15 +481,8 @@ public class RobotLab {
 									session.selectAll(namesAdded);
 									if (!workplane.isClicked())
 										return;
-									if (workplane.isClickOnGround()) {
-										// Don't reset work plane to origin
-										// ap.get().setWorkplane(new TransformNR());
-									} else {
-										ap.get().setWorkplane(workplane.getCurrentAbsolutePose());
-									}
+									workplane.completeObjectPlacement(workplaneInOrigin);
 									workplane.placeWorkplaneVisualization();
-									if (workplaneInOrigin)
-										workplane.setTemporaryPlane();
 								} catch (CadoodleConcurrencyException e) {
 									com.neuronrobotics.sdk.common.Log.error(e);
 								} catch (InterruptedException e) {
@@ -560,14 +553,8 @@ public class RobotLab {
 									session.selectAll(namesAdded);
 									if (!workplane.isClicked())
 										return;
-									if (workplane.isClickOnGround()) {
-										ap.get().setWorkplane(new TransformNR());
-									} else {
-										ap.get().setWorkplane(workplane.getCurrentAbsolutePose());
-									}
+									workplane.completeObjectPlacement(workplaneInOrigin);
 									workplane.placeWorkplaneVisualization();
-									if (workplaneInOrigin)
-										workplane.setTemporaryPlane();
 								} catch (CadoodleConcurrencyException e) {
 									com.neuronrobotics.sdk.common.Log.error(e);
 								} catch (InterruptedException e) {

@@ -668,6 +668,13 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 
+	public void completeObjectPlacement(boolean workplaneInOrigin) {
+		if (workplaneInOrigin && !isClickOnGround()) {
+			ap.get().setWorkplane(getCurrentAbsolutePose());
+			setTemporaryPlane();
+		}
+	}
+
 	public void setTemporaryPlane() {
 		tempory = true;
 	}

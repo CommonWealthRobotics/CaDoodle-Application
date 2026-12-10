@@ -27,6 +27,30 @@ import javafx.scene.transform.Scale;
 
 class SelectionPlaneTest {
 	@Test
+	void placementPreservesExistingPlanesAndOnlyCreatesTemporaryPlanesOnFaces() throws Exception {
+		for (boolean startedAtOrigin : new boolean[]{false, true}) {
+			for (boolean onGround : new boolean[]{false, true}) {
+				WorkplaneManager workplane = mock(WorkplaneManager.class, CALLS_REAL_METHODS);
+				ActiveProject project = mock(ActiveProject.class);
+				CaDoodleFile file = mock(CaDoodleFile.class);
+				when(project.get()).thenReturn(file);
+				setField(workplane, "ap", project);
+				TransformNR pose = new TransformNR(100, -50, 30);
+				doReturn(pose).when(workplane).getCurrentAbsolutePose();
+				workplane.setClickOnGround(onGround);
+				workplane.completeObjectPlacement(startedAtOrigin);
+				if (startedAtOrigin && !onGround) {
+					verify(file).setWorkplane(pose);
+					assertTrue(workplane.isTemporaryPlane());
+				} else {
+					verify(file, never()).setWorkplane(any());
+					assertFalse(workplane.isTemporaryPlane());
+				}
+			}
+		}
+	}
+
+	@Test
 	void placementUsesRenderedPlaneScaleBeforeSnapping() throws Exception {
 		WorkplaneManager manager = mock(WorkplaneManager.class);
 		SelectionSession session = mock(SelectionSession.class);

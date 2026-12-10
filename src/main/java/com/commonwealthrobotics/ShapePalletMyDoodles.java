@@ -146,16 +146,8 @@ public class ShapePalletMyDoodles {
 										session.selectAll(namesAdded);
 										if (!workplane.isClicked())
 											return;
-										if (workplane.isClickOnGround()) {
-											// com.neuronrobotics.sdk.common.Log.error("Ground plane click detected");
-											// Don't reset work plane to origin
-											// ap.get().setWorkplane(new TransformNR());
-										} else {
-											ap.get().setWorkplane(workplane.getCurrentAbsolutePose());
-										}
+										workplane.completeObjectPlacement(workplaneInOrigin);
 										workplane.placeWorkplaneVisualization();
-										if (workplaneInOrigin)
-											workplane.setTemporaryPlane();
 									} catch (CadoodleConcurrencyException e) {
 										com.neuronrobotics.sdk.common.Log.error(e);
 									} catch (InterruptedException e) {
