@@ -169,39 +169,36 @@ public class RobotLab {
 			capabilitiesVBox.getChildren().clear();
 			controllerConsumedBox.getChildren().clear();
 			if (builder == null) {
-				controllersVBox.getChildren().add(new Label("No Builder"));
+				controllersVBox.getChildren().add(new Label(RobotText.text("robot.noBuilder")));
 				refreshOptions();
 				return;
 			}
 
 			ArrayList<AddRobotController> controllers2 = builder.getControllers();
 			if (controllers2.size() == 0) {
-				controllersVBox.getChildren().add(new Label("No controllers added yet"));
+				controllersVBox.getChildren().add(new Label(RobotText.text("robot.noControllers")));
 
 			} else {
 				ControllerFeatures combined = new ControllerFeatures();
-				ControllerFeatures consumed = new ControllerFeatures();
 				List<ControllerFeatures> requirements = new ArrayList<>();
 				int num = 1;
 				for (AddRobotController ac : controllers2) {
 					ControllerOption controller = ac.getController();
 					combined.add(controller.getProvides());
-					consumed.add(controller.getConsumes());
 					requirements.add(RobotFeaturesView.orEmpty(controller.getConsumes()));
-					controllersVBox.getChildren().add(new Label(num + " " + controller.getType()));
+					controllersVBox.getChildren().add(new Label(RobotText.text("robot.controller.summary", num, RobotText.controllerType(controller.getType()))));
 					num++;
 				}
 				for (AddRobotLimb c : builder.getLimbs()) {
 					LimbOption controller = c.getLimbOption();
 					combined.add(controller.getProvides());
-					consumed.add(controller.getConsumes());
 					requirements.add(RobotFeaturesView.orEmpty(controller.getConsumes()));
 				}
 
 				RobotFeaturesView.renderSummary(combined, requirements, capabilitiesVBox, controllerConsumedBox);
-				capabilitiesVBox.getChildren().add(0, new Label("Provided"));
-				controllerConsumedBox.getChildren().add(0, new Label("Consumed"));
-				controllersVBox.getChildren().add(RobotFeaturesView.powerWarning(combined, consumed));
+				capabilitiesVBox.getChildren().add(0, new Label(RobotText.text("mainwindow.provides")));
+				controllerConsumedBox.getChildren().add(0, new Label(RobotText.text("mainwindow.consumes")));
+				controllersVBox.getChildren().add(RobotFeaturesView.summaryWarning(combined, requirements));
 			}
 			refreshOptions();
 		});
@@ -353,7 +350,7 @@ public class RobotLab {
 			com.neuronrobotics.sdk.common.Log.error(e);
 		}
 		BowlerStudio.runLater(() -> {
-			RobotOptionTile tile = new RobotOptionTile(o.getName(), o.getImage(), o.getProvides(), o.getConsumes(),
+			RobotOptionTile tile = new RobotOptionTile(o.getName(), RobotText.limbType(o.getType()), o.getImage(), o.getProvides(), o.getConsumes(),
 					this::availableFeatures, optionPreview, () -> {
 				session.submit(() -> {
 					if (!RobotFeaturesView.canAdd(availableFeatures(), o.getConsumes()))
@@ -404,7 +401,7 @@ public class RobotLab {
 	private void setupAddControllerButton(ControllerOption o, int row, int col) {
 		o.build(ap.get());
 		BowlerStudio.runLater(() -> {
-			RobotOptionTile tile = new RobotOptionTile(o.getType(), o.getImage(), o.getProvides(), o.getConsumes(),
+			RobotOptionTile tile = new RobotOptionTile(RobotText.controllerType(o.getType()), RobotText.text("robot.type.controller"), o.getImage(), o.getProvides(), o.getConsumes(),
 					() -> availableForController(o), optionPreview, () -> {
 				session.submit(() -> {
 					if (!RobotFeaturesView.canAdd(availableForController(o), o.getConsumes()))
@@ -464,7 +461,7 @@ public class RobotLab {
 			}
 			builder = ap.get().getRobots().get(mr.getName());
 			if (builder == null)
-				throw new RuntimeException("Failed to create robot!");
+				throw new RuntimeException(RobotText.text("robot.createFailed"));
 			updateDisplay();
 		});
 	}

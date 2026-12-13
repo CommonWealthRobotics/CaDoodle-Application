@@ -1,6 +1,5 @@
 package com.commonwealthrobotics.robot;
 
-import java.util.Locale;
 import java.util.List;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
@@ -23,36 +22,38 @@ final class RobotFeaturesView {
 	}
 
 	enum Feature {
-		SERVOS("servoChannels", "Servos", ControllerFeatures::getServoChannels),
-		VEX_MOTORS("vexV5Motors", "VEX V5 motors", ControllerFeatures::getVexV5Motors),
-		HIWONDER("hiwonderBus", "Hiwonder bus", ControllerFeatures::getHiwonderBus),
-		DYNAMIXEL("dynamixelBus", "Dynamixel bus", ControllerFeatures::getDynamixelBus),
-		STEPPERS("steppers", "Steppers", ControllerFeatures::getSteppers),
-		MOTORS("motorChannels", "Motors", ControllerFeatures::getMotorChannels),
-		ANALOG("analogSensorChannels", "Analog inputs", ControllerFeatures::getAnalogSensorChannels),
-		CAMERAS("cameras", "Cameras", ControllerFeatures::getCameras),
-		DIGITAL("digitalSensorChannels", "Digital inputs", ControllerFeatures::getDigitalSensorChannels),
-		INERTIAL("inertialSensors", "Inertial sensors", ControllerFeatures::getInertialSensors),
-		DISTANCE("distanceSensors", "Distance sensors", ControllerFeatures::getDistanceSensors),
-		POINT_CLOUD("pointCloudSensors", "Point clouds", ControllerFeatures::getPointCloudSensors),
-		VOLTAGE("voltages", "Voltage", f -> f.getBatteryVoltage().size()),
-		PEAK_POWER("batteryPeakWatt", "Peak power", ControllerFeatures::getBatteryPeakWatts, "W"),
-		CAPACITY("batteryWattHour", "Battery capacity", ControllerFeatures::getBatteryWattHours, "Wh");
+		SERVOS("servoChannels", ControllerFeatures::getServoChannels),
+		VEX_MOTORS("vexV5Motors", ControllerFeatures::getVexV5Motors),
+		HIWONDER("hiwonderBus", ControllerFeatures::getHiwonderBus),
+		DYNAMIXEL("dynamixelBus", ControllerFeatures::getDynamixelBus),
+		STEPPERS("steppers", ControllerFeatures::getSteppers),
+		MOTORS("motorChannels", ControllerFeatures::getMotorChannels),
+		ANALOG("analogSensorChannels", ControllerFeatures::getAnalogSensorChannels),
+		CAMERAS("cameras", ControllerFeatures::getCameras),
+		DIGITAL("digitalSensorChannels", ControllerFeatures::getDigitalSensorChannels),
+		INERTIAL("inertialSensors", ControllerFeatures::getInertialSensors),
+		DISTANCE("distanceSensors", ControllerFeatures::getDistanceSensors),
+		POINT_CLOUD("pointCloudSensors", ControllerFeatures::getPointCloudSensors),
+		VOLTAGE("voltages", f -> f.getBatteryVoltage().size()),
+		PEAK_POWER("batteryPeakWatt", ControllerFeatures::getBatteryPeakWatts, "robot.unit.power"),
+		CAPACITY("batteryWattHour", ControllerFeatures::getBatteryWattHours, "robot.unit.energy");
 
 		final String cssName;
-		final String label;
 		private final ToDoubleFunction<ControllerFeatures> value;
 		private final String unit;
 
-		Feature(String cssName, String label, ToDoubleFunction<ControllerFeatures> value) {
-			this(cssName, label, value, "");
+		Feature(String cssName, ToDoubleFunction<ControllerFeatures> value) {
+			this(cssName, value, "");
 		}
 
-		Feature(String cssName, String label, ToDoubleFunction<ControllerFeatures> value, String unit) {
+		Feature(String cssName, ToDoubleFunction<ControllerFeatures> value, String unit) {
 			this.cssName = cssName;
-			this.label = label;
 			this.value = value;
 			this.unit = unit;
+		}
+
+		String label() {
+			return RobotText.text("robot.feature." + cssName);
 		}
 
 		boolean isPower() {
@@ -72,11 +73,11 @@ final class RobotFeaturesView {
 
 		String amount(ControllerFeatures features) {
 			if (this == VOLTAGE)
-				return features.getBatteryVoltage().stream().map(v -> String.format(Locale.US, "%.1f", v))
-						.collect(Collectors.joining(" / ")) + " V";
+				return features.getBatteryVoltage().stream().map(v -> RobotText.number(v, 1))
+						.collect(Collectors.joining(" / ")) + " " + RobotText.text("robot.unit.voltage");
 			if (isPower())
-				return String.format(Locale.US, "%.2f %s", value.applyAsDouble(features), unit);
-			return Integer.toString((int) value.applyAsDouble(features));
+				return RobotText.number(value.applyAsDouble(features), 2) + " " + RobotText.text(unit);
+			return RobotText.number(value.applyAsDouble(features), 0);
 		}
 	}
 
@@ -112,13 +113,17 @@ final class RobotFeaturesView {
 		ControllerFeatures needs = orEmpty(consumed);
 		for (Feature feature : Feature.values()) {
 			if (feature.isPresent(has))
-				provideBox.getChildren().add(row(feature, has, false, false, "Provides "));
+				provideBox.getChildren().add(row(feature, has, false, false, "robot.feature.provided"));
 			if (feature.isPresent(needs)) {
 				boolean shortfall = feature == Feature.VOLTAGE ? !voltagesSupported : !feature.isSatisfied(available, needs);
 				consumeBox.getChildren().add(row(feature, needs, shortfall && !feature.isPower(),
-						shortfall && feature.isPower(), "Consumes "));
+						shortfall && feature.isPower(), "robot.feature.consumed"));
 			}
 		}
+		provideBox.setVisible(!provideBox.getChildren().isEmpty());
+		provideBox.setManaged(provideBox.isVisible());
+		consumeBox.setVisible(!consumeBox.getChildren().isEmpty());
+		consumeBox.setManaged(consumeBox.isVisible());
 	}
 
 	static FlowPane badges(ControllerFeatures provided, ControllerFeatures consumed, ControllerFeatures available) {
@@ -131,32 +136,65 @@ final class RobotFeaturesView {
 			if (feature.isPresent(needs)) {
 				boolean shortfall = !feature.isSatisfied(available, needs);
 				badges.getChildren().add(badge(feature, needs, shortfall && !feature.isPower(),
-						shortfall && feature.isPower(), "Consumes "));
+						shortfall && feature.isPower(), "robot.feature.consumed"));
 			} else if (feature.isPresent(has)) {
-				badges.getChildren().add(badge(feature, has, false, false, "Provides "));
+				badges.getChildren().add(badge(feature, has, false, false, "robot.feature.provided"));
 			}
 		}
 		return badges;
 	}
 
-	static Label powerWarning(ControllerFeatures available, ControllerFeatures consumed) {
+	enum PlacementStatus {
+		READY, POWER_WARNING, HARDWARE_UNAVAILABLE
+	}
+
+	static Label placementWarning(ControllerFeatures available, ControllerFeatures consumed) {
 		ControllerFeatures needs = orEmpty(consumed);
-		Label warning = new Label("Power budget exceeded.\nAdd a suitable power source.\nPlacement is still allowed.");
-		warning.getStyleClass().add("robot-feature-warning");
+		return placementWarning(available, needs, available.checkHardware(needs));
+	}
+
+	static Label summaryWarning(ControllerFeatures available, List<ControllerFeatures> requirements) {
+		ControllerFeatures consumed = new ControllerFeatures();
+		boolean hardwareSupported = true;
+		for (ControllerFeatures required : requirements) {
+			consumed.add(required);
+			hardwareSupported &= available.checkHardware(orEmpty(required));
+		}
+		return placementWarning(available, consumed, hardwareSupported && available.checkHardware(consumed));
+	}
+
+	private static Label placementWarning(ControllerFeatures available, ControllerFeatures needs,
+			boolean hardwareSupported) {
+		PlacementStatus status = !hardwareSupported ? PlacementStatus.HARDWARE_UNAVAILABLE
+				: !available.checkPower(needs) ? PlacementStatus.POWER_WARNING : PlacementStatus.READY;
+		String message = switch (status) {
+			case HARDWARE_UNAVAILABLE -> RobotText.text("robot.placement.blocked");
+			case POWER_WARNING -> RobotText.text("robot.placement.powerWarning");
+			case READY -> "";
+		};
+		Label warning = new Label(message);
+		warning.setUserData(status);
+		warning.getStyleClass().addAll("robot-feature-warning", "robot-placement-status");
 		warning.setWrapText(true);
 		warning.setMinHeight(Region.USE_PREF_SIZE);
 		warning.setPrefWidth(220);
 		warning.setMaxWidth(220);
-		warning.setGraphic(icon(Feature.PEAK_POWER, false));
-		boolean shortfall = !available.checkPower(needs);
-		warning.setVisible(shortfall);
-		warning.setManaged(shortfall);
+		if (status == PlacementStatus.HARDWARE_UNAVAILABLE) {
+			Region cross = new Region();
+			cross.getStyleClass().add("robot-feature-unavailable-mark");
+			cross.setAccessibleText(RobotText.text("robot.feature.unavailable"));
+			warning.setGraphic(cross);
+		} else {
+			warning.setGraphic(icon(Feature.PEAK_POWER, false));
+		}
+		warning.setVisible(status != PlacementStatus.READY);
+		warning.setManaged(status != PlacementStatus.READY);
 		return warning;
 	}
 
 	private static Node row(Feature feature, ControllerFeatures values, boolean unavailable, boolean warning,
 			String role) {
-		Label name = new Label(feature.label);
+		Label name = new Label(feature.label());
 		Label amount = new Label(feature.amount(values));
 		HBox row = new HBox(6, icon(feature, unavailable), name, amount);
 		row.setAlignment(Pos.CENTER_LEFT);
@@ -164,8 +202,11 @@ final class RobotFeaturesView {
 		row.setUserData(feature);
 		if (warning)
 			row.getStyleClass().add("robot-feature-warning");
-		String description = role + feature.label + ": " + feature.amount(values)
-				+ (unavailable ? "; unavailable" : warning ? "; power budget exceeded" : "");
+		String description = RobotText.text(role, feature.label(), feature.amount(values));
+		if (unavailable)
+			description = RobotText.text("robot.feature.unavailableDescription", description);
+		else if (warning)
+			description = RobotText.text("robot.feature.powerExceededDescription", description);
 		row.setAccessibleText(description);
 		Tooltip.install(row, new Tooltip(description));
 		return row;
@@ -180,14 +221,14 @@ final class RobotFeaturesView {
 		badge.setMouseTransparent(true);
 		if (warning)
 			badge.getStyleClass().add("robot-feature-warning");
-		badge.setAccessibleText(role + feature.label + ": " + feature.amount(values));
+		badge.setAccessibleText(RobotText.text(role, feature.label(), feature.amount(values)));
 		return badge;
 	}
 
 	private static Node icon(Feature feature, boolean unavailable) {
 		Region graphic = new Region();
 		graphic.getStyleClass().addAll("robot-feature-icon", "feature-" + feature.cssName);
-		graphic.setAccessibleText(feature.label);
+		graphic.setAccessibleText(feature.label());
 		StackPane stack = new StackPane(graphic);
 		stack.setMinSize(18, 18);
 		stack.setPrefSize(18, 18);
@@ -195,7 +236,7 @@ final class RobotFeaturesView {
 		if (unavailable) {
 			Region cross = new Region();
 			cross.getStyleClass().add("robot-feature-unavailable-mark");
-			cross.setAccessibleText("Unavailable");
+			cross.setAccessibleText(RobotText.text("robot.feature.unavailable"));
 			stack.getChildren().add(cross);
 		}
 		return stack;
