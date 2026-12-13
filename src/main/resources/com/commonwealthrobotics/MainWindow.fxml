@@ -11,6 +11,7 @@
 <?import javafx.scene.control.ProgressIndicator?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TextField?>
@@ -122,121 +123,80 @@
                                   </Tab>
                                     <Tab fx:id="headTab" disable="true">
                                        <content>
-                                          <AnchorPane minHeight="0.0" minWidth="0.0">
-                                             <children>
-                                                <VBox AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
-                                                   <children>
-                                                      <Label text="%mainwindow.controllers" textFill="#263d8c">
-                                                         <font>
-                                                            <Font name="System Bold" size="16.0" />
-                                                         </font>
-                                                      </Label>
-                                                      <ScrollPane>
-                                                        <content>
-                                                          <AnchorPane minHeight="0.0" minWidth="0.0">
-                                                               <children>
-                                                                  <GridPane fx:id="controllerGrid">
-                                                                    <columnConstraints>
-                                                                      <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                      <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                        <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                    </columnConstraints>
-                                                                    <rowConstraints>
-                                                                      <RowConstraints minHeight="10.0" prefHeight="60.0" vgrow="SOMETIMES" />
-                                                                    </rowConstraints>
-                                                                  </GridPane>
-                                                               </children>
-                                                            </AnchorPane>
-                                                        </content>
-                                                      </ScrollPane>
-                                                      <Label text="%mainwindow.arms" textFill="#263d8c">
-                                                         <font>
-                                                            <Font name="System Bold" size="16.0" />
-                                                         </font>
-                                                      </Label>
-                                                      <ScrollPane>
-                                                         <content>
-                                                            <AnchorPane minHeight="0.0" minWidth="0.0">
-                                                               <children>
-                                                                  <GridPane fx:id="armsOptionGrid">
-                                                                     <columnConstraints>
-                                                                        <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                        <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                        <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                     </columnConstraints>
-                                                                     <rowConstraints>
-                                                                        <RowConstraints minHeight="10.0" prefHeight="60.0" vgrow="SOMETIMES" />
-                                                                     </rowConstraints>
-                                                                  </GridPane>
-                                                               </children>
-                                                            </AnchorPane>
-                                                         </content>
-                                                      </ScrollPane>
-                                                      <Label text="%mainwindow.legs" textFill="#263d8c">
-                                                         <font>
-                                                            <Font name="System Bold" size="16.0" />
-                                                         </font>
-                                                      </Label>
-                                                      <ScrollPane>
-                                                         <content>
-                                                            <AnchorPane minHeight="0.0" minWidth="0.0">
-                                                               <children>
-                                                                  <GridPane fx:id="legsOptionGrid">
-                                                                     <columnConstraints>
-                                                                        <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                        <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                        <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                     </columnConstraints>
-                                                                     <rowConstraints>
-                                                                        <RowConstraints minHeight="10.0" prefHeight="60.0" vgrow="SOMETIMES" />
-                                                                     </rowConstraints>
-                                                                  </GridPane>
-                                                               </children>
-                                                            </AnchorPane>
-                                                         </content>
-                                                      </ScrollPane>
-                                                      <Label text="%mainwindow.wheels" textFill="#263d8c">
-                                                         <font>
-                                                            <Font name="System Bold" size="16.0" />
-                                                         </font>
-                                                      </Label>
-                                                      <ScrollPane>
-                                                         <content>
-                                                            <AnchorPane minHeight="0.0" minWidth="0.0">
-                                                               <children>
-                                                                  <GridPane fx:id="wheelOptionGrid">
-                                                                     <columnConstraints>
-                                                                        <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                        <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                        <ColumnConstraints hgrow="SOMETIMES" minWidth="10.0" prefWidth="100.0" />
-                                                                     </columnConstraints>
-                                                                     <rowConstraints>
-                                                                        <RowConstraints minHeight="10.0" prefHeight="60.0" vgrow="SOMETIMES" />
-                                                                     </rowConstraints>
-                                                                  </GridPane>
-                                                               </children>
-                                                            </AnchorPane>
-                                                         </content>
-                                                      </ScrollPane>
-                                                      <GridPane fx:id="controllerFeaturesGrid">
-                                                        <columnConstraints>
-                                                          <ColumnConstraints hgrow="ALWAYS" />
-                                                            <ColumnConstraints hgrow="ALWAYS" />
-                                                        </columnConstraints>
-                                                        <rowConstraints>
-                                                          <RowConstraints minHeight="20.0" prefHeight="30.0" vgrow="SOMETIMES" />
-                                                            <RowConstraints vgrow="ALWAYS" />
-                                                        </rowConstraints>
-                                                         <children>
-                                                            <Label text="%mainwindow.provides" />
-                                                            <Label text="%mainwindow.consumes" GridPane.columnIndex="1" />
-                                                            <VBox fx:id="optionProvide" prefWidth="100.0" GridPane.rowIndex="1" />
-                                                            <VBox fx:id="optionsConsume" prefWidth="100.0" GridPane.columnIndex="1" GridPane.rowIndex="1" />
-                                                         </children>
-                                                      </GridPane>
-                                                   </children>
-                                                </VBox>
-                                             </children></AnchorPane>
+                                          <SplitPane fx:id="robotOptionsSplit" dividerPositions="0.55" minHeight="0.0" minWidth="0.0" orientation="VERTICAL" prefHeight="600.0">
+                                              <items>
+                                                 <ScrollPane fx:id="robotOptionsScroll" fitToWidth="true" minHeight="100.0" minWidth="0.0">
+                                                    <content>
+                                                       <VBox spacing="8.0">
+                                                          <padding>
+                                                             <Insets bottom="8.0" left="8.0" right="8.0" top="8.0" />
+                                                          </padding>
+                                                          <children>
+                                                             <Label text="%mainwindow.controllers">
+                                                                <font><Font name="System Bold" size="16.0" /></font>
+                                                             </Label>
+                                                             <GridPane fx:id="controllerGrid" hgap="4.0" minHeight="-Infinity" vgap="8.0">
+                                                                <columnConstraints>
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                </columnConstraints>
+                                                             </GridPane>
+                                                             <Label text="%mainwindow.arms">
+                                                                <font><Font name="System Bold" size="16.0" /></font>
+                                                             </Label>
+                                                             <GridPane fx:id="armsOptionGrid" hgap="4.0" minHeight="-Infinity" vgap="8.0">
+                                                                <columnConstraints>
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                </columnConstraints>
+                                                             </GridPane>
+                                                             <Label text="%mainwindow.legs">
+                                                                <font><Font name="System Bold" size="16.0" /></font>
+                                                             </Label>
+                                                             <GridPane fx:id="legsOptionGrid" hgap="4.0" minHeight="-Infinity" vgap="8.0">
+                                                                <columnConstraints>
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                </columnConstraints>
+                                                             </GridPane>
+                                                             <Label text="%mainwindow.wheels">
+                                                                <font><Font name="System Bold" size="16.0" /></font>
+                                                             </Label>
+                                                             <GridPane fx:id="wheelOptionGrid" hgap="4.0" minHeight="-Infinity" vgap="8.0">
+                                                                <columnConstraints>
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                   <ColumnConstraints hgrow="ALWAYS" minWidth="0.0" percentWidth="33.333" />
+                                                                </columnConstraints>
+                                                             </GridPane>
+                                                          </children>
+                                                       </VBox>
+                                                    </content>
+                                                 </ScrollPane>
+                                                 <ScrollPane fx:id="robotFeatureScroll" fitToWidth="true" minHeight="100.0" minWidth="0.0">
+                                                    <content>
+                                                       <GridPane fx:id="controllerFeaturesGrid" hgap="8.0" vgap="6.0">
+                                                          <padding>
+                                                             <Insets bottom="8.0" left="8.0" right="8.0" top="8.0" />
+                                                          </padding>
+                                                          <columnConstraints>
+                                                             <ColumnConstraints hgrow="ALWAYS" />
+                                                             <ColumnConstraints hgrow="ALWAYS" />
+                                                          </columnConstraints>
+                                                          <children>
+                                                             <Label text="%mainwindow.provides" />
+                                                             <Label text="%mainwindow.consumes" GridPane.columnIndex="1" />
+                                                             <VBox fx:id="optionProvide" prefWidth="100.0" GridPane.rowIndex="1" />
+                                                             <VBox fx:id="optionsConsume" prefWidth="100.0" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                                                          </children>
+                                                       </GridPane>
+                                                    </content>
+                                                 </ScrollPane>
+                                              </items>
+                                           </SplitPane>
                                        </content>
                                        <graphic>
                                           <ImageView fitHeight="30.0" fitWidth="30.0" pickOnBounds="true" preserveRatio="true" styleClass="load-limb-arms-icon" />

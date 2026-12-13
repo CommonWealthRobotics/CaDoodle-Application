@@ -160,3 +160,9 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/Comm
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/defaultleg.xml"
 read_only = true
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/controllerOptions.json"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/controllerOptions.json"
+read_only = true
+enabled = true
