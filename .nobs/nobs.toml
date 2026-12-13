@@ -142,3 +142,21 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodl
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-219-Noble_Seahorse"
 read_only = true
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-208-Mirthful_Gravicycle/Doodle-208-Mirthful_Gravicycle.doodle"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-208-Mirthful_Gravicycle/Doodle-208-Mirthful_Gravicycle.doodle"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/defaultFixedServo.xml"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/defaultFixedServo.xml"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/defaultleg.xml"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/defaultleg.xml"
+read_only = true
+enabled = true
