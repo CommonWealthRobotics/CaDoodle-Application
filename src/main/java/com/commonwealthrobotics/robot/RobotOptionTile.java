@@ -68,15 +68,6 @@ final class RobotOptionTile extends VBox {
 		label.setMaxWidth(110);
 		label.setAlignment(Pos.CENTER);
 		getChildren().addAll(button, label);
-		type.ifPresent(value -> {
-			Label typeLabel = new Label(value);
-			typeLabel.getStyleClass().add("robot-option-type");
-			typeLabel.setWrapText(true);
-			typeLabel.setMaxWidth(110);
-			typeLabel.setMinHeight(Region.USE_PREF_SIZE);
-			typeLabel.setAlignment(Pos.CENTER);
-			getChildren().add(typeLabel);
-		});
 		getChildren().add(features);
 		setOnMouseEntered(event -> showPreview());
 		button.focusedProperty().addListener((observable, before, focused) -> {

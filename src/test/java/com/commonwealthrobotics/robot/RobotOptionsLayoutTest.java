@@ -22,6 +22,11 @@ import javax.xml.transform.stream.StreamResult;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.google.gson.Gson;
+import com.neuronrobotics.bowlerstudio.creature.ControllerFeatures;
 import org.w3c.dom.Element;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
@@ -30,6 +35,9 @@ import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Orientation;
 import javafx.scene.Scene;
+import javafx.scene.Node;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.WritableImage;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -116,6 +124,50 @@ class RobotOptionsLayoutTest {
 				assertTrue(split.getDividerPositions()[0] > before);
 				assertEquals(1, browser.getVvalue(), 1e-9);
 				assertEquals(0.5, details.getVvalue(), 1e-9);
+			} finally {
+				stage.close();
+			}
+			return null;
+		});
+		Platform.runLater(task);
+		task.get(30, TimeUnit.SECONDS);
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {10, 14, 20})
+	void realFxmlFeatureWidthsAndApplicationFontsKeepWarningNextToContent(int fontPoints) throws Exception {
+		FutureTask<Void> task = new FutureTask<>(() -> {
+			FXMLLoader loader = loaderForOptionsSplit();
+			SplitPane split = loader.getRoot();
+			split.setStyle("-fx-font-size: " + fontPoints + "pt;");
+			GridPane grid = (GridPane) loader.getNamespace().get("controllerFeaturesGrid");
+			VBox provided = (VBox) loader.getNamespace().get("optionProvide");
+			VBox consumed = (VBox) loader.getNamespace().get("optionsConsume");
+			RobotOptionPreview preview = new RobotOptionPreview(grid, provided, consumed);
+			Gson gson = new Gson();
+			ControllerFeatures needs = gson.fromJson("{servoChannels:3,voltages:[3.7,5,6],batteryPeakWatt:1.28}", ControllerFeatures.class);
+			ControllerFeatures available = gson.fromJson("{servoChannels:1,voltages:[5],batteryPeakWatt:0.6}", ControllerFeatures.class);
+			RobotOptionTile tile = new RobotOptionTile("Mg92b Leg", new WritableImage(100, 100),
+					new ControllerFeatures(), needs, () -> available, preview, () -> {});
+			Stage stage = new Stage();
+			try {
+				Scene scene = new Scene(split, 520, 650);
+				scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+				stage.setScene(scene);
+				stage.show();
+				tile.showPreview();
+				split.applyCss();
+				split.layout();
+				grid.layout();
+				ImageView image = (ImageView) grid.lookup(".robot-feature-preview");
+				Node lastFeature = consumed.getChildren().get(consumed.getChildren().size() - 1);
+				double contentBottom = Math.max(image.localToScene(image.getLayoutBounds()).getMaxY(),
+						lastFeature.localToScene(lastFeature.getLayoutBounds()).getMaxY());
+				Label warning = (Label) grid.lookup(".robot-placement-status");
+				double gap = warning.localToScene(warning.getLayoutBounds()).getMinY() - contentBottom;
+				assertTrue(gap >= 0);
+				assertTrue(gap <= grid.getVgap() + consumed.getPadding().getBottom() + 1,
+						"Feature measurement must use its layout width at " + fontPoints + "pt; gap was " + gap);
 			} finally {
 				stage.close();
 			}

@@ -38,6 +38,8 @@ final class RobotOptionPreview {
 			row.setValignment(VPos.TOP);
 			grid.getRowConstraints().add(row);
 		}
+		provided.setPrefWidth(Region.USE_COMPUTED_SIZE);
+		consumed.setPrefWidth(Region.USE_COMPUTED_SIZE);
 		provided.setMaxHeight(Region.USE_PREF_SIZE);
 		consumed.setMaxHeight(Region.USE_PREF_SIZE);
 		footer.setMaxHeight(Region.USE_PREF_SIZE);

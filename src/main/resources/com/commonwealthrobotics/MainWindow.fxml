@@ -187,8 +187,8 @@
                                                              <ColumnConstraints hgrow="ALWAYS" />
                                                           </columnConstraints>
                                                           <children>
-                                                             <VBox fx:id="optionProvide" prefWidth="100.0" GridPane.rowIndex="1" />
-                                                             <VBox fx:id="optionsConsume" prefWidth="100.0" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                                                             <VBox fx:id="optionProvide" GridPane.rowIndex="1" />
+                                                             <VBox fx:id="optionsConsume" GridPane.columnIndex="1" GridPane.rowIndex="1" />
                                                           </children>
                                                        </GridPane>
                                                     </content>
