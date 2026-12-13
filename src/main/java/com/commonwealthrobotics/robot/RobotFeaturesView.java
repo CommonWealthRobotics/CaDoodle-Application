@@ -164,8 +164,8 @@ final class RobotFeaturesView {
 				? RobotText.number(provided.getBatteryWattHours() / peakWatts, 2) + " "
 						+ RobotText.text("robot.unit.hours")
 				: RobotText.text("robot.runtime.noLoad");
-		HBox row = new HBox(6, icon(Feature.CAPACITY, false),
-				new Label(RobotText.text("robot.feature.estimatedRuntime")), new Label(value));
+		HBox row = new HBox(6, icon(Feature.CAPACITY, false), new Label(value),
+				new Label(RobotText.text("robot.feature.estimatedRuntime")));
 		row.setAlignment(Pos.CENTER_LEFT);
 		row.getStyleClass().addAll("robot-feature-row", "robot-estimated-runtime");
 		row.setUserData(Feature.CAPACITY);
@@ -286,7 +286,7 @@ final class RobotFeaturesView {
 			String role) {
 		Label name = new Label(feature.label());
 		Label amount = new Label(feature.amount(values));
-		HBox row = new HBox(6, icon(feature, unavailable), name, amount);
+		HBox row = new HBox(6, icon(feature, unavailable), amount, name);
 		row.setAlignment(Pos.CENTER_LEFT);
 		row.getStyleClass().add("robot-feature-row");
 		row.setUserData(feature);

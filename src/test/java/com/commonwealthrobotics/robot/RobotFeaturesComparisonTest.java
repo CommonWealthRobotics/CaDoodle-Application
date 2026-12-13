@@ -288,9 +288,9 @@ class RobotFeaturesComparisonTest {
 			HBox runtime = (HBox) pair.get(1);
 			assertTrue(runtime.getStyleClass().contains("robot-estimated-runtime"));
 			assertEquals(RobotText.text("robot.feature.estimatedRuntime"),
-					((Label) runtime.getChildren().get(1)).getText());
-			assertEquals(RobotText.number(2, 2) + " " + RobotText.text("robot.unit.hours"),
 					((Label) runtime.getChildren().get(2)).getText());
+			assertEquals(RobotText.number(2, 2) + " " + RobotText.text("robot.unit.hours"),
+					((Label) runtime.getChildren().get(1)).getText());
 		});
 	}
 
@@ -301,7 +301,7 @@ class RobotFeaturesComparisonTest {
 			RobotFeaturesView.renderSummary(features("{batteryWattHour:6,batteryPeakWatt:100}"),
 					Collections.<ControllerFeatures>emptyList(), comparison);
 			HBox runtime = (HBox) cells(comparison, RobotFeaturesView.Feature.CAPACITY).get(1);
-			assertEquals(RobotText.text("robot.runtime.noLoad"), ((Label) runtime.getChildren().get(2)).getText());
+			assertEquals(RobotText.text("robot.runtime.noLoad"), ((Label) runtime.getChildren().get(1)).getText());
 		});
 	}
 
@@ -315,7 +315,7 @@ class RobotFeaturesComparisonTest {
 						Arrays.asList(features("{batteryPeakWatt:" + values[1] + "}")), comparison);
 				HBox runtime = (HBox) cells(comparison, RobotFeaturesView.Feature.CAPACITY).get(1);
 				assertEquals(RobotText.number(values[2], 2) + " " + RobotText.text("robot.unit.hours"),
-						((Label) runtime.getChildren().get(2)).getText());
+						((Label) runtime.getChildren().get(1)).getText());
 			}
 		});
 	}
@@ -332,7 +332,42 @@ class RobotFeaturesComparisonTest {
 				assertFalse(row.getStyleClass().contains("robot-estimated-runtime"));
 				if (row.getUserData() == RobotFeaturesView.Feature.CAPACITY)
 					assertEquals(RobotText.text("robot.feature.batteryWattHour"),
-							((Label) ((HBox) row).getChildren().get(1)).getText());
+							((Label) ((HBox) row).getChildren().get(2)).getText());
+			}
+		});
+	}
+
+	@Test
+	void summaryAndHoverRowsPutValuesBeforeLabels() throws Exception {
+		onFx(() -> {
+			ControllerFeatures supplied = features(
+					"{servoChannels:8,voltages:[5],batteryPeakWatt:4.44,batteryWattHour:1.48}");
+			ControllerFeatures needs = features("{servoChannels:3,voltages:[5],batteryPeakWatt:2}");
+			GridPane comparison = new GridPane();
+			RobotFeaturesView.renderSummary(supplied, Arrays.asList(needs), comparison);
+			VBox provided = new VBox();
+			VBox consumed = new VBox();
+			RobotFeaturesView.render(supplied, needs, supplied, provided, consumed);
+			for (Node node : comparison.getChildren()) {
+				if (node.getUserData() instanceof RobotFeaturesView.Feature
+						&& !node.getStyleClass().contains("robot-feature-placeholder")) {
+					RobotFeaturesView.Feature feature = (RobotFeaturesView.Feature) node.getUserData();
+					HBox row = (HBox) node;
+					String label = row.getStyleClass().contains("robot-estimated-runtime")
+							? RobotText.text("robot.feature.estimatedRuntime")
+							: feature.label();
+					assertEquals(label, ((Label) row.getChildren().get(2)).getText());
+					assertFalse(((Label) row.getChildren().get(1)).getText().isEmpty());
+				}
+			}
+			for (VBox column : Arrays.asList(provided, consumed)) {
+				for (Node node : column.getChildren()) {
+					RobotFeaturesView.Feature feature = (RobotFeaturesView.Feature) node.getUserData();
+					HBox row = (HBox) node;
+					assertEquals(feature.amount(column == provided ? supplied : needs),
+							((Label) row.getChildren().get(1)).getText());
+					assertEquals(feature.label(), ((Label) row.getChildren().get(2)).getText());
+				}
 			}
 		});
 	}
