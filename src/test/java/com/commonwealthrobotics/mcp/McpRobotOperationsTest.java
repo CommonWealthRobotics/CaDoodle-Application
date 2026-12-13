@@ -67,7 +67,7 @@ class McpRobotOperationsTest {
 		Map<String, Object> params = params();
 		params.put("option", "Test arm");
 		AddRobotLimb operation = (AddRobotLimb) create("AddRobotLimb", params);
-		assertSame(limb, operation.getLimb());
+		assertSame(limb, operation.getLimbOption());
 		assertPose(LimbOption.LimbRotationOffset, operation.getLocation());
 		Map<String, Object> pose = new LinkedHashMap<String, Object>();
 		pose.put("x", 42);
