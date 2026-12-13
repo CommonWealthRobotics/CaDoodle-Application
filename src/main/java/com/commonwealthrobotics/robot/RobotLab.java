@@ -57,11 +57,10 @@ public class RobotLab {
 	private ArrayList<LimbOption> limbOptions = null;
 	private WorkplaneManager workplane;
 	private VBox controllersVBox;
-	private VBox capabilitiesVBox;
+	private GridPane robotFeaturesComparison;
 	private GridPane wheelOptionGrid;
 	private GridPane legsOptionGrid;
 	private GridPane armsOptionGrid;
-	private VBox controllerConsumedBox;
 	private boolean controllersLoaded = false;
 	private boolean limmbsLoaded;
 	private LimbControlManager manager;
@@ -72,7 +71,7 @@ public class RobotLab {
 	public RobotLab(SelectionSession session, ActiveProject ap, VBox baseRobotBox, Button makeRobotButton,
 			TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab advancedTab, GridPane robotBasePanel,
 			GridPane controllerGrid, GridPane controllerFeaturesGrid, WorkplaneManager workplane, VBox controllersVBox,
-			VBox controllerConsumedBox, VBox capabilitiesVBox, VBox optionProvide, VBox optionsConsume,
+			GridPane robotFeaturesComparison, VBox optionProvide, VBox optionsConsume,
 			GridPane wheelOptionGrid, GridPane legsOptionGrid, GridPane armsOptionGrid, BowlerStudio3dEngine engine,
 			RulerManager ruler, ControlSprites controlSprites) {
 		this.session = session;
@@ -82,14 +81,13 @@ public class RobotLab {
 		this.robotLabTabPane = robotLabTabPane;
 		this.bodyTab = bodyTab;
 		this.headTab = headTab;
-		this.controllerConsumedBox = controllerConsumedBox;
 		this.advancedTab = advancedTab;
 		this.robotBasePanel = robotBasePanel;
 		this.controllerGrid = controllerGrid;
 		optionPreview = new RobotOptionPreview(controllerFeaturesGrid, optionProvide, optionsConsume);
 		this.workplane = workplane;
 		this.controllersVBox = controllersVBox;
-		this.capabilitiesVBox = capabilitiesVBox;
+		this.robotFeaturesComparison = robotFeaturesComparison;
 		this.wheelOptionGrid = wheelOptionGrid;
 		this.legsOptionGrid = legsOptionGrid;
 		this.armsOptionGrid = armsOptionGrid;
@@ -166,8 +164,9 @@ public class RobotLab {
 	private void setupMainPanel() {
 		BowlerStudio.runLater(() -> {
 			controllersVBox.getChildren().clear();
-			capabilitiesVBox.getChildren().clear();
-			controllerConsumedBox.getChildren().clear();
+			robotFeaturesComparison.getChildren().clear();
+			robotFeaturesComparison.setVisible(false);
+			robotFeaturesComparison.setManaged(false);
 			if (builder == null) {
 				controllersVBox.getChildren().add(new Label(RobotText.text("robot.noBuilder")));
 				refreshOptions();
@@ -195,9 +194,7 @@ public class RobotLab {
 					requirements.add(RobotFeaturesView.orEmpty(controller.getConsumes()));
 				}
 
-				RobotFeaturesView.renderSummary(combined, requirements, capabilitiesVBox, controllerConsumedBox);
-				capabilitiesVBox.getChildren().add(0, new Label(RobotText.text("mainwindow.provides")));
-				controllerConsumedBox.getChildren().add(0, new Label(RobotText.text("mainwindow.consumes")));
+				RobotFeaturesView.renderSummary(combined, requirements, robotFeaturesComparison);
 				controllersVBox.getChildren().add(RobotFeaturesView.summaryWarning(combined, requirements));
 			}
 			refreshOptions();

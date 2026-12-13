@@ -6,7 +6,9 @@ import com.neuronrobotics.bowlerstudio.creature.ControllerFeatures;
 
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.ColumnConstraints;
@@ -24,6 +26,8 @@ final class RobotOptionPreview {
 	private final Label consumedHeading = new Label();
 	private final VBox footer = new VBox(6);
 	private final ImageView image = new ImageView();
+	private final ImageView enlargedImage = new ImageView();
+	private final Tooltip imageTooltip = new Tooltip();
 	private Optional<RobotOptionTile> active = Optional.empty();
 
 	RobotOptionPreview(GridPane grid, VBox provided, VBox consumed) {
@@ -51,6 +55,12 @@ final class RobotOptionPreview {
 		image.setFitWidth(110);
 		image.setFitHeight(90);
 		image.setPreserveRatio(true);
+		enlargedImage.setFitWidth(300);
+		enlargedImage.setFitHeight(300);
+		enlargedImage.setPreserveRatio(true);
+		imageTooltip.setGraphic(enlargedImage);
+		imageTooltip.setContentDisplay(ContentDisplay.TOP);
+		Tooltip.install(image, imageTooltip);
 		image.setVisible(false);
 		image.setManaged(false);
 		footer.setVisible(false);
@@ -71,6 +81,8 @@ final class RobotOptionPreview {
 		RobotFeaturesView.render(supplies, needs, available, provided, consumed);
 		image.setImage(thumbnail);
 		image.setAccessibleText(tile.getAccessibleText());
+		enlargedImage.setImage(thumbnail);
+		imageTooltip.setText(tile.getAccessibleText());
 		image.setVisible(true);
 		image.setManaged(true);
 		Label warning = RobotFeaturesView.placementWarning(available, needs);
@@ -116,6 +128,9 @@ final class RobotOptionPreview {
 		provided.getChildren().clear();
 		consumed.getChildren().clear();
 		image.setImage(null);
+		enlargedImage.setImage(null);
+		imageTooltip.hide();
+		imageTooltip.setText("");
 		image.setVisible(false);
 		image.setManaged(false);
 		footer.getChildren().clear();

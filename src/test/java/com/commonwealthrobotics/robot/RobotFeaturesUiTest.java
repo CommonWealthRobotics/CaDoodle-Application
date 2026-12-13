@@ -29,6 +29,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.MouseButton;
@@ -56,15 +57,14 @@ class RobotFeaturesUiTest {
 	@Test
 	void controllerSummaryChecksVoltageAlternativesForEachConsumer() throws Exception {
 		onFx(() -> {
-			VBox provided = new VBox();
-			VBox consumed = new VBox();
+			GridPane comparison = new GridPane();
 			ControllerFeatures supply = features("{voltages:[5]}");
 			RobotFeaturesView.renderSummary(supply,
-					Arrays.asList(features("{voltages:[5]}"), features("{voltages:[12]}")), provided, consumed);
-			assertEquals(1, nodes(consumed, CROSS).size());
+					Arrays.asList(features("{voltages:[5]}"), features("{voltages:[12]}")), comparison);
+			assertEquals(1, nodes(comparison, CROSS).size());
 			RobotFeaturesView.renderSummary(supply,
-					Arrays.asList(features("{voltages:[5]}"), features("{voltages:[12,5]}")), provided, consumed);
-			assertEquals(0, nodes(consumed, CROSS).size());
+					Arrays.asList(features("{voltages:[5]}"), features("{voltages:[12,5]}")), comparison);
+			assertEquals(0, nodes(comparison, CROSS).size());
 		});
 	}
 
@@ -329,7 +329,7 @@ class RobotFeaturesUiTest {
 	}
 
 	@Test
-	void hoverUsesSharedRightImageAndSeparateNameInsteadOfImageTooltip() throws Exception {
+	void hoverUsesSharedRightImageAndSeparateNameInsteadOfButtonImageTooltip() throws Exception {
 		onFx(() -> {
 			Fixture f = new Fixture(features("{}"), features("{\"cameras\":1}"), () -> features("{}"));
 			Label name = (Label) only(f.tile, "robot-option-name");
@@ -367,6 +367,37 @@ class RobotFeaturesUiTest {
 			assertFalse(image.isManaged());
 			assertTrue(f.provided.getChildren().isEmpty());
 			assertTrue(f.consumed.getChildren().isEmpty());
+		});
+	}
+
+	@Test
+	void detailsImageOffersAnEnlargedTooltipThatTracksTheHoveredOption() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture(features("{}"), features("{servoChannels:1}"), () -> features("{servoChannels:8}"));
+			enter(f.tile);
+			ImageView image = previewImage(f);
+			List<Tooltip> tooltips = image.getProperties().values().stream().filter(Tooltip.class::isInstance)
+					.map(Tooltip.class::cast).collect(Collectors.toList());
+			assertEquals(1, tooltips.size());
+			Tooltip tooltip = tooltips.get(0);
+			assertTrue(tooltip.getGraphic() instanceof ImageView);
+			ImageView enlarged = (ImageView) tooltip.getGraphic();
+			assertNotSame(image, enlarged);
+			assertSame(f.image, enlarged.getImage());
+			assertEquals(f.tile.getAccessibleText(), tooltip.getText());
+			assertTrue(enlarged.isPreserveRatio());
+			assertTrue(enlarged.getFitWidth() > image.getFitWidth());
+			assertTrue(enlarged.getFitHeight() > image.getFitHeight());
+			assertNull(f.button.getTooltip().getGraphic());
+			WritableImage otherImage = new WritableImage(8, 4);
+			RobotOptionTile other = new RobotOptionTile("Other limb", otherImage, features("{}"), features("{}"),
+					() -> features("{}"), f.preview, () -> {});
+			enter(other);
+			assertSame(otherImage, enlarged.getImage());
+			assertEquals(other.getAccessibleText(), tooltip.getText());
+			f.preview.clear(other);
+			assertNull(enlarged.getImage());
+			assertFalse(tooltip.isShowing());
 		});
 	}
 

@@ -11,6 +11,9 @@ import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -64,6 +67,11 @@ final class RobotFeaturesView {
 			return value.applyAsDouble(features) != 0;
 		}
 
+		boolean isFullyConsumed(ControllerFeatures provided, ControllerFeatures consumed) {
+			return this != VOLTAGE && value.applyAsDouble(provided) > 0
+					&& value.applyAsDouble(consumed) >= value.applyAsDouble(provided);
+		}
+
 		boolean isSatisfied(ControllerFeatures available, ControllerFeatures required) {
 			if (this == VOLTAGE) {
 				return available.checkVoltage(required);
@@ -95,14 +103,52 @@ final class RobotFeaturesView {
 	}
 
 	static void renderSummary(ControllerFeatures provided, List<ControllerFeatures> requirements,
-			VBox provideBox, VBox consumeBox) {
+			GridPane comparison) {
 		ControllerFeatures consumed = new ControllerFeatures();
+		ControllerFeatures has = orEmpty(provided);
 		boolean voltagesSupported = true;
 		for (ControllerFeatures required : requirements) {
 			consumed.add(required);
-			voltagesSupported &= provided.checkVoltage(orEmpty(required));
+			voltagesSupported &= has.checkVoltage(orEmpty(required));
 		}
-		render(provided, consumed, provided, provideBox, consumeBox, voltagesSupported);
+		comparison.getChildren().clear();
+		comparison.getColumnConstraints().clear();
+		comparison.setMinWidth(Region.USE_PREF_SIZE);
+		comparison.setHgap(12);
+		comparison.setVgap(6);
+		for (int i = 0; i < 2; i++) {
+			ColumnConstraints column = new ColumnConstraints();
+			column.setHgrow(Priority.ALWAYS);
+			comparison.getColumnConstraints().add(column);
+		}
+		comparison.add(new Label(RobotText.text("mainwindow.provides")), 0, 0);
+		comparison.add(new Label(RobotText.text("mainwindow.consumes")), 1, 0);
+		int index = 1;
+		for (Feature feature : Feature.values()) {
+			boolean supplied = feature.isPresent(has);
+			boolean required = feature.isPresent(consumed);
+			if (!supplied && !required)
+				continue;
+			boolean shortfall = feature == Feature.VOLTAGE ? !voltagesSupported : !feature.isSatisfied(has, consumed);
+			Node providedCell = supplied ? row(feature, has, false, false, "robot.feature.provided") : blankCell(feature);
+			if (feature.isFullyConsumed(has, consumed))
+				providedCell.getStyleClass().add("robot-feature-fully-consumed");
+			Node consumedCell = required ? row(feature, consumed, shortfall && !feature.isPower(),
+					shortfall && feature.isPower(), "robot.feature.consumed") : blankCell(feature);
+			comparison.add(providedCell, 0, index);
+			comparison.add(consumedCell, 1, index);
+			index++;
+		}
+		comparison.setVisible(index > 1);
+		comparison.setManaged(comparison.isVisible());
+	}
+
+	private static Region blankCell(Feature feature) {
+		Region blank = new Region();
+		blank.setUserData(feature);
+		blank.getStyleClass().add("robot-feature-placeholder");
+		blank.setMouseTransparent(true);
+		return blank;
 	}
 
 	private static void render(ControllerFeatures provided, ControllerFeatures consumed, ControllerFeatures available,

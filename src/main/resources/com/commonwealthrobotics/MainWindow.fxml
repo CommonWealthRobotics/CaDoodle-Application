@@ -44,15 +44,15 @@
                <children>
                   <HBox fx:id="drawerHolder" minHeight="-Infinity" minWidth="-Infinity" pickOnBounds="false" spacing="3.0" VBox.vgrow="ALWAYS">
                      <children>
-                        <AnchorPane fx:id="RobotLabHolder">
+                        <AnchorPane fx:id="RobotLabHolder" minWidth="-Infinity">
                            <children>
-                              <TabPane fx:id="robotLabTabPane" style="-fx-border-width: 0;" tabClosingPolicy="UNAVAILABLE" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
+                              <TabPane fx:id="robotLabTabPane" minWidth="-Infinity" style="-fx-border-width: 0;" tabClosingPolicy="UNAVAILABLE" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
                                 <tabs>
                                   <Tab fx:id="bodyTab">
                                     <content>
-                                      <AnchorPane minHeight="0.0" minWidth="0.0">
+                                      <AnchorPane minHeight="0.0" minWidth="-Infinity">
                                              <children>
-                                                <VBox fx:id="baseRobotBox" alignment="TOP_CENTER" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
+                                                <VBox fx:id="baseRobotBox" alignment="TOP_CENTER" minWidth="-Infinity" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
                                                    <children>
                                                       <Button fx:id="makeRobotButton" alignment="CENTER" mnemonicParsing="false" onAction="#onMakeRobot" text="%mainwindow.make_robot">
                                                          <styleClass>
@@ -67,7 +67,7 @@
                                                          </padding>
                                                       </Button>
 
-                                                      <GridPane fx:id="RobotBasePanel">
+                                                      <GridPane fx:id="RobotBasePanel" minWidth="-Infinity">
                                                         <columnConstraints>
                                                             <ColumnConstraints hgrow="ALWAYS" minWidth="10.0" />
                                                           <ColumnConstraints hgrow="ALWAYS" minWidth="10.0" />
@@ -96,12 +96,7 @@
                                                                   <VBox fx:id="controllersVBox" />
                                                                </children>
                                                             </HBox>
-                                                            <HBox GridPane.columnSpan="2147483647" GridPane.hgrow="ALWAYS" GridPane.rowIndex="4">
-                                                               <children>
-                                                                  <VBox fx:id="capabilitiesVBox" HBox.hgrow="ALWAYS" />
-                                                                  <VBox fx:id="controllerConsumedBox" HBox.hgrow="ALWAYS" />
-                                                               </children>
-                                                            </HBox>
+                                                            <GridPane fx:id="robotFeaturesComparison" GridPane.columnSpan="3" GridPane.hgrow="ALWAYS" GridPane.rowIndex="4" />
                                                             <Label text="%mainwindow.capabilities" textFill="#263d8c" GridPane.rowIndex="3">
                                                                <font>
                                                                   <Font name="System Bold" size="16.0" />

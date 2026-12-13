@@ -1,0 +1,280 @@
+package com.commonwealthrobotics.robot;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.ArrayList;
+import java.io.ByteArrayInputStream;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.ResourceBundle;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.google.gson.Gson;
+import com.neuronrobotics.bowlerstudio.creature.ControllerFeatures;
+
+import javafx.application.Platform;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Label;
+import javafx.scene.layout.AnchorPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.Scene;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+class RobotFeaturesComparisonTest {
+	@BeforeAll
+	static void startFx() {
+		com.sun.javafx.application.PlatformImpl.startup(() -> {});
+		Platform.setImplicitExit(false);
+	}
+
+	@Test
+	void robotInformationTabUsesOneSharedComparisonGrid() throws Exception {
+		NodeList grids = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+				RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm())
+				.getElementsByTagName("GridPane");
+		int matches = 0;
+		for (int i = 0; i < grids.getLength(); i++) {
+			Element grid = (Element) grids.item(i);
+			if (!"robotFeaturesComparison".equals(grid.getAttribute("fx:id")))
+				continue;
+			matches++;
+			Element parentGrid = (Element) grid.getParentNode().getParentNode();
+			assertEquals("RobotBasePanel", parentGrid.getAttribute("fx:id"));
+			assertEquals("4", grid.getAttribute("GridPane.rowIndex"));
+		}
+		assertEquals(1, matches);
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {10, 14, 20})
+	void matchingFeaturesShareRowsAndBlankCellsFillTheSameHeight(int fontPoints) throws Exception {
+		onFx(() -> {
+			GridPane comparison = new GridPane();
+			comparison.setStyle("-fx-font-size: " + fontPoints + "pt;");
+			ControllerFeatures supplied = features("{servoChannels:8,motorChannels:2,analogSensorChannels:8,voltages:[5],batteryPeakWatt:4.44,batteryWattHour:1.48}");
+			ControllerFeatures consumed = features("{servoChannels:3,cameras:1,voltages:[5],batteryPeakWatt:5.12}");
+			RobotFeaturesView.renderSummary(supplied, Arrays.asList(consumed), comparison);
+			Scene scene = new Scene(comparison, 620, 900);
+			scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			comparison.applyCss();
+			comparison.resize(620, 900);
+			comparison.layout();
+			int rows = 0;
+			for (RobotFeaturesView.Feature feature : RobotFeaturesView.Feature.values()) {
+				List<Node> cells = cells(comparison, feature);
+				if (!feature.isPresent(supplied) && !feature.isPresent(consumed)) {
+					assertTrue(cells.isEmpty());
+					continue;
+				}
+				rows++;
+				assertEquals(2, cells.size(), feature.name());
+				Node left = cells.get(0);
+				Node right = cells.get(1);
+				assertEquals(0, GridPane.getColumnIndex(left));
+				assertEquals(1, GridPane.getColumnIndex(right));
+				assertEquals(GridPane.getRowIndex(left), GridPane.getRowIndex(right));
+				assertEquals(left.getBoundsInParent().getMinY(), right.getBoundsInParent().getMinY(), 1e-9, feature.name());
+				assertEquals(left.getBoundsInParent().getHeight(), right.getBoundsInParent().getHeight(), 1e-9, feature.name());
+				assertTrue(right.getBoundsInParent().getHeight() > 0);
+				assertEquals(!feature.isPresent(supplied), left.getStyleClass().contains("robot-feature-placeholder"));
+				assertEquals(!feature.isPresent(consumed), right.getStyleClass().contains("robot-feature-placeholder"));
+				for (Node cell : cells) {
+					if (cell.getStyleClass().contains("robot-feature-placeholder")) {
+						assertTrue(((Region) cell).getChildrenUnmodifiable().isEmpty());
+						assertNull(((Region) cell).getBackground());
+						assertTrue(cell.isManaged());
+						assertTrue(cell.isMouseTransparent());
+					}
+				}
+			}
+			assertEquals(7, rows);
+		});
+	}
+
+	@Test
+	void noConsumptionKeepsBlankComparisonColumnAndRebuildReplacesOldRows() throws Exception {
+		onFx(() -> {
+			GridPane comparison = new GridPane();
+			ControllerFeatures supplied = features("{servoChannels:8,motorChannels:2}");
+			RobotFeaturesView.renderSummary(supplied, Collections.<ControllerFeatures>emptyList(), comparison);
+			assertTrue(comparison.isVisible());
+			assertTrue(comparison.isManaged());
+			assertEquals(6, comparison.getChildren().size());
+			for (RobotFeaturesView.Feature feature : Arrays.asList(RobotFeaturesView.Feature.SERVOS, RobotFeaturesView.Feature.MOTORS))
+				assertTrue(cells(comparison, feature).get(1).getStyleClass().contains("robot-feature-placeholder"));
+			RobotFeaturesView.renderSummary(supplied, Arrays.asList(features("{motorChannels:1}")), comparison);
+			assertEquals(6, comparison.getChildren().size());
+			assertFalse(cells(comparison, RobotFeaturesView.Feature.MOTORS).get(1).getStyleClass().contains("robot-feature-placeholder"));
+			RobotFeaturesView.renderSummary(new ControllerFeatures(), Collections.<ControllerFeatures>emptyList(), comparison);
+			assertFalse(comparison.isVisible());
+			assertFalse(comparison.isManaged());
+		});
+	}
+
+	@Test
+	void hoverFeatureListsStillOmitEmptyRows() throws Exception {
+		onFx(() -> {
+			VBox provided = new VBox();
+			VBox consumed = new VBox();
+			ControllerFeatures supplied = features("{servoChannels:8,motorChannels:2}");
+			RobotFeaturesView.render(supplied, features("{servoChannels:1}"), supplied, provided, consumed);
+			assertEquals(2, provided.getChildren().size());
+			assertEquals(1, consumed.getChildren().size());
+			assertEquals(RobotFeaturesView.Feature.SERVOS, consumed.getChildren().get(0).getUserData());
+		});
+	}
+
+	@Test
+	void exhaustedProvidedValuesAreMarkedForThemeStylingAndClearWhenCapacityReturns() throws Exception {
+		onFx(() -> {
+			GridPane comparison = new GridPane();
+			for (RobotFeaturesView.Feature feature : RobotFeaturesView.Feature.values()) {
+				if (feature == RobotFeaturesView.Feature.VOLTAGE)
+					continue;
+				ControllerFeatures supplied = features("{" + feature.cssName + ":2}");
+				for (int used : new int[] {1, 2, 3, 1, 0}) {
+					RobotFeaturesView.renderSummary(supplied, Arrays.asList(features("{" + feature.cssName + ":" + used + "}")), comparison);
+					List<Node> pair = cells(comparison, feature);
+					assertEquals(used >= 2, pair.get(0).getStyleClass().contains("robot-feature-fully-consumed"), feature.name());
+					assertFalse(pair.get(1).getStyleClass().contains("robot-feature-fully-consumed"));
+					assertTrue(pair.get(0).getStyle().isEmpty(), "The theme supplies the color");
+				}
+			}
+			ControllerFeatures voltage = features("{voltages:[5]}");
+			RobotFeaturesView.renderSummary(voltage, Arrays.asList(voltage), comparison);
+			assertFalse(cells(comparison, RobotFeaturesView.Feature.VOLTAGE).get(0).getStyleClass().contains("robot-feature-fully-consumed"));
+		});
+	}
+
+	@Test
+	void themeControlsTheExhaustedProvidedTextColor() throws Exception {
+		onFx(() -> {
+			GridPane comparison = new GridPane();
+			ControllerFeatures supplied = features("{servoChannels:8}");
+			RobotFeaturesView.renderSummary(supplied, Arrays.asList(supplied), comparison);
+			Scene scene = new Scene(comparison, 500, 200);
+			scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			comparison.applyCss();
+			List<Node> pair = cells(comparison, RobotFeaturesView.Feature.SERVOS);
+			HBox provided = (HBox) pair.get(0);
+			HBox consumed = (HBox) pair.get(1);
+			assertNotNull(provided.getBackground());
+			Label providedText = (Label) provided.getChildren().get(1);
+			Label consumedText = (Label) consumed.getChildren().get(1);
+			assertNotEquals(consumedText.getTextFill(), providedText.getTextFill());
+			assertTrue(providedText.getStyle().isEmpty());
+		});
+	}
+
+	@Test
+	void mainPanelContentForcesRobotLabWideEnoughForItsLabels() throws Exception {
+		FutureTask<Void> task = new FutureTask<>(() -> {
+			FXMLLoader loader = loadRobotLabHolder();
+			AnchorPane holder = loader.getRoot();
+			GridPane comparison = (GridPane) loader.getNamespace().get("robotFeaturesComparison");
+			VBox mainPanel = (VBox) loader.getNamespace().get("baseRobotBox");
+			mainPanel.getChildren().remove(loader.getNamespace().get("makeRobotButton"));
+			StringBuilder json = new StringBuilder("{");
+			for (RobotFeaturesView.Feature feature : RobotFeaturesView.Feature.values()) {
+				if (json.length() > 1)
+					json.append(',');
+				json.append(feature.cssName).append(':').append(feature == RobotFeaturesView.Feature.VOLTAGE ? "[5]" : "2");
+			}
+			ControllerFeatures all = features(json.append('}').toString());
+			RobotFeaturesView.renderSummary(all, Arrays.asList(all), comparison);
+			HBox window = new HBox(holder, new Region());
+			Scene scene = new Scene(window, 300, 700);
+			scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			for (int fontPoints : new int[] {10, 14, 20}) {
+				window.setStyle("-fx-font-size: " + fontPoints + "pt;");
+				window.applyCss();
+				window.resize(300, 700);
+				window.layout();
+				assertTrue(holder.getWidth() >= comparison.prefWidth(-1), "RobotLab must honor the comparison width");
+				assertTrue(comparison.getWidth() >= comparison.prefWidth(-1));
+				assertLabelsFit(comparison);
+			}
+			return null;
+		});
+		Platform.runLater(task);
+		task.get(30, TimeUnit.SECONDS);
+	}
+
+	private static void assertLabelsFit(Node node) {
+		if (node instanceof Label) {
+			Label label = (Label) node;
+			assertTrue(label.getWidth() + 1 >= label.prefWidth(-1), "Label must fit: " + label.getText());
+		}
+		if (node instanceof Parent)
+			for (Node child : ((Parent) node).getChildrenUnmodifiable())
+				assertLabelsFit(child);
+	}
+
+	private static FXMLLoader loadRobotLabHolder() throws Exception {
+		NodeList panes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+				RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm()).getElementsByTagName("AnchorPane");
+		Element holder = null;
+		for (int i = 0; i < panes.getLength(); i++) {
+			Element pane = (Element) panes.item(i);
+			if ("RobotLabHolder".equals(pane.getAttribute("fx:id")))
+				holder = pane;
+		}
+		assertNotNull(holder);
+		holder.setAttribute("xmlns:fx", "http://javafx.com/fxml/1");
+		NodeList buttons = holder.getElementsByTagName("Button");
+		for (int i = 0; i < buttons.getLength(); i++)
+			((Element) buttons.item(i)).removeAttribute("onAction");
+		Transformer transformer = TransformerFactory.newInstance().newTransformer();
+		transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
+		StringWriter markup = new StringWriter();
+		transformer.transform(new DOMSource(holder), new StreamResult(markup));
+		String imports = "<?import java.lang.String?><?import javafx.scene.control.*?><?import javafx.scene.layout.*?>"
+				+ "<?import javafx.geometry.Insets?><?import javafx.scene.text.Font?><?import javafx.scene.image.ImageView?>";
+		FXMLLoader loader = new FXMLLoader();
+		loader.setResources(ResourceBundle.getBundle("lang.Messages", Locale.ENGLISH));
+		loader.load(new ByteArrayInputStream((imports + markup).getBytes(StandardCharsets.UTF_8)));
+		return loader;
+	}
+
+	private static List<Node> cells(GridPane comparison, RobotFeaturesView.Feature feature) {
+		List<Node> cells = new ArrayList<>();
+		for (Node node : comparison.getChildren())
+			if (node.getUserData() == feature)
+				cells.add(node);
+		return cells;
+	}
+
+	private static ControllerFeatures features(String json) {
+		return new Gson().fromJson(json, ControllerFeatures.class);
+	}
+
+	private static void onFx(Runnable action) throws Exception {
+		FutureTask<Void> task = new FutureTask<>(action, null);
+		Platform.runLater(task);
+		task.get(30, TimeUnit.SECONDS);
+	}
+}
