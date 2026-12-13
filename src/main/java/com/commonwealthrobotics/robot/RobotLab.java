@@ -4,14 +4,12 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 import org.eclipse.jgit.api.errors.GitAPIException;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.RulerManager;
-import com.commonwealthrobotics.TimelineManager;
 import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.ControlSprites;
 import com.commonwealthrobotics.controls.SelectionSession;
@@ -34,16 +32,11 @@ import eu.mihosoft.vrl.v3d.CSG;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
-import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
-import javafx.scene.control.Tooltip;
 import javafx.scene.control.TextInputControl;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.layout.GridPane;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.transform.Affine;
 
@@ -60,14 +53,11 @@ public class RobotLab {
 	private Tab advancedTab;
 	private GridPane robotBasePanel;
 	private GridPane controllerGrid;
-	private GridPane controllerFeaturesGrid;
 	private ArrayList<ControllerOption> controllers = null;
 	private ArrayList<LimbOption> limbOptions = null;
 	private WorkplaneManager workplane;
 	private VBox controllersVBox;
 	private VBox capabilitiesVBox;
-	private VBox optionProvide;
-	private VBox optionsConsume;
 	private GridPane wheelOptionGrid;
 	private GridPane legsOptionGrid;
 	private GridPane armsOptionGrid;
@@ -76,6 +66,8 @@ public class RobotLab {
 	private boolean limmbsLoaded;
 	private LimbControlManager manager;
 	private boolean updating;
+	private final List<RobotOptionTile> optionTiles = new ArrayList<>();
+	private final RobotOptionPreview optionPreview;
 
 	public RobotLab(SelectionSession session, ActiveProject ap, VBox baseRobotBox, Button makeRobotButton,
 			TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab advancedTab, GridPane robotBasePanel,
@@ -91,12 +83,10 @@ public class RobotLab {
 		this.bodyTab = bodyTab;
 		this.headTab = headTab;
 		this.controllerConsumedBox = controllerConsumedBox;
-		this.optionProvide = optionProvide;
-		this.optionsConsume = optionsConsume;
 		this.advancedTab = advancedTab;
 		this.robotBasePanel = robotBasePanel;
 		this.controllerGrid = controllerGrid;
-		this.controllerFeaturesGrid = controllerFeaturesGrid;
+		optionPreview = new RobotOptionPreview(controllerFeaturesGrid, optionProvide, optionsConsume);
 		this.workplane = workplane;
 		this.controllersVBox = controllersVBox;
 		this.capabilitiesVBox = capabilitiesVBox;
@@ -180,7 +170,7 @@ public class RobotLab {
 			controllerConsumedBox.getChildren().clear();
 			if (builder == null) {
 				controllersVBox.getChildren().add(new Label("No Builder"));
-
+				refreshOptions();
 				return;
 			}
 
@@ -191,11 +181,13 @@ public class RobotLab {
 			} else {
 				ControllerFeatures combined = new ControllerFeatures();
 				ControllerFeatures consumed = new ControllerFeatures();
+				List<ControllerFeatures> requirements = new ArrayList<>();
 				int num = 1;
 				for (AddRobotController ac : controllers2) {
 					ControllerOption controller = ac.getController();
 					combined.add(controller.getProvides());
 					consumed.add(controller.getConsumes());
+					requirements.add(RobotFeaturesView.orEmpty(controller.getConsumes()));
 					controllersVBox.getChildren().add(new Label(num + " " + controller.getType()));
 					num++;
 				}
@@ -203,99 +195,31 @@ public class RobotLab {
 					LimbOption controller = c.getLimbOption();
 					combined.add(controller.getProvides());
 					consumed.add(controller.getConsumes());
+					requirements.add(RobotFeaturesView.orEmpty(controller.getConsumes()));
 				}
 
-				setFunctionalityToList(combined, consumed, capabilitiesVBox, controllerConsumedBox);
+				RobotFeaturesView.renderSummary(combined, requirements, capabilitiesVBox, controllerConsumedBox);
+				capabilitiesVBox.getChildren().add(0, new Label("Provided"));
+				controllerConsumedBox.getChildren().add(0, new Label("Consumed"));
+				controllersVBox.getChildren().add(RobotFeaturesView.powerWarning(combined, consumed));
 			}
-
+			refreshOptions();
 		});
 
 	}
 
-	private void setFunctionalityToList(ControllerFeatures provided, ControllerFeatures consumed, VBox provide,
-			VBox consume) {
-		if (provided == null)
-			provided = new ControllerFeatures();
-		if (consumed == null)
-			consumed = new ControllerFeatures();
-
-		// vexV5Motors += f.vexV5Motors;
-		makeLine("vexV5Motors", provided.getVexV5Motors(), consumed.getVexV5Motors(), provide, consume);
-		// hiwonderBus += f.hiwonderBus;
-		makeLine("hiwonderBus", provided.getHiwonderBus(), consumed.getHiwonderBus(), provide, consume);
-		// dynamixelBus += f.dynamixelBus;
-		makeLine("dynamixelBus", provided.getDynamixelBus(), consumed.getDynamixelBus(), provide, consume);
-		// steppers += f.steppers;
-		makeLine("steppers", provided.getSteppers(), consumed.getSteppers(), provide, consume);
-		// servoChannels+=f.servoChannels;
-		makeLine("Servos", provided.getServoChannels(), consumed.getServoChannels(), provide, consume);
-		// motorChannels+=f.motorChannels;
-		makeLine("Motors", provided.getMotorChannels(), consumed.getMotorChannels(), provide, consume);
-		// analogSensorChannels+=f.analogSensorChannels;
-		makeLine("Analog", provided.getAnalogSensorChannels(), consumed.getAnalogSensorChannels(), provide, consume);
-		// digitalSensorChannels+=f.digitalSensorChannels;
-		makeLine("Digital", provided.getDigitalSensorChannels(), consumed.getDigitalSensorChannels(), provide, consume);
-		// cameras+=f.cameras;
-		makeLine("Camera", provided.getCameras(), consumed.getCameras(), provide, consume);
-		// inertialSensors+=f.inertialSensors;
-		makeLine("Inertial", provided.getInertialSensors(), consumed.getInertialSensors(), provide, consume);
-		// distanceSensors+=f.distanceSensors;
-		makeLine("Distance", provided.getDistanceSensors(), consumed.getDistanceSensors(), provide, consume);
-		// pointCloudSensors+=f.pointCloudSensors;
-		makeLine("Point Cloud", provided.getPointCloudSensors(), consumed.getPointCloudSensors(), provide, consume);
-		// getBatteryVoltage().addAll(f.getBatteryVoltage());
-		for (Double d : provided.getBatteryVoltage()) {
-			makeVoltage("+Rail ", d, "volts", provide);
-		}
-		// batteryPeakWatt+=f.batteryPeakWatt;
-		makeVoltage("+Peak W ", provided.getBatteryPeakWatts(), "W", provide);
-		// batteryWattHour+=f.batteryWattHour;
-		makeVoltage("+Capacity ", provided.getBatteryWattHours(), "W-H", provide);
-		for (Double d : consumed.getBatteryVoltage()) {
-			makeVoltage("-Rail ", d, "volts", consume);
-		}
-		// batteryPeakWatt+=f.batteryPeakWatt;
-		makeVoltage("-Peak W ", consumed.getBatteryPeakWatts(), "W", consume);
-		// batteryWattHour+=f.batteryWattHour;
-		makeVoltage("-Capacity ", consumed.getBatteryWattHours(), "W-H", consume);
+	private void refreshOptions() {
+		for (RobotOptionTile tile : optionTiles)
+			tile.refresh();
+		optionPreview.refresh();
 	}
 
-	private void makeVoltage(String l, double has, String type, VBox provide) {
-		if (has == 0)
-			return;
-		HBox line = new HBox(10);
-		Label label = new Label(l);
-		label.setPrefWidth(80);
-		line.getChildren().add(label);
-		Label numHave = new Label(String.format(Locale.US, "%.2f", has));
-		numHave.setPrefWidth(60);
-		line.getChildren().add(numHave);
-		Label used = new Label(type);
-		used.setPrefWidth(60);
-		line.getChildren().add(used);
-		provide.getChildren().add(line);
+	private ControllerFeatures availableFeatures() {
+		return builder == null ? new ControllerFeatures() : builder.getCapibilities();
 	}
 
-	private void makeLine(String l, int has, int usednum, VBox provide, VBox consume) {
-		if (has == 0 && usednum == 0)
-			return;
-		HBox line = new HBox(10);
-		Label label = new Label("+" + l);
-		label.setPrefWidth(80);
-		line.getChildren().add(label);
-		Label numHave = new Label(has + "");
-		numHave.setPrefWidth(60);
-		line.getChildren().add(numHave);
-
-		provide.getChildren().add(line);
-		line = new HBox(10);
-		Label used = new Label("-" + l);
-		used.setPrefWidth(80);
-		line.getChildren().add(used);
-		Label num = new Label(usednum + "");
-		num.setPrefWidth(60);
-		line.getChildren().add(num);
-		consume.getChildren().add(line);
+	private ControllerFeatures availableForController(ControllerOption option) {
+		return availableFeatures().add(option.getProvides());
 	}
 
 	private void searchForBuilder() {
@@ -429,35 +353,11 @@ public class RobotLab {
 			com.neuronrobotics.sdk.common.Log.error(e);
 		}
 		BowlerStudio.runLater(() -> {
-			Tooltip hover = new Tooltip(o.getName() + " " + o.getType());
-			Button button = new Button(o.getName());
-			button.setTooltip(hover);
-			button.getStyleClass().add("image-button");
-			button.setOnMouseEntered(event -> {
-				optionProvide.getChildren().clear();
-				optionsConsume.getChildren().clear();
-				setFunctionalityToList(o.getProvides(), o.getConsumes(), optionProvide, optionsConsume);
-			});
-
-			// Action when mouse exits the button
-			button.setOnMouseExited(event -> {
-				optionProvide.getChildren().clear();
-				optionsConsume.getChildren().clear();
-			});
-			armsOptionGrid2.add(button, col, row);
-			Image thumb = o.getImage();
-			ImageView tIv = new ImageView(TimelineManager.resizeImage(thumb, 60, 60, 0));
-			ImageView toolimage = new ImageView(thumb);
-
-			toolimage.setFitHeight(300);
-			toolimage.setFitWidth(300);
-			hover.setGraphic(toolimage);
-			hover.setContentDisplay(ContentDisplay.TOP);
-			// tIv.setFitHeight(50);
-			// tIv.setFitWidth(50);
-			button.setGraphic(tIv);
-			button.setOnMousePressed(ev -> {
+			RobotOptionTile tile = new RobotOptionTile(o.getName(), o.getImage(), o.getProvides(), o.getConsumes(),
+					this::availableFeatures, optionPreview, () -> {
 				session.submit(() -> {
+					if (!RobotFeaturesView.canAdd(availableFeatures(), o.getConsumes()))
+						return;
 					CSG indicator = o.getIndicator();
 					session.setMode(SpriteDisplayMode.PLACING);
 					workplane.setIndicator(indicator, new Affine());
@@ -496,41 +396,19 @@ public class RobotLab {
 				});
 				session.setKeyBindingFocus();
 			});
+			optionTiles.add(tile);
+			armsOptionGrid2.add(tile, col, row);
 		});
 	}
 
-	private void setupAddControllerButton(ControllerOption o, int col, int row) {
+	private void setupAddControllerButton(ControllerOption o, int row, int col) {
 		o.build(ap.get());
 		BowlerStudio.runLater(() -> {
-			Tooltip hover = new Tooltip(o.getType());
-			Button button = new Button();
-			button.setTooltip(hover);
-			button.getStyleClass().add("image-button");
-			button.setOnMouseEntered(event -> {
-				optionProvide.getChildren().clear();
-				optionsConsume.getChildren().clear();
-				setFunctionalityToList(o.getProvides(), o.getConsumes(), optionProvide, optionsConsume);
-			});
-
-			// Action when mouse exits the button
-			button.setOnMouseExited(event -> {
-				optionProvide.getChildren().clear();
-				optionsConsume.getChildren().clear();
-			});
-			controllerGrid.add(button, col, row);
-			Image thumb = o.getImage();
-			ImageView tIv = new ImageView(TimelineManager.resizeImage(thumb, 60, 60, 0));
-			ImageView toolimage = new ImageView(thumb);
-
-			toolimage.setFitHeight(300);
-			toolimage.setFitWidth(300);
-			hover.setGraphic(toolimage);
-			hover.setContentDisplay(ContentDisplay.TOP);
-			// tIv.setFitHeight(50);
-			// tIv.setFitWidth(50);
-			button.setGraphic(tIv);
-			button.setOnMousePressed(ev -> {
+			RobotOptionTile tile = new RobotOptionTile(o.getType(), o.getImage(), o.getProvides(), o.getConsumes(),
+					() -> availableForController(o), optionPreview, () -> {
 				session.submit(() -> {
+					if (!RobotFeaturesView.canAdd(availableForController(o), o.getConsumes()))
+						return;
 					CSG indicator = o.getIndicator();
 					session.setMode(SpriteDisplayMode.PLACING);
 					workplane.setIndicator(indicator, new Affine());
@@ -568,6 +446,8 @@ public class RobotLab {
 				});
 				session.setKeyBindingFocus();
 			});
+			optionTiles.add(tile);
+			controllerGrid.add(tile, col, row);
 		});
 	}
 

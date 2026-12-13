@@ -117,10 +117,11 @@ public class LimbControlManager {
 
 				session.beginLimbMove();
 				TransformNR baseAtStartTF = mod.getBase().copy();
-				// com.neuronrobotics.sdk.common.Log.debug("from "+base2.toSimpleString());
-				RotationNR nr = baseAtStartTF.getRotation();
-				TransformNR rotOnly = new TransformNR(nr);
-				TransformNR tf = toUpdate.times(rotOnly);
+				TransformNR parentRotation = new TransformNR(limb.getFiducialToGlobalTransform().getRotation());
+				TransformNR workplaneRotation = new TransformNR(ap.get().getWorkplane().getRotation());
+				TransformNR workplaneInParent = parentRotation.inverse().times(workplaneRotation);
+				TransformNR tf = workplaneInParent.times(toUpdate).times(workplaneInParent.inverse())
+						.times(new TransformNR(baseAtStartTF.getRotation()));
 				baseAtStartTF.setRotation(tf.getRotation());
 				mod.setBase(baseAtStartTF);
 				// com.neuronrobotics.sdk.common.Log.debug("Moving "+tf.toSimpleString());

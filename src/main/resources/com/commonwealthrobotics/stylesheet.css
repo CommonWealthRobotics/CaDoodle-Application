@@ -927,3 +927,70 @@
 .nav-cube-corner-hover {
     -fx-text-fill: #cc0000; 
 }
+
+/* Robot controller capabilities; Region backgrounds retain crisp icon proportions. */
+.robot-feature-panel {
+    -fx-spacing: 6px;
+    -fx-padding: 6px;
+}
+.robot-feature-row {
+    -fx-alignment: center-left;
+    -fx-spacing: 8px;
+    -fx-padding: 2px 0;
+}
+.robot-feature-icon, .robot-feature-unavailable-mark {
+    -fx-min-width: 18px;
+    -fx-pref-width: 18px;
+    -fx-max-width: 18px;
+    -fx-min-height: 18px;
+    -fx-pref-height: 18px;
+    -fx-max-height: 18px;
+    -fx-background-color: transparent;
+    -fx-background-repeat: no-repeat;
+    -fx-background-position: center;
+    -fx-background-size: contain;
+}
+.robot-feature-icon.feature-servoChannels { -fx-background-image: url("light/robot-features/servoChannels.png"); }
+.robot-feature-icon.feature-vexV5Motors { -fx-background-image: url("light/robot-features/vexV5Motors.png"); }
+.robot-feature-icon.feature-hiwonderBus { -fx-background-image: url("light/robot-features/hiwonderBus.png"); }
+.robot-feature-icon.feature-dynamixelBus { -fx-background-image: url("light/robot-features/dynamixelBus.png"); }
+.robot-feature-icon.feature-steppers { -fx-background-image: url("light/robot-features/steppers.png"); }
+.robot-feature-icon.feature-motorChannels { -fx-background-image: url("light/robot-features/motorChannels.png"); }
+.robot-feature-icon.feature-analogSensorChannels { -fx-background-image: url("light/robot-features/analogSensorChannels.png"); }
+.robot-feature-icon.feature-cameras { -fx-background-image: url("light/robot-features/cameras.png"); }
+.robot-feature-icon.feature-digitalSensorChannels { -fx-background-image: url("light/robot-features/digitalSensorChannels.png"); }
+.robot-feature-icon.feature-inertialSensors { -fx-background-image: url("light/robot-features/inertialSensors.png"); }
+.robot-feature-icon.feature-distanceSensors { -fx-background-image: url("light/robot-features/distanceSensors.png"); }
+.robot-feature-icon.feature-pointCloudSensors { -fx-background-image: url("light/robot-features/pointCloudSensors.png"); }
+.robot-feature-icon.feature-voltages { -fx-background-image: url("light/robot-features/voltages.png"); }
+.robot-feature-icon.feature-batteryPeakWatt { -fx-background-image: url("light/robot-features/batteryPeakWatt.png"); }
+.robot-feature-icon.feature-batteryWattHour { -fx-background-image: url("light/robot-features/batteryWattHour.png"); }
+.robot-feature-unavailable-mark { -fx-background-image: url("light/robot-features/unavailable.png"); }
+.robot-feature-warning, .robot-feature-warning .label {
+    -fx-text-fill: #a51c14;
+    -fx-font-weight: bold;
+    -fx-wrap-text: true;
+}
+.robot-feature-preview {
+    -fx-opacity: 1;
+}
+
+.robot-option-tile {
+    -fx-alignment: top-center;
+    -fx-spacing: 4px;
+    -fx-padding: 4px;
+}
+.robot-option-name {
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+    -fx-wrap-text: true;
+}
+.robot-feature-badges {
+    -fx-alignment: center;
+    -fx-hgap: 4px;
+    -fx-vgap: 3px;
+}
+
+.robot-option-button {
+    -fx-min-height: 76px;
+}
