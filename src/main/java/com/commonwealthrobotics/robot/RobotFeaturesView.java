@@ -167,11 +167,20 @@ final class RobotFeaturesView {
 			boolean hardwareSupported) {
 		PlacementStatus status = !hardwareSupported ? PlacementStatus.HARDWARE_UNAVAILABLE
 				: !available.checkPower(needs) ? PlacementStatus.POWER_WARNING : PlacementStatus.READY;
-		String message = switch (status) {
-			case HARDWARE_UNAVAILABLE -> RobotText.text("robot.placement.blocked");
-			case POWER_WARNING -> RobotText.text("robot.placement.powerWarning");
-			case READY -> "";
-		};
+		String message;
+		switch (status) {
+		case HARDWARE_UNAVAILABLE:
+			message = RobotText.text("robot.placement.blocked");
+			break;
+		case POWER_WARNING:
+			message = RobotText.text("robot.placement.powerWarning");
+			break;
+		case READY:
+			message = "";
+			break;
+		default:
+			throw new AssertionError(status);
+		}
 		Label warning = new Label(message);
 		warning.setUserData(status);
 		warning.getStyleClass().addAll("robot-feature-warning", "robot-placement-status");

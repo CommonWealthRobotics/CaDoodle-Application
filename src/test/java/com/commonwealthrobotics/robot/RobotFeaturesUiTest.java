@@ -3,6 +3,8 @@ package com.commonwealthrobotics.robot;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -26,17 +28,20 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.RowConstraints;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 class RobotFeaturesUiTest {
-	private static final List<String> FEATURES = List.of("servoChannels", "vexV5Motors", "hiwonderBus",
+	private static final List<String> FEATURES = Arrays.asList("servoChannels", "vexV5Motors", "hiwonderBus",
 			"dynamixelBus", "steppers", "motorChannels", "analogSensorChannels", "cameras",
 			"digitalSensorChannels", "inertialSensors", "distanceSensors", "pointCloudSensors",
 			"voltages", "batteryPeakWatt", "batteryWattHour");
@@ -55,10 +60,10 @@ class RobotFeaturesUiTest {
 			VBox consumed = new VBox();
 			ControllerFeatures supply = features("{voltages:[5]}");
 			RobotFeaturesView.renderSummary(supply,
-					List.of(features("{voltages:[5]}"), features("{voltages:[12]}")), provided, consumed);
+					Arrays.asList(features("{voltages:[5]}"), features("{voltages:[12]}")), provided, consumed);
 			assertEquals(1, nodes(consumed, CROSS).size());
 			RobotFeaturesView.renderSummary(supply,
-					List.of(features("{voltages:[5]}"), features("{voltages:[12,5]}")), provided, consumed);
+					Arrays.asList(features("{voltages:[5]}"), features("{voltages:[12,5]}")), provided, consumed);
 			assertEquals(0, nodes(consumed, CROSS).size());
 		});
 	}
@@ -97,11 +102,11 @@ class RobotFeaturesUiTest {
 			Fixture f = new Fixture(all, all, () -> all);
 			enter(f.tile);
 			for (String feature : FEATURES) {
-				for (Node root : List.of(provided, consumed, f.provided, f.consumed, f.tile)) {
+				for (Node root : Arrays.asList(provided, consumed, f.provided, f.consumed, f.tile)) {
 					Node icon = only(root, "feature-" + feature);
 					assertTrue(icon.getStyleClass().contains("robot-feature-icon"));
 					assertNotNull(icon.getAccessibleText());
-					assertFalse(icon.getAccessibleText().isBlank());
+					assertFalse(icon.getAccessibleText().trim().isEmpty());
 				}
 			}
 			assertEquals(0, nodes(f.grid, CROSS).size());
@@ -142,13 +147,13 @@ class RobotFeaturesUiTest {
 			ControllerFeatures needs = features("{\"voltages\":[5,12]}");
 			AtomicReference<ControllerFeatures> available = new AtomicReference<>(features("{}"));
 			Fixture f = new Fixture(features("{}"), needs, available::get);
-			for (String json : List.of("{}", "{\"voltages\":[24]}")) {
+			for (String json : Arrays.asList("{}", "{\"voltages\":[24]}")) {
 				available.set(features(json));
 				f.button.fire();
 				assertEquals(0, f.activations.get());
 				assertEquals(1, nodes(f.consumed, CROSS).size());
 			}
-			for (int voltage : List.of(5, 12)) {
+			for (int voltage : Arrays.asList(5, 12)) {
 				available.set(features("{\"voltages\":[" + voltage + "]}"));
 				enter(f.tile);
 				assertEquals(0, nodes(f.consumed, CROSS).size());
@@ -170,10 +175,9 @@ class RobotFeaturesUiTest {
 			assertEquals(0, nodes(f.grid, CROSS).size());
 			assertEquals(1, nodes(f.consumed, "robot-feature-warning").size());
 			assertEquals(1, nodes(f.tile, "robot-feature-warning").size());
-			Label warning = (Label) only(previewImage(f).getParent(), "robot-feature-warning");
-			List<Node> footerChildren = previewImage(f).getParent().getChildrenUnmodifiable();
-			assertSame(warning, footerChildren.get(footerChildren.size() - 1));
-			assertTrue(footerChildren.indexOf(previewImage(f)) < footerChildren.indexOf(warning));
+			Label warning = (Label) only(f.grid, "robot-placement-status");
+			assertTrue(GridPane.getRowIndex(warning.getParent()) > GridPane.getRowIndex(previewImage(f)));
+			assertEquals(RobotFeaturesView.PlacementStatus.POWER_WARNING, warning.getUserData());
 			assertTrue(warning.isVisible());
 			assertTrue(warning.isManaged());
 			assertFalse(f.button.isDisabled());
@@ -183,9 +187,106 @@ class RobotFeaturesUiTest {
 			f.preview.refresh();
 			assertEquals(0, nodes(f.consumed, "robot-feature-warning").size());
 			assertEquals(0, nodes(f.tile, "robot-feature-warning").size());
-			warning = (Label) only(previewImage(f).getParent(), "robot-feature-warning");
+			warning = (Label) only(f.grid, "robot-placement-status");
 			assertFalse(warning.isVisible());
 			assertFalse(warning.isManaged());
+		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{servoChannels:1}", "{voltages:[12]}" })
+	void hardwareShortfallsAlwaysSayPlacementIsBlockedEvenWithInsufficientPower(String requirement) throws Exception {
+		onFx(() -> {
+			ControllerFeatures needs = features(requirement);
+			needs.add(features("{batteryPeakWatt:5}"));
+			Fixture f = new Fixture(features("{}"), needs, () -> features("{}"));
+			enter(f.tile);
+			Label status = (Label) only(f.grid, "robot-placement-status");
+			assertEquals(RobotFeaturesView.PlacementStatus.HARDWARE_UNAVAILABLE, status.getUserData());
+			assertEquals(RobotText.text("robot.placement.blocked"), status.getText());
+			assertTrue(status.isVisible());
+			f.button.fire();
+			assertEquals(0, f.activations.get());
+		});
+	}
+
+	@Test
+	void absentFeatureColumnsAndTheirHeadingsDoNotOccupyLayoutSpace() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture(features("{}"), features("{servoChannels:1}"), () -> features("{servoChannels:8}"));
+			enter(f.tile);
+			assertFalse(f.provided.isManaged());
+			assertFalse(only(f.grid, "robot-provided-heading").isManaged());
+			assertTrue(f.consumed.isManaged());
+			assertEquals(0, GridPane.getColumnIndex(f.consumed));
+			assertEquals(1, GridPane.getColumnIndex(previewImage(f)));
+			assertEquals(2, f.grid.getColumnConstraints().size());
+			RobotOptionTile supplyOnly = new RobotOptionTile("Supply", f.image, features("{servoChannels:8}"),
+					features("{}"), () -> features("{}"), f.preview, () -> {});
+			enter(supplyOnly);
+			assertTrue(f.provided.isManaged());
+			assertFalse(f.consumed.isManaged());
+			assertFalse(only(f.grid, "robot-consumed-heading").isManaged());
+			assertEquals(0, GridPane.getColumnIndex(f.provided));
+			assertEquals(1, GridPane.getColumnIndex(previewImage(f)));
+			RobotOptionTile neither = new RobotOptionTile("Empty", f.image, features("{}"), features("{}"),
+					() -> features("{}"), f.preview, () -> {});
+			enter(neither);
+			assertFalse(f.provided.isManaged());
+			assertFalse(f.consumed.isManaged());
+			assertEquals(0, GridPane.getColumnIndex(previewImage(f)));
+			assertEquals(1, f.grid.getColumnConstraints().size());
+		});
+	}
+
+	@Test
+	void sparePaneHeightDoesNotCreateAGapBeforePlacementWarning() throws Exception {
+		onFx(() -> {
+			GridPane grid = new GridPane();
+			grid.setVgap(6);
+			RowConstraints header = new RowConstraints();
+			RowConstraints growingFeatures = new RowConstraints();
+			growingFeatures.setVgrow(Priority.ALWAYS);
+			grid.getRowConstraints().addAll(header, growingFeatures);
+			VBox provided = new VBox();
+			VBox consumed = new VBox();
+			grid.add(provided, 0, 1);
+			grid.add(consumed, 1, 1);
+			RobotOptionPreview preview = new RobotOptionPreview(grid, provided, consumed);
+			RobotOptionTile tile = new RobotOptionTile("Wheel", new WritableImage(100, 100), features("{}"),
+					features("{servoChannels:1,batteryPeakWatt:2}"), () -> features("{servoChannels:1}"), preview, () -> {});
+			ScrollPane scroll = new ScrollPane(grid);
+			scroll.setFitToWidth(true);
+			scroll.setFitToHeight(true);
+			Scene scene = new Scene(scroll, 380, 600);
+			scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			tile.showPreview();
+			scroll.applyCss();
+			scroll.resize(380, 600);
+			scroll.layout();
+			grid.layout();
+			ImageView image = (ImageView) only(grid, "robot-feature-preview");
+			Node lastRow = consumed.getChildren().get(consumed.getChildren().size() - 1);
+			double contentBottom = Math.max(image.localToScene(image.getLayoutBounds()).getMaxY(),
+					lastRow.localToScene(lastRow.getLayoutBounds()).getMaxY());
+			Label warning = (Label) only(grid, "robot-placement-status");
+			double gap = warning.localToScene(warning.getLayoutBounds()).getMinY() - contentBottom;
+			assertTrue(gap >= 0, "The warning must not overlap the feature content or image");
+			assertTrue(gap <= grid.getVgap() + consumed.getPadding().getBottom() + 1,
+					"Unused height belongs below the warning, not between it and the features: " + gap);
+		});
+	}
+
+	@Test
+	void configuredLimbNameStaysVerbatimBesideLocalizedTypeCaption() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture(features("{}"), features("{}"), () -> features("{}"));
+			String name = "My Mg92b Leg";
+			String type = RobotText.limbType(com.neuronrobotics.bowlerstudio.creature.LimbType.leg);
+			RobotOptionTile tile = new RobotOptionTile(name, type, f.image, features("{}"), features("{}"),
+					() -> features("{}"), f.preview, () -> {});
+			assertEquals(name, ((Label) only(tile, "robot-option-name")).getText());
+			assertEquals(type, ((Label) only(tile, "robot-option-type")).getText());
 		});
 	}
 
@@ -199,7 +300,7 @@ class RobotFeaturesUiTest {
 				reads.incrementAndGet();
 				return available.get();
 			});
-			for (boolean supported : List.of(false, true, false, true)) {
+			for (boolean supported : Arrays.asList(false, true, false, true)) {
 				available.set(supported ? needs : features("{}"));
 				int before = reads.get();
 				f.button.fire();
@@ -226,7 +327,7 @@ class RobotFeaturesUiTest {
 	}
 
 	@Test
-	void hoverUsesSharedBottomImageAndSeparateNameInsteadOfImageTooltip() throws Exception {
+	void hoverUsesSharedRightImageAndSeparateNameInsteadOfImageTooltip() throws Exception {
 		onFx(() -> {
 			Fixture f = new Fixture(features("{}"), features("{\"cameras\":1}"), () -> features("{}"));
 			Label name = (Label) only(f.tile, "robot-option-name");
@@ -237,10 +338,10 @@ class RobotFeaturesUiTest {
 			enter(f.tile);
 			ImageView image = previewImage(f);
 			assertSame(f.image, image.getImage());
-			Parent footer = image.getParent();
-			assertSame(f.grid, footer.getParent());
-			assertTrue(GridPane.getRowIndex(footer) > GridPane.getRowIndex(f.provided));
-			assertEquals(2, GridPane.getColumnSpan(footer));
+			assertSame(f.grid, image.getParent());
+			assertTrue(GridPane.getColumnIndex(image) > GridPane.getColumnIndex(f.consumed));
+			assertEquals(110, image.getFitWidth());
+			assertEquals(90, image.getFitHeight());
 			assertInstanceOf(ImageView.class, f.button.getGraphic());
 			ImageView thumbnail = (ImageView) f.button.getGraphic();
 			Node badges = only(f.tile, "robot-feature-badges");
@@ -252,16 +353,16 @@ class RobotFeaturesUiTest {
 			assertTrue(image.getFitHeight() > thumbnail.getFitHeight());
 			RobotOptionTile second = new RobotOptionTile("Second option", new WritableImage(3, 3),
 					features("{}"), features("{}"), () -> features("{}"), f.preview, () -> {});
-			f.grid.add(second, 1, 1);
+			f.root.getChildren().add(second);
 			enter(second);
 			assertSame(image, previewImage(f));
 			f.preview.clear(f.tile);
-			assertTrue(footer.isVisible(), "Exiting an old tile must not erase the current preview");
+			assertTrue(image.isVisible(), "Exiting an old tile must not erase the current preview");
 			Event.fireEvent(second, mouse(MouseEvent.MOUSE_EXITED));
-			assertTrue(footer.isVisible(), "Keep the hovered option visible while scrolling its details");
+			assertTrue(image.isVisible(), "Keep the hovered option visible while scrolling its details");
 			f.preview.clear(second);
-			assertFalse(footer.isVisible());
-			assertFalse(footer.isManaged());
+			assertFalse(image.isVisible());
+			assertFalse(image.isManaged());
 			assertTrue(f.provided.getChildren().isEmpty());
 			assertTrue(f.consumed.getChildren().isEmpty());
 		});
@@ -286,7 +387,7 @@ class RobotFeaturesUiTest {
 				Fixture f = fixture.get();
 				assertTrue(f.button.isFocused());
 				assertFalse(f.button.isDisabled());
-				assertTrue(previewImage(f).getParent().isVisible());
+				assertTrue(previewImage(f).isVisible());
 				assertEquals(1, nodes(f.consumed, CROSS).size());
 				f.button.fire();
 				assertEquals(0, f.activations.get());
@@ -315,7 +416,7 @@ class RobotFeaturesUiTest {
 	}
 
 	private static List<Node> nodes(Node root, String cssClass) {
-		return descendants(root).filter(node -> node.getStyleClass().contains(cssClass)).toList();
+		return descendants(root).filter(node -> node.getStyleClass().contains(cssClass)).collect(Collectors.toList());
 	}
 
 	private static Node only(Node root, String cssClass) {
@@ -353,15 +454,16 @@ class RobotFeaturesUiTest {
 		final RobotOptionTile tile;
 		final Button button;
 		final Scene scene;
+		final VBox root = new VBox();
 
 		Fixture(ControllerFeatures supplies, ControllerFeatures needs, Supplier<ControllerFeatures> available) {
-			grid.add(provided, 0, 0);
-			grid.add(consumed, 1, 0);
+			grid.add(provided, 0, 1);
+			grid.add(consumed, 1, 1);
 			tile = new RobotOptionTile("Example option", image, supplies, needs, available, preview,
 					activations::incrementAndGet);
-			grid.add(tile, 0, 1);
+			root.getChildren().addAll(tile, grid);
 			button = (Button) only(tile, "robot-option-button");
-			scene = new Scene(grid);
+			scene = new Scene(root);
 		}
 	}
 }

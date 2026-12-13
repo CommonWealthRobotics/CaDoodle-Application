@@ -8,12 +8,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Arrays;
 import java.util.ResourceBundle;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
@@ -21,6 +23,8 @@ import javax.xml.transform.stream.StreamResult;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
+import org.w3c.dom.Document;
+import org.w3c.dom.NodeList;
 
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -43,9 +47,9 @@ class RobotOptionsLayoutTest {
 
 	@Test
 	void optionsTabContainsOnlyTheSharedSplitAndNoPerTypeScrollPanes() throws Exception {
-		var document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+		Document document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
 				RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm());
-		var tabs = document.getElementsByTagName("Tab");
+		NodeList tabs = document.getElementsByTagName("Tab");
 		Element optionsTab = null;
 		for (int i = 0; i < tabs.getLength(); i++) {
 			Element tab = (Element) tabs.item(i);
@@ -57,10 +61,10 @@ class RobotOptionsLayoutTest {
 		assertEquals(1, optionsTab.getElementsByTagName("SplitPane").getLength());
 		Element split = (Element) optionsTab.getElementsByTagName("SplitPane").item(0);
 		assertSame(optionsTab, split.getParentNode().getParentNode());
-		for (String id : List.of("controllerGrid", "armsOptionGrid", "legsOptionGrid", "wheelOptionGrid",
+		for (String id : Arrays.asList("controllerGrid", "armsOptionGrid", "legsOptionGrid", "wheelOptionGrid",
 				"controllerFeaturesGrid")) {
 			int matches = 0;
-			var grids = optionsTab.getElementsByTagName("GridPane");
+			NodeList grids = optionsTab.getElementsByTagName("GridPane");
 			for (int i = 0; i < grids.getLength(); i++)
 				if (id.equals(((Element) grids.item(i)).getAttribute("fx:id")))
 					matches++;
@@ -80,7 +84,7 @@ class RobotOptionsLayoutTest {
 			assertTrue(browser.isFitToWidth());
 			assertTrue(details.isFitToWidth());
 			assertInstanceOf(VBox.class, browser.getContent());
-			for (String id : List.of("controllerGrid", "armsOptionGrid", "legsOptionGrid", "wheelOptionGrid")) {
+			for (String id : Arrays.asList("controllerGrid", "armsOptionGrid", "legsOptionGrid", "wheelOptionGrid")) {
 				GridPane grid = (GridPane) loader.getNamespace().get(id);
 				assertSame(browser.getContent(), grid.getParent());
 				for (int i = 0; i < 36; i++) {
@@ -122,9 +126,9 @@ class RobotOptionsLayoutTest {
 	}
 
 	private static FXMLLoader loaderForOptionsSplit() throws Exception {
-		var document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+		Document document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
 				RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm());
-		var splits = document.getElementsByTagName("SplitPane");
+		NodeList splits = document.getElementsByTagName("SplitPane");
 		Element target = null;
 		for (int i = 0; i < splits.getLength(); i++) {
 			Element element = (Element) splits.item(i);
@@ -133,7 +137,7 @@ class RobotOptionsLayoutTest {
 		}
 		assertNotNull(target, "The RobotLab options and details must share a SplitPane");
 		target.setAttribute("xmlns:fx", "http://javafx.com/fxml/1");
-		var transformer = TransformerFactory.newInstance().newTransformer();
+		Transformer transformer = TransformerFactory.newInstance().newTransformer();
 		transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
 		StringWriter markup = new StringWriter();
 		transformer.transform(new DOMSource(target), new StreamResult(markup));
@@ -148,7 +152,7 @@ class RobotOptionsLayoutTest {
 
 			@Override
 			public Enumeration<String> getKeys() {
-				return Collections.enumeration(List.of("mainwindow.controllers", "mainwindow.arms", "mainwindow.legs",
+				return Collections.enumeration(Arrays.asList("mainwindow.controllers", "mainwindow.arms", "mainwindow.legs",
 						"mainwindow.wheels", "mainwindow.provides", "mainwindow.consumes"));
 			}
 		});
