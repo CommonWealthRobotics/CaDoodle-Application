@@ -19,6 +19,7 @@ import javafx.scene.layout.Region;
 final class RobotOptionTile extends VBox {
 	private static final PseudoClass UNAVAILABLE = PseudoClass.getPseudoClass("unavailable");
 	private final Button button = new Button();
+	private final Optional<String> type;
 	private final Image image;
 	private final ControllerFeatures provided;
 	private final ControllerFeatures consumed;
@@ -41,6 +42,7 @@ final class RobotOptionTile extends VBox {
 			ControllerFeatures consumed, Supplier<ControllerFeatures> availability, RobotOptionPreview preview,
 			Runnable activate) {
 		super(4);
+		this.type = type;
 		this.image = image;
 		this.provided = provided;
 		this.consumed = consumed;
@@ -60,8 +62,7 @@ final class RobotOptionTile extends VBox {
 		button.setAccessibleText(name);
 		button.setPrefWidth(100);
 		button.getStyleClass().addAll("image-button", "robot-option-button");
-		button.setTooltip(
-				new Tooltip(type.map(value -> RobotText.text("robot.option.description", name, value)).orElse(name)));
+		button.setTooltip(new Tooltip(name));
 		Label label = new Label(name);
 		label.getStyleClass().add("robot-option-name");
 		label.setWrapText(true);
@@ -91,7 +92,9 @@ final class RobotOptionTile extends VBox {
 		ControllerFeatures available = availability.get();
 		boolean supported = RobotFeaturesView.canAdd(available, consumed);
 		button.pseudoClassStateChanged(UNAVAILABLE, !supported);
-		button.setAccessibleHelp(RobotText.text(supported ? "robot.option.add" : "robot.option.blocked"));
+		String help = RobotText.text(supported ? "robot.option.add" : "robot.option.blocked");
+		button.setAccessibleHelp(
+				type.map(value -> RobotText.text("robot.option.description", help, value)).orElse(help));
 		FlowPane badges = RobotFeaturesView.badges(provided, consumed, available);
 		features.getChildren().setAll(badges);
 	}

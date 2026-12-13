@@ -285,7 +285,7 @@ class RobotFeaturesUiTest {
 	}
 
 	@Test
-	void configuredLimbNameStaysVerbatimWithTypeOnlyInTooltip() throws Exception {
+	void configuredLimbNameStaysVerbatimWithoutTypeInCaptionOrTooltip() throws Exception {
 		onFx(() -> {
 			Fixture f = new Fixture(features("{}"), features("{}"), () -> features("{}"));
 			String name = "My Mg92b Leg";
@@ -296,7 +296,8 @@ class RobotFeaturesUiTest {
 			assertEquals(name, ((Label) only(tile, "robot-option-name")).getText());
 			assertTrue(nodes(tile, "robot-option-type").isEmpty());
 			Button button = (Button) only(tile, "robot-option-button");
-			assertEquals(RobotText.text("robot.option.description", name, type), button.getTooltip().getText());
+			assertEquals(name, button.getTooltip().getText());
+			assertTrue(button.getAccessibleHelp().contains(type));
 		});
 	}
 

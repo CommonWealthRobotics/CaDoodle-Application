@@ -106,7 +106,9 @@ class RobotFeaturesComparisonTest {
 						feature.name());
 				assertTrue(right.getBoundsInParent().getHeight() > 0);
 				assertEquals(!feature.isPresent(supplied), left.getStyleClass().contains("robot-feature-placeholder"));
-				assertEquals(!feature.isPresent(consumed), right.getStyleClass().contains("robot-feature-placeholder"));
+				boolean runtime = feature == RobotFeaturesView.Feature.CAPACITY && supplied.getBatteryWattHours() > 0;
+				assertEquals(!feature.isPresent(consumed) && !runtime,
+						right.getStyleClass().contains("robot-feature-placeholder"));
 				for (Node cell : cells) {
 					if (cell.getStyleClass().contains("robot-feature-placeholder")) {
 						assertTrue(((Region) cell).getChildrenUnmodifiable().isEmpty());
@@ -273,6 +275,66 @@ class RobotFeaturesComparisonTest {
 		loader.setResources(ResourceBundle.getBundle("lang.Messages", Locale.ENGLISH));
 		loader.load(new ByteArrayInputStream((imports + markup).getBytes(StandardCharsets.UTF_8)));
 		return loader;
+	}
+
+	@Test
+	void runtimeUsesCombinedConsumedPeakWattsOppositeRatedCapacity() throws Exception {
+		onFx(() -> {
+			GridPane comparison = new GridPane();
+			RobotFeaturesView.renderSummary(features("{batteryWattHour:6,batteryPeakWatt:100}"),
+					Arrays.asList(features("{batteryPeakWatt:1}"), features("{batteryPeakWatt:2}")), comparison);
+			List<Node> pair = cells(comparison, RobotFeaturesView.Feature.CAPACITY);
+			assertEquals(GridPane.getRowIndex(pair.get(0)), GridPane.getRowIndex(pair.get(1)));
+			HBox runtime = (HBox) pair.get(1);
+			assertTrue(runtime.getStyleClass().contains("robot-estimated-runtime"));
+			assertEquals(RobotText.text("robot.feature.estimatedRuntime"),
+					((Label) runtime.getChildren().get(1)).getText());
+			assertEquals(RobotText.number(2, 2) + " " + RobotText.text("robot.unit.hours"),
+					((Label) runtime.getChildren().get(2)).getText());
+		});
+	}
+
+	@Test
+	void zeroPeakDemandShowsLocalizedNoLoadInsteadOfAnInvalidRuntime() throws Exception {
+		onFx(() -> {
+			GridPane comparison = new GridPane();
+			RobotFeaturesView.renderSummary(features("{batteryWattHour:6,batteryPeakWatt:100}"),
+					Collections.<ControllerFeatures>emptyList(), comparison);
+			HBox runtime = (HBox) cells(comparison, RobotFeaturesView.Feature.CAPACITY).get(1);
+			assertEquals(RobotText.text("robot.runtime.noLoad"), ((Label) runtime.getChildren().get(2)).getText());
+		});
+	}
+
+	@Test
+	void runtimeRefreshesWithCapacityAndLoadEvenWhenPowerRatingIsExceeded() throws Exception {
+		onFx(() -> {
+			GridPane comparison = new GridPane();
+			double[][] cases = {{2, 4, 0.5}, {4, 4, 1}, {4, 8, 0.5}};
+			for (double[] values : cases) {
+				RobotFeaturesView.renderSummary(features("{batteryWattHour:" + values[0] + ",batteryPeakWatt:4}"),
+						Arrays.asList(features("{batteryPeakWatt:" + values[1] + "}")), comparison);
+				HBox runtime = (HBox) cells(comparison, RobotFeaturesView.Feature.CAPACITY).get(1);
+				assertEquals(RobotText.number(values[2], 2) + " " + RobotText.text("robot.unit.hours"),
+						((Label) runtime.getChildren().get(2)).getText());
+			}
+		});
+	}
+
+	@Test
+	void hoverStillDisplaysEnergyRequirementsInsteadOfRuntime() throws Exception {
+		onFx(() -> {
+			VBox provided = new VBox();
+			VBox consumed = new VBox();
+			ControllerFeatures supply = features("{batteryWattHour:2,batteryPeakWatt:4}");
+			RobotFeaturesView.render(supply, features("{batteryWattHour:1,batteryPeakWatt:2}"), supply, provided,
+					consumed);
+			for (Node row : consumed.getChildren()) {
+				assertFalse(row.getStyleClass().contains("robot-estimated-runtime"));
+				if (row.getUserData() == RobotFeaturesView.Feature.CAPACITY)
+					assertEquals(RobotText.text("robot.feature.batteryWattHour"),
+							((Label) ((HBox) row).getChildren().get(1)).getText());
+			}
+		});
 	}
 
 	private static List<Node> cells(GridPane comparison, RobotFeaturesView.Feature feature) {

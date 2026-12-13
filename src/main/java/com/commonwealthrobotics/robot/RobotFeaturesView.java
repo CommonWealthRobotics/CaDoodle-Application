@@ -148,12 +148,31 @@ final class RobotFeaturesView {
 					? row(feature, consumed, shortfall && !feature.isPower(), shortfall && feature.isPower(),
 							"robot.feature.consumed")
 					: blankCell(feature);
+			if (feature == Feature.CAPACITY && has.getBatteryWattHours() > 0)
+				consumedCell = runtimeRow(has, consumed);
 			comparison.add(providedCell, 0, index);
 			comparison.add(consumedCell, 1, index);
 			index++;
 		}
 		comparison.setVisible(index > 1);
 		comparison.setManaged(comparison.isVisible());
+	}
+
+	private static Node runtimeRow(ControllerFeatures provided, ControllerFeatures consumed) {
+		double peakWatts = consumed.getBatteryPeakWatts();
+		String value = peakWatts > 0
+				? RobotText.number(provided.getBatteryWattHours() / peakWatts, 2) + " "
+						+ RobotText.text("robot.unit.hours")
+				: RobotText.text("robot.runtime.noLoad");
+		HBox row = new HBox(6, icon(Feature.CAPACITY, false),
+				new Label(RobotText.text("robot.feature.estimatedRuntime")), new Label(value));
+		row.setAlignment(Pos.CENTER_LEFT);
+		row.getStyleClass().addAll("robot-feature-row", "robot-estimated-runtime");
+		row.setUserData(Feature.CAPACITY);
+		String description = RobotText.text("robot.runtime.description", value);
+		row.setAccessibleText(description);
+		Tooltip.install(row, new Tooltip(description));
+		return row;
 	}
 
 	private static Region blankCell(Feature feature) {
