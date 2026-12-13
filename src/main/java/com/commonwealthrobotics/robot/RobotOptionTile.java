@@ -1,6 +1,7 @@
 package com.commonwealthrobotics.robot;
 
 import java.util.function.Supplier;
+import java.util.Optional;
 
 import com.neuronrobotics.bowlerstudio.creature.ControllerFeatures;
 
@@ -28,6 +29,17 @@ final class RobotOptionTile extends VBox {
 
 	RobotOptionTile(String name, Image image, ControllerFeatures provided, ControllerFeatures consumed,
 			Supplier<ControllerFeatures> availability, RobotOptionPreview preview, Runnable activate) {
+		this(name, Optional.empty(), image, provided, consumed, availability, preview, activate);
+	}
+
+	RobotOptionTile(String name, String type, Image image, ControllerFeatures provided, ControllerFeatures consumed,
+			Supplier<ControllerFeatures> availability, RobotOptionPreview preview, Runnable activate) {
+		this(name, Optional.of(type), image, provided, consumed, availability, preview, activate);
+	}
+
+	private RobotOptionTile(String name, Optional<String> type, Image image, ControllerFeatures provided,
+			ControllerFeatures consumed, Supplier<ControllerFeatures> availability, RobotOptionPreview preview,
+			Runnable activate) {
 		super(4);
 		this.image = image;
 		this.provided = provided;
@@ -48,14 +60,24 @@ final class RobotOptionTile extends VBox {
 		button.setAccessibleText(name);
 		button.setPrefWidth(100);
 		button.getStyleClass().addAll("image-button", "robot-option-button");
-		button.setTooltip(new Tooltip(name));
+		button.setTooltip(new Tooltip(type.map(value -> RobotText.text("robot.option.description", name, value)).orElse(name)));
 		Label label = new Label(name);
 		label.getStyleClass().add("robot-option-name");
 		label.setWrapText(true);
 		label.setMinHeight(Region.USE_PREF_SIZE);
 		label.setMaxWidth(110);
 		label.setAlignment(Pos.CENTER);
-		getChildren().addAll(button, label, features);
+		getChildren().addAll(button, label);
+		type.ifPresent(value -> {
+			Label typeLabel = new Label(value);
+			typeLabel.getStyleClass().add("robot-option-type");
+			typeLabel.setWrapText(true);
+			typeLabel.setMaxWidth(110);
+			typeLabel.setMinHeight(Region.USE_PREF_SIZE);
+			typeLabel.setAlignment(Pos.CENTER);
+			getChildren().add(typeLabel);
+		});
+		getChildren().add(features);
 		setOnMouseEntered(event -> showPreview());
 		button.focusedProperty().addListener((observable, before, focused) -> {
 			if (focused)
@@ -77,7 +99,7 @@ final class RobotOptionTile extends VBox {
 		ControllerFeatures available = availability.get();
 		boolean supported = RobotFeaturesView.canAdd(available, consumed);
 		button.pseudoClassStateChanged(UNAVAILABLE, !supported);
-		button.setAccessibleHelp(supported ? "Add this option" : "Required hardware is unavailable; inspect its features");
+		button.setAccessibleHelp(RobotText.text(supported ? "robot.option.add" : "robot.option.blocked"));
 		FlowPane badges = RobotFeaturesView.badges(provided, consumed, available);
 		features.getChildren().setAll(badges);
 	}
