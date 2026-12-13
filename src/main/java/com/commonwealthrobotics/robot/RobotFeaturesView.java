@@ -25,21 +25,31 @@ final class RobotFeaturesView {
 	}
 
 	enum Feature {
-		SERVOS("servoChannels", ControllerFeatures::getServoChannels),
-		VEX_MOTORS("vexV5Motors", ControllerFeatures::getVexV5Motors),
-		HIWONDER("hiwonderBus", ControllerFeatures::getHiwonderBus),
-		DYNAMIXEL("dynamixelBus", ControllerFeatures::getDynamixelBus),
-		STEPPERS("steppers", ControllerFeatures::getSteppers),
-		MOTORS("motorChannels", ControllerFeatures::getMotorChannels),
-		ANALOG("analogSensorChannels", ControllerFeatures::getAnalogSensorChannels),
-		CAMERAS("cameras", ControllerFeatures::getCameras),
-		DIGITAL("digitalSensorChannels", ControllerFeatures::getDigitalSensorChannels),
-		INERTIAL("inertialSensors", ControllerFeatures::getInertialSensors),
-		DISTANCE("distanceSensors", ControllerFeatures::getDistanceSensors),
-		POINT_CLOUD("pointCloudSensors", ControllerFeatures::getPointCloudSensors),
-		VOLTAGE("voltages", f -> f.getBatteryVoltage().size()),
-		PEAK_POWER("batteryPeakWatt", ControllerFeatures::getBatteryPeakWatts, "robot.unit.power"),
-		CAPACITY("batteryWattHour", ControllerFeatures::getBatteryWattHours, "robot.unit.energy");
+		SERVOS("servoChannels", ControllerFeatures::getServoChannels), VEX_MOTORS("vexV5Motors",
+				ControllerFeatures::getVexV5Motors), HIWONDER("hiwonderBus",
+						ControllerFeatures::getHiwonderBus), DYNAMIXEL("dynamixelBus",
+								ControllerFeatures::getDynamixelBus), STEPPERS("steppers",
+										ControllerFeatures::getSteppers), MOTORS("motorChannels",
+												ControllerFeatures::getMotorChannels), ANALOG("analogSensorChannels",
+														ControllerFeatures::getAnalogSensorChannels), CAMERAS("cameras",
+																ControllerFeatures::getCameras), DIGITAL(
+																		"digitalSensorChannels",
+																		ControllerFeatures::getDigitalSensorChannels), INERTIAL(
+																				"inertialSensors",
+																				ControllerFeatures::getInertialSensors), DISTANCE(
+																						"distanceSensors",
+																						ControllerFeatures::getDistanceSensors), POINT_CLOUD(
+																								"pointCloudSensors",
+																								ControllerFeatures::getPointCloudSensors), VOLTAGE(
+																										"voltages",
+																										f -> f.getBatteryVoltage()
+																												.size()), PEAK_POWER(
+																														"batteryPeakWatt",
+																														ControllerFeatures::getBatteryPeakWatts,
+																														"robot.unit.power"), CAPACITY(
+																																"batteryWattHour",
+																																ControllerFeatures::getBatteryWattHours,
+																																"robot.unit.energy");
 
 		final String cssName;
 		private final ToDoubleFunction<ControllerFeatures> value;
@@ -102,8 +112,7 @@ final class RobotFeaturesView {
 		render(provided, consumed, available, provideBox, consumeBox, available.checkVoltage(orEmpty(consumed)));
 	}
 
-	static void renderSummary(ControllerFeatures provided, List<ControllerFeatures> requirements,
-			GridPane comparison) {
+	static void renderSummary(ControllerFeatures provided, List<ControllerFeatures> requirements, GridPane comparison) {
 		ControllerFeatures consumed = new ControllerFeatures();
 		ControllerFeatures has = orEmpty(provided);
 		boolean voltagesSupported = true;
@@ -130,11 +139,15 @@ final class RobotFeaturesView {
 			if (!supplied && !required)
 				continue;
 			boolean shortfall = feature == Feature.VOLTAGE ? !voltagesSupported : !feature.isSatisfied(has, consumed);
-			Node providedCell = supplied ? row(feature, has, false, false, "robot.feature.provided") : blankCell(feature);
+			Node providedCell = supplied
+					? row(feature, has, false, false, "robot.feature.provided")
+					: blankCell(feature);
 			if (feature.isFullyConsumed(has, consumed))
 				providedCell.getStyleClass().add("robot-feature-fully-consumed");
-			Node consumedCell = required ? row(feature, consumed, shortfall && !feature.isPower(),
-					shortfall && feature.isPower(), "robot.feature.consumed") : blankCell(feature);
+			Node consumedCell = required
+					? row(feature, consumed, shortfall && !feature.isPower(), shortfall && feature.isPower(),
+							"robot.feature.consumed")
+					: blankCell(feature);
 			comparison.add(providedCell, 0, index);
 			comparison.add(consumedCell, 1, index);
 			index++;
@@ -161,7 +174,9 @@ final class RobotFeaturesView {
 			if (feature.isPresent(has))
 				provideBox.getChildren().add(row(feature, has, false, false, "robot.feature.provided"));
 			if (feature.isPresent(needs)) {
-				boolean shortfall = feature == Feature.VOLTAGE ? !voltagesSupported : !feature.isSatisfied(available, needs);
+				boolean shortfall = feature == Feature.VOLTAGE
+						? !voltagesSupported
+						: !feature.isSatisfied(available, needs);
 				consumeBox.getChildren().add(row(feature, needs, shortfall && !feature.isPower(),
 						shortfall && feature.isPower(), "robot.feature.consumed"));
 			}
@@ -211,21 +226,22 @@ final class RobotFeaturesView {
 
 	private static Label placementWarning(ControllerFeatures available, ControllerFeatures needs,
 			boolean hardwareSupported) {
-		PlacementStatus status = !hardwareSupported ? PlacementStatus.HARDWARE_UNAVAILABLE
+		PlacementStatus status = !hardwareSupported
+				? PlacementStatus.HARDWARE_UNAVAILABLE
 				: !available.checkPower(needs) ? PlacementStatus.POWER_WARNING : PlacementStatus.READY;
 		String message;
 		switch (status) {
-		case HARDWARE_UNAVAILABLE:
-			message = RobotText.text("robot.placement.blocked");
-			break;
-		case POWER_WARNING:
-			message = RobotText.text("robot.placement.powerWarning");
-			break;
-		case READY:
-			message = "";
-			break;
-		default:
-			throw new AssertionError(status);
+			case HARDWARE_UNAVAILABLE :
+				message = RobotText.text("robot.placement.blocked");
+				break;
+			case POWER_WARNING :
+				message = RobotText.text("robot.placement.powerWarning");
+				break;
+			case READY :
+				message = "";
+				break;
+			default :
+				throw new AssertionError(status);
 		}
 		Label warning = new Label(message);
 		warning.setUserData(status);

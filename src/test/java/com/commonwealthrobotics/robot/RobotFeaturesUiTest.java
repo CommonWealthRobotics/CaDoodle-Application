@@ -43,14 +43,15 @@ import javafx.stage.Stage;
 
 class RobotFeaturesUiTest {
 	private static final List<String> FEATURES = Arrays.asList("servoChannels", "vexV5Motors", "hiwonderBus",
-			"dynamixelBus", "steppers", "motorChannels", "analogSensorChannels", "cameras",
-			"digitalSensorChannels", "inertialSensors", "distanceSensors", "pointCloudSensors",
-			"voltages", "batteryPeakWatt", "batteryWattHour");
+			"dynamixelBus", "steppers", "motorChannels", "analogSensorChannels", "cameras", "digitalSensorChannels",
+			"inertialSensors", "distanceSensors", "pointCloudSensors", "voltages", "batteryPeakWatt",
+			"batteryWattHour");
 	private static final String CROSS = "robot-feature-unavailable-mark";
 
 	@BeforeAll
 	static void startFx() {
-		com.sun.javafx.application.PlatformImpl.startup(() -> {});
+		com.sun.javafx.application.PlatformImpl.startup(() -> {
+		});
 		Platform.setImplicitExit(false);
 	}
 
@@ -73,7 +74,8 @@ class RobotFeaturesUiTest {
 		onFx(() -> {
 			ControllerFeatures all = allFeatures();
 			Fixture f = new Fixture(all, all, () -> features("{}"));
-			f.scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			f.scene.getStylesheets()
+					.add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
 			enter(f.tile);
 			f.grid.applyCss();
 			for (String feature : FEATURES) {
@@ -118,9 +120,9 @@ class RobotFeaturesUiTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "servoChannels", "vexV5Motors", "hiwonderBus", "dynamixelBus", "steppers",
-			"motorChannels", "analogSensorChannels", "cameras", "digitalSensorChannels", "inertialSensors",
-			"distanceSensors", "pointCloudSensors" })
+	@ValueSource(strings = {"servoChannels", "vexV5Motors", "hiwonderBus", "dynamixelBus", "steppers", "motorChannels",
+			"analogSensorChannels", "cameras", "digitalSensorChannels", "inertialSensors", "distanceSensors",
+			"pointCloudSensors"})
 	void eachHardwareCountMustMeetConsumption(String feature) throws Exception {
 		onFx(() -> {
 			ControllerFeatures needs = features("{\"" + feature + "\":2}");
@@ -165,7 +167,7 @@ class RobotFeaturesUiTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "batteryPeakWatt", "batteryWattHour" })
+	@ValueSource(strings = {"batteryPeakWatt", "batteryWattHour"})
 	void powerShortfallsAreAdvisoryAndDoNotBlockPlacement(String feature) throws Exception {
 		onFx(() -> {
 			ControllerFeatures needs = features("{\"" + feature + "\":10}");
@@ -194,7 +196,7 @@ class RobotFeaturesUiTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "{servoChannels:1}", "{voltages:[12]}" })
+	@ValueSource(strings = {"{servoChannels:1}", "{voltages:[12]}"})
 	void hardwareShortfallsAlwaysSayPlacementIsBlockedEvenWithInsufficientPower(String requirement) throws Exception {
 		onFx(() -> {
 			ControllerFeatures needs = features(requirement);
@@ -222,7 +224,8 @@ class RobotFeaturesUiTest {
 			assertEquals(1, GridPane.getColumnIndex(previewImage(f)));
 			assertEquals(2, f.grid.getColumnConstraints().size());
 			RobotOptionTile supplyOnly = new RobotOptionTile("Supply", f.image, features("{servoChannels:8}"),
-					features("{}"), () -> features("{}"), f.preview, () -> {});
+					features("{}"), () -> features("{}"), f.preview, () -> {
+					});
 			enter(supplyOnly);
 			assertTrue(f.provided.isManaged());
 			assertFalse(f.consumed.isManaged());
@@ -230,7 +233,8 @@ class RobotFeaturesUiTest {
 			assertEquals(0, GridPane.getColumnIndex(f.provided));
 			assertEquals(1, GridPane.getColumnIndex(previewImage(f)));
 			RobotOptionTile neither = new RobotOptionTile("Empty", f.image, features("{}"), features("{}"),
-					() -> features("{}"), f.preview, () -> {});
+					() -> features("{}"), f.preview, () -> {
+					});
 			enter(neither);
 			assertFalse(f.provided.isManaged());
 			assertFalse(f.consumed.isManaged());
@@ -254,12 +258,15 @@ class RobotFeaturesUiTest {
 			grid.add(consumed, 1, 1);
 			RobotOptionPreview preview = new RobotOptionPreview(grid, provided, consumed);
 			RobotOptionTile tile = new RobotOptionTile("Wheel", new WritableImage(100, 100), features("{}"),
-					features("{servoChannels:1,batteryPeakWatt:2}"), () -> features("{servoChannels:1}"), preview, () -> {});
+					features("{servoChannels:1,batteryPeakWatt:2}"), () -> features("{servoChannels:1}"), preview,
+					() -> {
+					});
 			ScrollPane scroll = new ScrollPane(grid);
 			scroll.setFitToWidth(true);
 			scroll.setFitToHeight(true);
 			Scene scene = new Scene(scroll, 380, 600);
-			scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			scene.getStylesheets()
+					.add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
 			tile.showPreview();
 			scroll.applyCss();
 			scroll.resize(380, 600);
@@ -284,7 +291,8 @@ class RobotFeaturesUiTest {
 			String name = "My Mg92b Leg";
 			String type = RobotText.limbType(com.neuronrobotics.bowlerstudio.creature.LimbType.leg);
 			RobotOptionTile tile = new RobotOptionTile(name, type, f.image, features("{}"), features("{}"),
-					() -> features("{}"), f.preview, () -> {});
+					() -> features("{}"), f.preview, () -> {
+					});
 			assertEquals(name, ((Label) only(tile, "robot-option-name")).getText());
 			assertTrue(nodes(tile, "robot-option-type").isEmpty());
 			Button button = (Button) only(tile, "robot-option-button");
@@ -353,8 +361,9 @@ class RobotFeaturesUiTest {
 			assertTrue(f.tile.getChildren().indexOf(badgeSection) > f.tile.getChildren().indexOf(name));
 			assertTrue(image.getFitWidth() > thumbnail.getFitWidth());
 			assertTrue(image.getFitHeight() > thumbnail.getFitHeight());
-			RobotOptionTile second = new RobotOptionTile("Second option", new WritableImage(3, 3),
-					features("{}"), features("{}"), () -> features("{}"), f.preview, () -> {});
+			RobotOptionTile second = new RobotOptionTile("Second option", new WritableImage(3, 3), features("{}"),
+					features("{}"), () -> features("{}"), f.preview, () -> {
+					});
 			f.root.getChildren().add(second);
 			enter(second);
 			assertSame(image, previewImage(f));
@@ -391,7 +400,8 @@ class RobotFeaturesUiTest {
 			assertNull(f.button.getTooltip().getGraphic());
 			WritableImage otherImage = new WritableImage(8, 4);
 			RobotOptionTile other = new RobotOptionTile("Other limb", otherImage, features("{}"), features("{}"),
-					() -> features("{}"), f.preview, () -> {});
+					() -> features("{}"), f.preview, () -> {
+					});
 			enter(other);
 			assertSame(otherImage, enlarged.getImage());
 			assertEquals(other.getAccessibleText(), tooltip.getText());
@@ -438,14 +448,16 @@ class RobotFeaturesUiTest {
 	}
 
 	private static ControllerFeatures allFeatures() {
-		return features("{" + FEATURES.stream().map(name -> "\"" + name + "\":" + (name.equals("voltages") ? "[12]" : "2"))
-				.collect(java.util.stream.Collectors.joining(",")) + "}");
+		return features(
+				"{" + FEATURES.stream().map(name -> "\"" + name + "\":" + (name.equals("voltages") ? "[12]" : "2"))
+						.collect(java.util.stream.Collectors.joining(",")) + "}");
 	}
 
 	private static Stream<Node> descendants(Node node) {
-		return Stream.concat(Stream.of(node), node instanceof Parent
-				? ((Parent) node).getChildrenUnmodifiable().stream().flatMap(RobotFeaturesUiTest::descendants)
-				: Stream.empty());
+		return Stream.concat(Stream.of(node),
+				node instanceof Parent
+						? ((Parent) node).getChildrenUnmodifiable().stream().flatMap(RobotFeaturesUiTest::descendants)
+						: Stream.empty());
 	}
 
 	private static List<Node> nodes(Node root, String cssClass) {
@@ -467,8 +479,8 @@ class RobotFeaturesUiTest {
 	}
 
 	private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type) {
-		return new MouseEvent(type, 0, 0, 0, 0, MouseButton.NONE, 0,
-				false, false, false, false, false, false, false, false, false, false, null);
+		return new MouseEvent(type, 0, 0, 0, 0, MouseButton.NONE, 0, false, false, false, false, false, false, false,
+				false, false, false, null);
 	}
 
 	private static void onFx(Runnable action) throws Exception {

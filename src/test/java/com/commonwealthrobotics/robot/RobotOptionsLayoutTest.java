@@ -7,7 +7,6 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Enumeration;
-import java.util.List;
 import java.util.Arrays;
 import java.util.ResourceBundle;
 import java.util.concurrent.FutureTask;
@@ -49,14 +48,15 @@ import javafx.stage.Stage;
 class RobotOptionsLayoutTest {
 	@BeforeAll
 	static void startFx() {
-		com.sun.javafx.application.PlatformImpl.startup(() -> {});
+		com.sun.javafx.application.PlatformImpl.startup(() -> {
+		});
 		Platform.setImplicitExit(false);
 	}
 
 	@Test
 	void optionsTabContainsOnlyTheSharedSplitAndNoPerTypeScrollPanes() throws Exception {
-		Document document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
-				RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm());
+		Document document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+				.parse(RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm());
 		NodeList tabs = document.getElementsByTagName("Tab");
 		Element optionsTab = null;
 		for (int i = 0; i < tabs.getLength(); i++) {
@@ -112,8 +112,10 @@ class RobotOptionsLayoutTest {
 				stage.show();
 				split.applyCss();
 				split.layout();
-				assertTrue(browser.getContent().getLayoutBounds().getHeight() > browser.getViewportBounds().getHeight());
-				assertTrue(details.getContent().getLayoutBounds().getHeight() > details.getViewportBounds().getHeight());
+				assertTrue(
+						browser.getContent().getLayoutBounds().getHeight() > browser.getViewportBounds().getHeight());
+				assertTrue(
+						details.getContent().getLayoutBounds().getHeight() > details.getViewportBounds().getHeight());
 				browser.setVvalue(1);
 				assertEquals(0, details.getVvalue(), 1e-9);
 				details.setVvalue(0.5);
@@ -145,14 +147,18 @@ class RobotOptionsLayoutTest {
 			VBox consumed = (VBox) loader.getNamespace().get("optionsConsume");
 			RobotOptionPreview preview = new RobotOptionPreview(grid, provided, consumed);
 			Gson gson = new Gson();
-			ControllerFeatures needs = gson.fromJson("{servoChannels:3,voltages:[3.7,5,6],batteryPeakWatt:1.28}", ControllerFeatures.class);
-			ControllerFeatures available = gson.fromJson("{servoChannels:1,voltages:[5],batteryPeakWatt:0.6}", ControllerFeatures.class);
+			ControllerFeatures needs = gson.fromJson("{servoChannels:3,voltages:[3.7,5,6],batteryPeakWatt:1.28}",
+					ControllerFeatures.class);
+			ControllerFeatures available = gson.fromJson("{servoChannels:1,voltages:[5],batteryPeakWatt:0.6}",
+					ControllerFeatures.class);
 			RobotOptionTile tile = new RobotOptionTile("Mg92b Leg", new WritableImage(100, 100),
-					new ControllerFeatures(), needs, () -> available, preview, () -> {});
+					new ControllerFeatures(), needs, () -> available, preview, () -> {
+					});
 			Stage stage = new Stage();
 			try {
 				Scene scene = new Scene(split, 520, 650);
-				scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+				scene.getStylesheets()
+						.add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
 				stage.setScene(scene);
 				stage.show();
 				tile.showPreview();
@@ -178,8 +184,8 @@ class RobotOptionsLayoutTest {
 	}
 
 	private static FXMLLoader loaderForOptionsSplit() throws Exception {
-		Document document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
-				RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm());
+		Document document = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+				.parse(RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm());
 		NodeList splits = document.getElementsByTagName("SplitPane");
 		Element target = null;
 		for (int i = 0; i < splits.getLength(); i++) {
@@ -204,8 +210,8 @@ class RobotOptionsLayoutTest {
 
 			@Override
 			public Enumeration<String> getKeys() {
-				return Collections.enumeration(Arrays.asList("mainwindow.controllers", "mainwindow.arms", "mainwindow.legs",
-						"mainwindow.wheels", "mainwindow.provides", "mainwindow.consumes"));
+				return Collections.enumeration(Arrays.asList("mainwindow.controllers", "mainwindow.arms",
+						"mainwindow.legs", "mainwindow.wheels", "mainwindow.provides", "mainwindow.consumes"));
 			}
 		});
 		// Load the actual tab fragment without constructing the application controller.

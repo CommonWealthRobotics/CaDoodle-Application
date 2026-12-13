@@ -1679,8 +1679,8 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 		selectionBox.setWorkplaneManager(session.workplane);
 		robotLab = new RobotLab(session, ap, baseRobotBox, makeRobotButton, robotLabTabPane, bodyTab, headTab,
 				advancedTab, RobotBasePanel, controllerGrid, controllerFeaturesGrid, session.workplane, controllersVBox,
-				robotFeaturesComparison, optionProvide, optionsConsume, wheelOptionGrid, legsOptionGrid,
-				armsOptionGrid, engine, ruler, session.getControls());
+				robotFeaturesComparison, optionProvide, optionsConsume, wheelOptionGrid, legsOptionGrid, armsOptionGrid,
+				engine, ruler, session.getControls());
 		BowlerStudio.runLater(() -> {
 			onChange(engine.getFlyingCamera());
 		});

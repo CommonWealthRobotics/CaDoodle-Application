@@ -32,14 +32,14 @@ class RobotTranslationsTest {
 	@TestFactory
 	Stream<DynamicTest> robotMessagesAreCompleteAndUsableInEveryBundle() throws IOException {
 		ResourceBundle english = readBundle("en");
-		List<String> keys = english.keySet().stream().filter(key -> key.startsWith("robot."))
-				.sorted().collect(Collectors.toList());
+		List<String> keys = english.keySet().stream().filter(key -> key.startsWith("robot.")).sorted()
+				.collect(Collectors.toList());
 		assertFalse(keys.isEmpty(), "English robot messages must exist");
 		List<Path> paths;
 		try (Stream<Path> files = Files.list(LANGUAGES)) {
 			paths = files.filter(path -> path.getFileName().toString().startsWith("Messages_"))
-					.filter(path -> path.getFileName().toString().endsWith(".properties"))
-					.sorted().collect(Collectors.toList());
+					.filter(path -> path.getFileName().toString().endsWith(".properties")).sorted()
+					.collect(Collectors.toList());
 		}
 		assertFalse(paths.isEmpty(), "Language bundles must exist");
 		return paths.stream().map(path -> DynamicTest.dynamicTest(path.getFileName().toString(), () -> {
@@ -48,7 +48,8 @@ class RobotTranslationsTest {
 			ResourceBundle bundle = readBundle(language);
 			for (String key : keys) {
 				assertTrue(bundle.containsKey(key), filename + ": missing " + key);
-				assertFalse(bundle.getString(key).codePoints().allMatch(Character::isWhitespace), filename + ": blank " + key);
+				assertFalse(bundle.getString(key).codePoints().allMatch(Character::isWhitespace),
+						filename + ": blank " + key);
 				int argumentCount = new MessageFormat(english.getString(key), Locale.ENGLISH)
 						.getFormatsByArgumentIndex().length;
 				if (argumentCount > 0) {
@@ -106,9 +107,12 @@ class RobotTranslationsTest {
 			String key = "robot.limb." + type.name();
 			String localizedType = RobotText.text(translated, key);
 			assertNotEquals(RobotText.text(english, key), localizedType, key);
-			for (String configuredName : Arrays.asList("Left arm", "O'Brien's {0} limb", "左腕 – Épaule", "  Custom (A)  ")) {
-				String description = RobotText.text(translated, "robot.option.description", configuredName, localizedType);
-				assertTrue(description.contains(configuredName), "Configured name must remain verbatim: " + configuredName);
+			for (String configuredName : Arrays.asList("Left arm", "O'Brien's {0} limb", "左腕 – Épaule",
+					"  Custom (A)  ")) {
+				String description = RobotText.text(translated, "robot.option.description", configuredName,
+						localizedType);
+				assertTrue(description.contains(configuredName),
+						"Configured name must remain verbatim: " + configuredName);
 				assertTrue(description.contains(localizedType), "Description must include the localized type");
 			}
 		}
@@ -118,7 +122,8 @@ class RobotTranslationsTest {
 		String[] lines = message.split("\\R", -1);
 		assertEquals(3, lines.length, "Placement messages must have three logical lines");
 		for (String line : lines) {
-			assertFalse(line.codePoints().allMatch(Character::isWhitespace), "Placement message lines must not be blank");
+			assertFalse(line.codePoints().allMatch(Character::isWhitespace),
+					"Placement message lines must not be blank");
 		}
 	}
 

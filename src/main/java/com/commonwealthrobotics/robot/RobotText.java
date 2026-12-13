@@ -12,8 +12,8 @@ import com.commonwealthrobotics.ActiveProject;
 import com.neuronrobotics.bowlerstudio.creature.LimbType;
 
 final class RobotText {
-	private static final Map<String, String> CONTROLLER_TYPES = Collections.singletonMap(
-			"Micro:BIT ElecFreak", "robot.controller.microbitElecfreak");
+	private static final Map<String, String> CONTROLLER_TYPES = Collections.singletonMap("Micro:BIT ElecFreak",
+			"robot.controller.microbitElecfreak");
 
 	private RobotText() {
 	}

@@ -73,8 +73,8 @@ final class RobotOptionPreview {
 		layoutColumns();
 	}
 
-	void show(RobotOptionTile tile, ControllerFeatures supplies, ControllerFeatures needs,
-			ControllerFeatures available, Image thumbnail) {
+	void show(RobotOptionTile tile, ControllerFeatures supplies, ControllerFeatures needs, ControllerFeatures available,
+			Image thumbnail) {
 		active = Optional.of(tile);
 		providedHeading.setText(RobotText.text("mainwindow.provides"));
 		consumedHeading.setText(RobotText.text("mainwindow.consumes"));

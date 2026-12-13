@@ -60,7 +60,8 @@ final class RobotOptionTile extends VBox {
 		button.setAccessibleText(name);
 		button.setPrefWidth(100);
 		button.getStyleClass().addAll("image-button", "robot-option-button");
-		button.setTooltip(new Tooltip(type.map(value -> RobotText.text("robot.option.description", name, value)).orElse(name)));
+		button.setTooltip(
+				new Tooltip(type.map(value -> RobotText.text("robot.option.description", name, value)).orElse(name)));
 		Label label = new Label(name);
 		label.getStyleClass().add("robot-option-name");
 		label.setWrapText(true);

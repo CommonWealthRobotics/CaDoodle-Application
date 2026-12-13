@@ -47,14 +47,15 @@ import javafx.scene.layout.VBox;
 class RobotFeaturesComparisonTest {
 	@BeforeAll
 	static void startFx() {
-		com.sun.javafx.application.PlatformImpl.startup(() -> {});
+		com.sun.javafx.application.PlatformImpl.startup(() -> {
+		});
 		Platform.setImplicitExit(false);
 	}
 
 	@Test
 	void robotInformationTabUsesOneSharedComparisonGrid() throws Exception {
-		NodeList grids = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
-				RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm())
+		NodeList grids = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+				.parse(RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm())
 				.getElementsByTagName("GridPane");
 		int matches = 0;
 		for (int i = 0; i < grids.getLength(); i++) {
@@ -75,11 +76,13 @@ class RobotFeaturesComparisonTest {
 		onFx(() -> {
 			GridPane comparison = new GridPane();
 			comparison.setStyle("-fx-font-size: " + fontPoints + "pt;");
-			ControllerFeatures supplied = features("{servoChannels:8,motorChannels:2,analogSensorChannels:8,voltages:[5],batteryPeakWatt:4.44,batteryWattHour:1.48}");
+			ControllerFeatures supplied = features(
+					"{servoChannels:8,motorChannels:2,analogSensorChannels:8,voltages:[5],batteryPeakWatt:4.44,batteryWattHour:1.48}");
 			ControllerFeatures consumed = features("{servoChannels:3,cameras:1,voltages:[5],batteryPeakWatt:5.12}");
 			RobotFeaturesView.renderSummary(supplied, Arrays.asList(consumed), comparison);
 			Scene scene = new Scene(comparison, 620, 900);
-			scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			scene.getStylesheets()
+					.add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
 			comparison.applyCss();
 			comparison.resize(620, 900);
 			comparison.layout();
@@ -97,8 +100,10 @@ class RobotFeaturesComparisonTest {
 				assertEquals(0, GridPane.getColumnIndex(left));
 				assertEquals(1, GridPane.getColumnIndex(right));
 				assertEquals(GridPane.getRowIndex(left), GridPane.getRowIndex(right));
-				assertEquals(left.getBoundsInParent().getMinY(), right.getBoundsInParent().getMinY(), 1e-9, feature.name());
-				assertEquals(left.getBoundsInParent().getHeight(), right.getBoundsInParent().getHeight(), 1e-9, feature.name());
+				assertEquals(left.getBoundsInParent().getMinY(), right.getBoundsInParent().getMinY(), 1e-9,
+						feature.name());
+				assertEquals(left.getBoundsInParent().getHeight(), right.getBoundsInParent().getHeight(), 1e-9,
+						feature.name());
 				assertTrue(right.getBoundsInParent().getHeight() > 0);
 				assertEquals(!feature.isPresent(supplied), left.getStyleClass().contains("robot-feature-placeholder"));
 				assertEquals(!feature.isPresent(consumed), right.getStyleClass().contains("robot-feature-placeholder"));
@@ -124,12 +129,15 @@ class RobotFeaturesComparisonTest {
 			assertTrue(comparison.isVisible());
 			assertTrue(comparison.isManaged());
 			assertEquals(6, comparison.getChildren().size());
-			for (RobotFeaturesView.Feature feature : Arrays.asList(RobotFeaturesView.Feature.SERVOS, RobotFeaturesView.Feature.MOTORS))
+			for (RobotFeaturesView.Feature feature : Arrays.asList(RobotFeaturesView.Feature.SERVOS,
+					RobotFeaturesView.Feature.MOTORS))
 				assertTrue(cells(comparison, feature).get(1).getStyleClass().contains("robot-feature-placeholder"));
 			RobotFeaturesView.renderSummary(supplied, Arrays.asList(features("{motorChannels:1}")), comparison);
 			assertEquals(6, comparison.getChildren().size());
-			assertFalse(cells(comparison, RobotFeaturesView.Feature.MOTORS).get(1).getStyleClass().contains("robot-feature-placeholder"));
-			RobotFeaturesView.renderSummary(new ControllerFeatures(), Collections.<ControllerFeatures>emptyList(), comparison);
+			assertFalse(cells(comparison, RobotFeaturesView.Feature.MOTORS).get(1).getStyleClass()
+					.contains("robot-feature-placeholder"));
+			RobotFeaturesView.renderSummary(new ControllerFeatures(), Collections.<ControllerFeatures>emptyList(),
+					comparison);
 			assertFalse(comparison.isVisible());
 			assertFalse(comparison.isManaged());
 		});
@@ -156,17 +164,20 @@ class RobotFeaturesComparisonTest {
 				if (feature == RobotFeaturesView.Feature.VOLTAGE)
 					continue;
 				ControllerFeatures supplied = features("{" + feature.cssName + ":2}");
-				for (int used : new int[] {1, 2, 3, 1, 0}) {
-					RobotFeaturesView.renderSummary(supplied, Arrays.asList(features("{" + feature.cssName + ":" + used + "}")), comparison);
+				for (int used : new int[]{1, 2, 3, 1, 0}) {
+					RobotFeaturesView.renderSummary(supplied,
+							Arrays.asList(features("{" + feature.cssName + ":" + used + "}")), comparison);
 					List<Node> pair = cells(comparison, feature);
-					assertEquals(used >= 2, pair.get(0).getStyleClass().contains("robot-feature-fully-consumed"), feature.name());
+					assertEquals(used >= 2, pair.get(0).getStyleClass().contains("robot-feature-fully-consumed"),
+							feature.name());
 					assertFalse(pair.get(1).getStyleClass().contains("robot-feature-fully-consumed"));
 					assertTrue(pair.get(0).getStyle().isEmpty(), "The theme supplies the color");
 				}
 			}
 			ControllerFeatures voltage = features("{voltages:[5]}");
 			RobotFeaturesView.renderSummary(voltage, Arrays.asList(voltage), comparison);
-			assertFalse(cells(comparison, RobotFeaturesView.Feature.VOLTAGE).get(0).getStyleClass().contains("robot-feature-fully-consumed"));
+			assertFalse(cells(comparison, RobotFeaturesView.Feature.VOLTAGE).get(0).getStyleClass()
+					.contains("robot-feature-fully-consumed"));
 		});
 	}
 
@@ -177,7 +188,8 @@ class RobotFeaturesComparisonTest {
 			ControllerFeatures supplied = features("{servoChannels:8}");
 			RobotFeaturesView.renderSummary(supplied, Arrays.asList(supplied), comparison);
 			Scene scene = new Scene(comparison, 500, 200);
-			scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			scene.getStylesheets()
+					.add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
 			comparison.applyCss();
 			List<Node> pair = cells(comparison, RobotFeaturesView.Feature.SERVOS);
 			HBox provided = (HBox) pair.get(0);
@@ -202,14 +214,16 @@ class RobotFeaturesComparisonTest {
 			for (RobotFeaturesView.Feature feature : RobotFeaturesView.Feature.values()) {
 				if (json.length() > 1)
 					json.append(',');
-				json.append(feature.cssName).append(':').append(feature == RobotFeaturesView.Feature.VOLTAGE ? "[5]" : "2");
+				json.append(feature.cssName).append(':')
+						.append(feature == RobotFeaturesView.Feature.VOLTAGE ? "[5]" : "2");
 			}
 			ControllerFeatures all = features(json.append('}').toString());
 			RobotFeaturesView.renderSummary(all, Arrays.asList(all), comparison);
 			HBox window = new HBox(holder, new Region());
 			Scene scene = new Scene(window, 300, 700);
-			scene.getStylesheets().add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
-			for (int fontPoints : new int[] {10, 14, 20}) {
+			scene.getStylesheets()
+					.add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			for (int fontPoints : new int[]{10, 14, 20}) {
 				window.setStyle("-fx-font-size: " + fontPoints + "pt;");
 				window.applyCss();
 				window.resize(300, 700);
@@ -235,8 +249,9 @@ class RobotFeaturesComparisonTest {
 	}
 
 	private static FXMLLoader loadRobotLabHolder() throws Exception {
-		NodeList panes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
-				RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm()).getElementsByTagName("AnchorPane");
+		NodeList panes = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+				.parse(RobotLab.class.getResource("/com/commonwealthrobotics/MainWindow.fxml").toExternalForm())
+				.getElementsByTagName("AnchorPane");
 		Element holder = null;
 		for (int i = 0; i < panes.getLength(); i++) {
 			Element pane = (Element) panes.item(i);

@@ -39,7 +39,8 @@ import javafx.scene.layout.Pane;
 class LimbRootRotationTest {
 	@BeforeAll
 	static void startFx() {
-		com.sun.javafx.application.PlatformImpl.startup(() -> {});
+		com.sun.javafx.application.PlatformImpl.startup(() -> {
+		});
 	}
 
 	@ParameterizedTest
@@ -65,12 +66,12 @@ class LimbRootRotationTest {
 		FutureTask<Void> task = new FutureTask<>(() -> {
 			Fixture fixture = new Fixture(workplane, parent);
 			TransformNR start = fixture.pose.get().copy();
-			for (double angle : new double[] { 10, 45, -30, 0 }) {
+			for (double angle : new double[]{10, 45, -30, 0}) {
 				TransformNR delta = new TransformNR(new RotationNR(axis, angle));
 				fixture.moving.toUpdate(delta);
 				TransformNR actual = fixture.pose.get();
-				TransformNR expected = parent.inverse().times(workplane).times(delta)
-						.times(workplane.inverse()).times(parent).times(start);
+				TransformNR expected = parent.inverse().times(workplane).times(delta).times(workplane.inverse())
+						.times(parent).times(start);
 				for (int row = 0; row < 3; row++)
 					for (int col = 0; col < 3; col++)
 						assertEquals(expected.getRotationMatrixArray()[row][col],
