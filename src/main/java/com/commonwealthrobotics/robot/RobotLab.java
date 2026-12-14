@@ -13,19 +13,16 @@ import com.commonwealthrobotics.RulerManager;
 import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.ControlSprites;
 import com.commonwealthrobotics.controls.SelectionSession;
-import com.commonwealthrobotics.controls.SpriteDisplayMode;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.creature.ControllerFeatures;
 import com.neuronrobotics.bowlerstudio.creature.ControllerOption;
 import com.neuronrobotics.bowlerstudio.creature.LimbOption;
 import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CadoodleConcurrencyException;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.AddRobotController;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.AddRobotLimb;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.MakeRobot;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
-import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import com.neuronrobotics.sdk.common.Log;
 
 import eu.mihosoft.vrl.v3d.CSG;
@@ -38,7 +35,6 @@ import javafx.scene.control.TabPane;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.transform.Affine;
 
 public class RobotLab {
 
@@ -55,7 +51,6 @@ public class RobotLab {
 	private GridPane controllerGrid;
 	private ArrayList<ControllerOption> controllers = null;
 	private ArrayList<LimbOption> limbOptions = null;
-	private WorkplaneManager workplane;
 	private VBox controllersVBox;
 	private GridPane robotFeaturesComparison;
 	private GridPane wheelOptionGrid;
@@ -67,6 +62,7 @@ public class RobotLab {
 	private boolean updating;
 	private final List<RobotOptionTile> optionTiles = new ArrayList<>();
 	private final RobotOptionPreview optionPreview;
+	private final RobotPlacementSession placement;
 
 	public RobotLab(SelectionSession session, ActiveProject ap, VBox baseRobotBox, Button makeRobotButton,
 			TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab advancedTab, GridPane robotBasePanel,
@@ -85,7 +81,7 @@ public class RobotLab {
 		this.robotBasePanel = robotBasePanel;
 		this.controllerGrid = controllerGrid;
 		optionPreview = new RobotOptionPreview(controllerFeaturesGrid, optionProvide, optionsConsume);
-		this.workplane = workplane;
+		placement = new RobotPlacementSession(session, workplane, this::onCancel);
 		this.controllersVBox = controllersVBox;
 		this.robotFeaturesComparison = robotFeaturesComparison;
 		this.wheelOptionGrid = wheelOptionGrid;
@@ -132,6 +128,7 @@ public class RobotLab {
 	}
 
 	public void onCancel() {
+		placement.cancel();
 		getManager().hide();
 	}
 
@@ -207,6 +204,8 @@ public class RobotLab {
 		for (RobotOptionTile tile : optionTiles)
 			tile.refresh();
 		optionPreview.refresh();
+		// Tab content is an unmanaged layout root; invalidate the owning control's cached size.
+		robotLabTabPane.requestLayout();
 	}
 
 	private ControllerFeatures availableFeatures() {
@@ -264,6 +263,7 @@ public class RobotLab {
 				headTab.setDisable(false);
 				advancedTab.setDisable(false);
 			}
+			robotLabTabPane.requestLayout();
 		});
 	}
 
@@ -340,110 +340,43 @@ public class RobotLab {
 		}
 	}
 
-	private void setupAddLimbButton(LimbOption o, int row, int col, GridPane armsOptionGrid2) {
+	private void setupAddLimbButton(LimbOption option, int row, int col, GridPane grid) {
 		try {
-			o.build(ap.get());
-		} catch (IOException e) {
-			// TODO Auto-generated catch block
-			com.neuronrobotics.sdk.common.Log.error(e);
+			option.build(ap.get());
+		} catch (IOException failure) {
+			Log.error(failure);
 		}
 		BowlerStudio.runLater(() -> {
-			RobotOptionTile tile = new RobotOptionTile(o.getName(), RobotText.limbType(o.getType()), o.getImage(),
-					o.getProvides(), o.getConsumes(), this::availableFeatures, optionPreview, () -> {
-						session.submit(() -> {
-							if (!RobotFeaturesView.canAdd(availableFeatures(), o.getConsumes()))
-								return;
-							CSG indicator = o.getIndicator();
-							session.setMode(SpriteDisplayMode.PLACING);
-							workplane.setIndicator(indicator, new Affine());
-							boolean workplaneInOrigin = !workplane.isWorkplaneNotOrigin();
-							com.neuronrobotics.sdk.common.Log.debug("Is Workplane set " + workplaneInOrigin);
-							workplane.setOnSelectEvent(() -> {
-								session.submit(() -> {
-									session.setMode(SpriteDisplayMode.Default);
-									if (workplane.isClicked())
-										try {
-											TransformNR currentAbsolutePose = workplane.getCurrentAbsolutePose()
-													.times(LimbOption.LimbRotationOffset);
-											AddRobotLimb add = new AddRobotLimb().setLimb(o)
-													.setLocation(currentAbsolutePose)
-													.setNames(session.selectedSnapshot());
-											ap.addOp(add).join();
-
-											List<String> namesAdded = add.getNamesAddedInThisOperation();
-											ArrayList<String> namesBack = new ArrayList<String>();
-											namesBack.addAll(namesAdded);
-											//
-											session.selectAll(namesAdded);
-											if (!workplane.isClicked())
-												return;
-											workplane.completeObjectPlacement(workplaneInOrigin);
-											workplane.placeWorkplaneVisualization();
-										} catch (CadoodleConcurrencyException e) {
-											com.neuronrobotics.sdk.common.Log.error(e);
-										} catch (InterruptedException e) {
-											com.neuronrobotics.sdk.common.Log.error(e);
-										}
-
-								});
-							});
-							workplane.activate();
-
-						});
-						session.setKeyBindingFocus();
-					});
+			RobotOptionTile tile = new RobotOptionTile(option.getName(), RobotText.limbType(option.getType()),
+					option.getImage(), option.getProvides(), option.getConsumes(), this::availableFeatures, optionPreview,
+					() -> placement.start(robotLabTabPane.getScene(),
+							() -> RobotFeaturesView.canAdd(availableFeatures(), option.getConsumes()), option::getIndicator,
+							pose -> {
+								AddRobotLimb add = new AddRobotLimb().setLimb(option)
+										.setLocation(pose.times(LimbOption.LimbRotationOffset))
+										.setNames(session.selectedSnapshot());
+								ap.addOp(add).join();
+								session.selectAll(add.getNamesAddedInThisOperation());
+							}));
 			optionTiles.add(tile);
-			armsOptionGrid2.add(tile, col, row);
+			grid.add(tile, col, row);
 		});
 	}
 
-	private void setupAddControllerButton(ControllerOption o, int row, int col) {
-		o.build(ap.get());
+	private void setupAddControllerButton(ControllerOption option, int row, int col) {
+		option.build(ap.get());
 		BowlerStudio.runLater(() -> {
-			RobotOptionTile tile = new RobotOptionTile(RobotText.controllerType(o.getType()),
-					RobotText.text("robot.type.controller"), o.getImage(), o.getProvides(), o.getConsumes(),
-					() -> availableForController(o), optionPreview, () -> {
-						session.submit(() -> {
-							if (!RobotFeaturesView.canAdd(availableForController(o), o.getConsumes()))
-								return;
-							CSG indicator = o.getIndicator();
-							session.setMode(SpriteDisplayMode.PLACING);
-							workplane.setIndicator(indicator, new Affine());
-							boolean workplaneInOrigin = !workplane.isWorkplaneNotOrigin();
-							com.neuronrobotics.sdk.common.Log.debug("Is Workplane set " + workplaneInOrigin);
-							workplane.setOnSelectEvent(() -> {
-								session.submit(() -> {
-									session.setMode(SpriteDisplayMode.Default);
-									if (workplane.isClicked())
-										try {
-											TransformNR currentAbsolutePose = workplane.getCurrentAbsolutePose();
-											AddRobotController add = new AddRobotController().setController(o)
-													.setLocation(currentAbsolutePose)
-													.setNames(session.selectedSnapshot());
-											ap.addOp(add).join();
-
-											List<String> namesAdded = add.getNamesAddedInThisOperation();
-											ArrayList<String> namesBack = new ArrayList<String>();
-											namesBack.addAll(namesAdded);
-											//
-											session.selectAll(namesAdded);
-											if (!workplane.isClicked())
-												return;
-											workplane.completeObjectPlacement(workplaneInOrigin);
-											workplane.placeWorkplaneVisualization();
-										} catch (CadoodleConcurrencyException e) {
-											com.neuronrobotics.sdk.common.Log.error(e);
-										} catch (InterruptedException e) {
-											com.neuronrobotics.sdk.common.Log.error(e);
-										}
-
-								});
-							});
-							workplane.activate();
-
-						});
-						session.setKeyBindingFocus();
-					});
+			RobotOptionTile tile = new RobotOptionTile(RobotText.controllerType(option.getType()),
+					RobotText.text("robot.type.controller"), option.getImage(), option.getProvides(), option.getConsumes(),
+					() -> availableForController(option), optionPreview,
+					() -> placement.start(robotLabTabPane.getScene(),
+							() -> RobotFeaturesView.canAdd(availableForController(option), option.getConsumes()), option::getIndicator,
+							pose -> {
+								AddRobotController add = new AddRobotController().setController(option).setLocation(pose)
+										.setNames(session.selectedSnapshot());
+								ap.addOp(add).join();
+								session.selectAll(add.getNamesAddedInThisOperation());
+							}));
 			optionTiles.add(tile);
 			controllerGrid.add(tile, col, row);
 		});

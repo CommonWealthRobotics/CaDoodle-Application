@@ -1,8 +1,12 @@
 package com.commonwealthrobotics.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.io.ByteArrayInputStream;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +34,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.commonwealthrobotics.ActiveProject;
+import com.commonwealthrobotics.RulerManager;
+import com.commonwealthrobotics.WorkplaneManager;
+import com.commonwealthrobotics.controls.ControlSprites;
+import com.commonwealthrobotics.controls.SelectionSession;
+import com.neuronrobotics.bowlerstudio.creature.ControllerOption;
+import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.AddRobotController;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.AddRobotLimb;
+import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
+import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
 import com.neuronrobotics.bowlerstudio.creature.ControllerFeatures;
 
 import javafx.application.Platform;
@@ -37,6 +53,12 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
+import javafx.scene.control.Button;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.PerspectiveCamera;
+import javafx.scene.layout.Pane;
+import javafx.stage.Stage;
 import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.Scene;
@@ -238,6 +260,95 @@ class RobotFeaturesComparisonTest {
 		});
 		Platform.runLater(task);
 		task.get(30, TimeUnit.SECONDS);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void lateControllerInformationResizesDrawerWithoutSwitchingTabs(boolean initiallyNoRobot) throws Exception {
+		FutureTask<Void> task = new FutureTask<>(() -> {
+			FXMLLoader loader = loadRobotLabHolder();
+			AnchorPane holder = loader.getRoot();
+			GridPane comparison = (GridPane) loader.getNamespace().get("robotFeaturesComparison");
+			TabPane tabs = (TabPane) loader.getNamespace().get("robotLabTabPane");
+			Tab body = (Tab) loader.getNamespace().get("bodyTab");
+			RobotLab lab = createRobotLab(loader);
+			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
+			AddRobotController controller = new AddRobotController()
+					.setController(new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(
+							"{type:'Micro:BIT ElecFreak',provides:{servoChannels:1}}", ControllerOption.class));
+			when(builder.getControllers()).thenReturn(new ArrayList<>(Arrays.asList(controller)));
+			when(builder.getLimbs()).thenReturn(new ArrayList<AddRobotLimb>());
+			Field builderField = RobotLab.class.getDeclaredField("builder");
+			builderField.setAccessible(true);
+			if (!initiallyNoRobot)
+				builderField.set(lab, builder);
+			refreshPanels(lab);
+			HBox window = new HBox(holder, new Region());
+			window.setStyle("-fx-font-size: 14pt;");
+			Scene scene = new Scene(window, 1000, 700);
+			scene.getStylesheets()
+					.add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			Stage stage = new Stage();
+			try {
+				stage.setScene(scene);
+				stage.show();
+				window.applyCss();
+				window.layout();
+				double initialPreferredWidth = tabs.prefWidth(-1);
+				assertSame(body, tabs.getSelectionModel().getSelectedItem());
+				controller.setController(new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(
+						"{type:'Micro:BIT ElecFreak',provides:{servoChannels:8,analogSensorChannels:8,inertialSensors:1,batteryPeakWatt:4.44,batteryWattHour:1.48,voltages:[3.7,5]}}",
+						ControllerOption.class));
+				builderField.set(lab, builder);
+				refreshPanels(lab);
+				window.applyCss();
+				window.layout();
+				assertTrue(comparison.prefWidth(-1) > initialPreferredWidth,
+						"Fixture must require a wider drawer after population");
+				assertSame(body, tabs.getSelectionModel().getSelectedItem());
+				assertTrue(holder.getWidth() >= comparison.prefWidth(-1),
+						"Information tab must grow without a tab switch; holder=" + holder.getWidth() + ", required="
+								+ comparison.prefWidth(-1));
+				assertLabelsFit(comparison);
+			} finally {
+				stage.close();
+			}
+			return null;
+		});
+		Platform.runLater(task);
+		task.get(30, TimeUnit.SECONDS);
+	}
+
+	private static void refreshPanels(RobotLab lab) throws Exception {
+		for (String name : Arrays.asList("setupMainPanel", "setupTabs")) {
+			Method refresh = RobotLab.class.getDeclaredMethod(name);
+			refresh.setAccessible(true);
+			refresh.invoke(lab);
+		}
+	}
+
+	private static RobotLab createRobotLab(FXMLLoader loader) {
+		SelectionSession session = mock(SelectionSession.class);
+		when(session.numberSelected()).thenReturn(1);
+		BowlerStudio3dEngine engine = mock(BowlerStudio3dEngine.class);
+		VirtualCameraMobileBase camera = mock(VirtualCameraMobileBase.class);
+		when(camera.getCamera()).thenReturn(new PerspectiveCamera());
+		when(engine.getFlyingCamera()).thenReturn(camera);
+		when(engine.getOverlayPane()).thenReturn(new Pane());
+		return new RobotLab(session, mock(ActiveProject.class), (VBox) loader.getNamespace().get("baseRobotBox"),
+				(Button) loader.getNamespace().get("makeRobotButton"),
+				(TabPane) loader.getNamespace().get("robotLabTabPane"), (Tab) loader.getNamespace().get("bodyTab"),
+				(Tab) loader.getNamespace().get("headTab"), (Tab) loader.getNamespace().get("advancedTab"),
+				(GridPane) loader.getNamespace().get("RobotBasePanel"),
+				(GridPane) loader.getNamespace().get("controllerGrid"),
+				(GridPane) loader.getNamespace().get("controllerFeaturesGrid"), mock(WorkplaneManager.class),
+				(VBox) loader.getNamespace().get("controllersVBox"),
+				(GridPane) loader.getNamespace().get("robotFeaturesComparison"),
+				(VBox) loader.getNamespace().get("optionProvide"), (VBox) loader.getNamespace().get("optionsConsume"),
+				(GridPane) loader.getNamespace().get("wheelOptionGrid"),
+				(GridPane) loader.getNamespace().get("legsOptionGrid"),
+				(GridPane) loader.getNamespace().get("armsOptionGrid"), engine, mock(RulerManager.class),
+				mock(ControlSprites.class));
 	}
 
 	private static void assertLabelsFit(Node node) {

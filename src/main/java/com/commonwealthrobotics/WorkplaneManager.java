@@ -464,23 +464,16 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		// Object presses belong to the root capture filter, before mesh drag handlers;
 		if (objectPick.isPresent() || ev.isConsumed())
 			return;
+		final long revision = objectPickRevision.get();
 		clicked = true;
 		ev.consume();
-		session.submit(() -> {
-
-			// onCancel = null;// non cancel but instead completed
-			// this must not be in UI thread
+		session.submit(() -> BowlerKernel.runLater(() -> {
+			if (revision != objectPickRevision.get() || !active)
+				return;
+			// Finish control cleanup before cancellation callbacks can arm another placement.
+			session.getControls().hideRotationHandles();
 			cancel();
-
-			BowlerKernel.runLater(() -> {
-				engine.getWorkplaneGroup().setMouseTransparent(true);
-				engine.groundToNormal();
-				session.getControls().hideRotationHandles();
-
-				wpPick.setMouseTransparent(true);
-				session.getControls().setMode(SpriteDisplayMode.Default);
-			});
-		});
+		}));
 	}
 
 	private Polygon getPolygonFromFaceIndex(int faceIndex, CSG source) {
