@@ -224,24 +224,33 @@ Use the project's required JDK for builds; Java 8 syntax does not imply that the
 native libraries run on Java 8. Discover a suitable `JAVA_HOME` on the current
 machine. Do not change the project's runtime target merely to enforce syntax.
 
-Run formatting with `./gradlew spotlessApply`. Nested projects can require their
-own invocation. For example, from the kernel checkout:
+Agents MUST run `./format.sh` from the application checkout before tests. For
+targeted kernel validation, run:
 
 ```sh
-./gradlew :spotlessApply :JCSG:spotlessApply
-./gradlew :test --tests junit.bowler.SimplifyTest
+./format.sh && ./gradlew :BowlerStudio:libraries:bowler-script-kernel:test --tests junit.bowler.SimplifyTest
 ```
 
-From the application checkout:
+For targeted application validation, run:
 
 ```sh
-./gradlew :spotlessApply
-./gradlew :test --tests '*Simplify*'
+./format.sh && ./gradlew :test --tests '*Simplify*'
 ```
 
 Replace the example test names for the new feature. Use `:test` for a targeted
 project test; unqualified `test --tests ...` can apply the filter to subprojects
 that have no matching tests. Use `--offline` only when dependencies are available.
+
+Before completing the task, agents MUST run formatting and the full unit-test
+suite from the application checkout and confirm that all tests pass:
+
+```sh
+./format.sh && ./gradlew test
+```
+
+On Linux without a display, run the test command under
+`xvfb-run -a -s '-screen 0 1024x768x24'`. Targeted tests MUST NOT replace this full
+run. After further code changes, agents MUST repeat formatting and the full run.
 
 Inspect formatting changes and preserve unrelated work. Run `git diff --check`
 in every edited repository. Verify Java 8 syntax in all added or modified feature

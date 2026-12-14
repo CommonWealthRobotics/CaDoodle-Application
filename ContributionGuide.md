@@ -60,17 +60,26 @@ If you are modifying multiple repositories, then you will need one PR for each.
 
 Commit often with small changes and a message that describes reason for the specific change. Or at the very least do your best to do that :)
 
-Make sure to run
+Use Java 8-compatible syntax and standard-library APIs in all new or modified Java code, including tests, even when building with a newer JDK.
 
-```
-./gradlew spotlessApply
+From the repository root, format the code before running the full unit-test suite:
+
+```sh
+./format.sh && ./gradlew test
 ```
 
-This will format the code. The spotless checker will fail the CI build if the formatting is not applied by the spotless plugin. 
+For a Linux environment without a display, use Xvfb for the JavaFX tests:
+
+```sh
+./format.sh && xvfb-run -a -s '-screen 0 1024x768x24' ./gradlew test
+```
+
+CI checks formatting instead of fixing it. CI uses `spotlessCheck` and excludes
+`spotlessApply` from builds and tests with `-x spotlessApply`.
 
 ## 6) Finalizing the feature and merging
 
-Make sure all the Unit tests pass and the final formatting have been run. 
+All unit tests must pass before the task is complete. Repeat formatting and the full test run after further code changes; filtered tests do not replace the full suite. If validation is blocked, report the blocker and state that validation is incomplete.
 
 Mark the PR(s) as ready for review and request a review from a maintainer. 
 

@@ -87,7 +87,9 @@ final class RobotPlacementSession {
 		if (revision.get() != request || state != State.ACTIVE)
 			return;
 		boolean confirmed = workplane.isClicked();
-		Optional<TransformNR> pose = confirmed ? Optional.of(workplane.getCurrentAbsolutePose().copy()) : Optional.empty();
+		Optional<TransformNR> pose = confirmed
+				? Optional.of(workplane.getCurrentAbsolutePose().copy())
+				: Optional.empty();
 		// Confirmation commits the operation; release placement input before queuing the model change.
 		finish();
 		if (!pose.isPresent())
@@ -112,7 +114,8 @@ final class RobotPlacementSession {
 	}
 
 	private void onKeyPressed(KeyEvent event) {
-		if (state == State.ACTIVE && !selection.filter(callback -> callback == workplane.getOnSelectEvent()).isPresent()) {
+		if (state == State.ACTIVE
+				&& !selection.filter(callback -> callback == workplane.getOnSelectEvent()).isPresent()) {
 			finish();
 			return;
 		}

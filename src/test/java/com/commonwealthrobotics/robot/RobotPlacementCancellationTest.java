@@ -63,7 +63,8 @@ import javafx.stage.Stage;
 class RobotPlacementCancellationTest {
 	@BeforeAll
 	static void startFx() {
-		com.sun.javafx.application.PlatformImpl.startup(() -> {});
+		com.sun.javafx.application.PlatformImpl.startup(() -> {
+		});
 		Platform.setImplicitExit(false);
 	}
 
@@ -92,17 +93,18 @@ class RobotPlacementCancellationTest {
 					f.viewport.requestFocus();
 				else
 					assertTrue(f.button.isFocused(), "Reproduce Escape while focus remains in the robot drawer");
-				Event.fireEvent(fromViewport ? f.viewport : f.button, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
-						false, false, false, false));
+				Event.fireEvent(fromViewport ? f.viewport : f.button,
+						new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
 			});
 			f.drain();
 			onFx(() -> {
-				assertFalse(f.workplane.isActive(), "Escape must also prevent queued activation from restarting placement");
+				assertFalse(f.workplane.isActive(),
+						"Escape must also prevent queued activation from restarting placement");
 				assertEquals(SpriteDisplayMode.Default, f.mode.get());
 				if (!cancelBeforeActivation)
 					assertFalse(f.indicator.isVisible());
-				f.workplane.doClickEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0,
-						MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, false, false, false, null));
+				f.workplane.doClickEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0, MouseButton.PRIMARY, 1,
+						false, false, false, false, true, false, false, false, false, false, null));
 			});
 			f.drain();
 			verify(f.project, never()).addOp(any(CaDoodleOperation.class));
@@ -117,7 +119,8 @@ class RobotPlacementCancellationTest {
 
 	@ParameterizedTest
 	@CsvSource({"limb,false", "limb,true", "controller,false", "controller,true"})
-	void confirmedPlacementStillAddsOneOperationAndReleasesEscapeHandler(String kind, boolean cancelEarlierRequest) throws Exception {
+	void confirmedPlacementStillAddsOneOperationAndReleasesEscapeHandler(String kind, boolean cancelEarlierRequest)
+			throws Exception {
 		AtomicReference<Fixture> fixture = new AtomicReference<>();
 		onFx(() -> fixture.set(new Fixture(kind)));
 		Fixture f = fixture.get();
@@ -126,8 +129,8 @@ class RobotPlacementCancellationTest {
 			onFx(() -> {
 				f.button.fire();
 				if (cancelEarlierRequest) {
-					Event.fireEvent(f.button, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
-							false, false, false, false));
+					Event.fireEvent(f.button,
+							new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
 					f.button.fire();
 				}
 			});
@@ -135,8 +138,8 @@ class RobotPlacementCancellationTest {
 			onFx(() -> {
 				assertTrue(f.workplane.isActive());
 				f.workplane.setCurrentAbsolutePose(pose);
-				f.workplane.doClickEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0,
-						MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, false, false, false, null));
+				f.workplane.doClickEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0, MouseButton.PRIMARY, 1,
+						false, false, false, false, true, false, false, false, false, false, null));
 			});
 			f.drain();
 			ArgumentCaptor<CaDoodleOperation> added = ArgumentCaptor.forClass(CaDoodleOperation.class);
@@ -154,15 +157,16 @@ class RobotPlacementCancellationTest {
 			}
 			for (int row = 0; row < 4; row++)
 				for (int col = 0; col < 4; col++)
-					assertEquals(expected.getMatrixTransform().get(row, col), actual.getMatrixTransform().get(row, col), 1e-9);
+					assertEquals(expected.getMatrixTransform().get(row, col), actual.getMatrixTransform().get(row, col),
+							1e-9);
 			onFx(() -> {
 				assertFalse(f.workplane.isActive());
 				assertFalse(f.indicator.isVisible());
 				assertEquals(SpriteDisplayMode.Default, f.mode.get());
 				AtomicInteger escaped = new AtomicInteger();
 				f.stage.getScene().addEventHandler(KeyEvent.KEY_PRESSED, event -> escaped.incrementAndGet());
-				Event.fireEvent(f.button, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
-						false, false, false, false));
+				Event.fireEvent(f.button,
+						new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
 				assertEquals(1, escaped.get(), "Finished placement must no longer intercept Escape");
 			});
 		} finally {
@@ -185,17 +189,18 @@ class RobotPlacementCancellationTest {
 			onFx(() -> f.button.fire());
 			f.drain();
 			onFx(() -> {
-				f.workplane.doClickEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0,
-						MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, false, false, false, null));
+				f.workplane.doClickEvent(new MouseEvent(MouseEvent.MOUSE_PRESSED, 0, 0, 0, 0, MouseButton.PRIMARY, 1,
+						false, false, false, false, true, false, false, false, false, false, null));
 				staleClick.set(f.queued.removeFirst());
-				Event.fireEvent(f.button, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
-						false, false, false, false));
+				Event.fireEvent(f.button,
+						new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
 				f.button.fire();
 			});
 			f.drain();
 			staleClick.get().run();
 			onFx(() -> {
-				assertTrue(f.workplane.isActive(), "A cancelled placement's queued click must not tear down its replacement");
+				assertTrue(f.workplane.isActive(),
+						"A cancelled placement's queued click must not tear down its replacement");
 				assertTrue(f.indicator.isVisible());
 				assertEquals(SpriteDisplayMode.PLACING, f.mode.get());
 			});
@@ -219,13 +224,14 @@ class RobotPlacementCancellationTest {
 			onFx(() -> f.button.fire());
 			f.drain();
 			onFx(() -> {
-				f.workplane.setOnSelectEvent(() -> {});
+				f.workplane.setOnSelectEvent(() -> {
+				});
 				f.workplane.activate();
 				f.workplane.cancel();
 				AtomicInteger escaped = new AtomicInteger();
 				f.stage.getScene().addEventHandler(KeyEvent.KEY_PRESSED, event -> escaped.incrementAndGet());
-				Event.fireEvent(f.button, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE,
-						false, false, false, false));
+				Event.fireEvent(f.button,
+						new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
 				assertEquals(1, escaped.get());
 			});
 			verify(f.project, never()).addOp(any(CaDoodleOperation.class));
@@ -287,7 +293,8 @@ class RobotPlacementCancellationTest {
 			TabPane tabs = new TabPane(body, options, advanced);
 			lab = new RobotLab(session, project, new VBox(), new Button(), tabs, body, options, advanced,
 					new GridPane(), controllerGrid, previewGrid, workplane, new VBox(), new GridPane(), provided,
-					consumed, new GridPane(), new GridPane(), limbGrid, engine, mock(RulerManager.class), mock(ControlSprites.class));
+					consumed, new GridPane(), new GridPane(), limbGrid, engine, mock(RulerManager.class),
+					mock(ControlSprites.class));
 			// Supply test options directly; skip asynchronous catalog loading.
 			queued.clear();
 			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
@@ -304,10 +311,12 @@ class RobotPlacementCancellationTest {
 				LimbOption option = mock(LimbOption.class);
 				when(option.getName()).thenReturn("Servo wheel");
 				when(option.getType()).thenReturn(LimbType.wheel);
-				when(option.getConsumes()).thenReturn(new Gson().fromJson("{servoChannels:1}", ControllerFeatures.class));
+				when(option.getConsumes())
+						.thenReturn(new Gson().fromJson("{servoChannels:1}", ControllerFeatures.class));
 				when(option.getImage()).thenReturn(new WritableImage(4, 4));
 				when(option.getIndicator()).thenReturn(shape);
-				Method setup = RobotLab.class.getDeclaredMethod("setupAddLimbButton", LimbOption.class, int.class, int.class, GridPane.class);
+				Method setup = RobotLab.class.getDeclaredMethod("setupAddLimbButton", LimbOption.class, int.class,
+						int.class, GridPane.class);
 				setup.setAccessible(true);
 				setup.invoke(lab, option, 0, 0, limbGrid);
 				grid = limbGrid;
@@ -317,7 +326,8 @@ class RobotPlacementCancellationTest {
 				when(option.getProvides()).thenReturn(capacity);
 				when(option.getImage()).thenReturn(new WritableImage(4, 4));
 				when(option.getIndicator()).thenReturn(shape);
-				Method setup = RobotLab.class.getDeclaredMethod("setupAddControllerButton", ControllerOption.class, int.class, int.class);
+				Method setup = RobotLab.class.getDeclaredMethod("setupAddControllerButton", ControllerOption.class,
+						int.class, int.class);
 				setup.setAccessible(true);
 				setup.invoke(lab, option, 0, 0);
 				grid = controllerGrid;
@@ -333,7 +343,8 @@ class RobotPlacementCancellationTest {
 			Runnable task;
 			while ((task = queued.pollFirst()) != null) {
 				task.run();
-				onFx(() -> {});
+				onFx(() -> {
+				});
 			}
 		}
 	}

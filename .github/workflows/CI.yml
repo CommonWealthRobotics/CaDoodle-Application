@@ -58,7 +58,7 @@ jobs:
           fi
           bash build.sh
       - name: Run unit tests
-        run: xvfb-run -a -s '-screen 0 1024x768x24' ./gradlew test
+        run: xvfb-run -a -s '-screen 0 1024x768x24' ./gradlew spotlessCheck test -x spotlessApply
       - name: Copy release jar
         if: github.event_name == 'push' && github.ref_type == 'tag'
         run: cp build/libs/CaDoodle-Application.jar .

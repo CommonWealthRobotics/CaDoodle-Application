@@ -348,10 +348,11 @@ public class RobotLab {
 		}
 		BowlerStudio.runLater(() -> {
 			RobotOptionTile tile = new RobotOptionTile(option.getName(), RobotText.limbType(option.getType()),
-					option.getImage(), option.getProvides(), option.getConsumes(), this::availableFeatures, optionPreview,
+					option.getImage(), option.getProvides(), option.getConsumes(), this::availableFeatures,
+					optionPreview,
 					() -> placement.start(robotLabTabPane.getScene(),
-							() -> RobotFeaturesView.canAdd(availableFeatures(), option.getConsumes()), option::getIndicator,
-							pose -> {
+							() -> RobotFeaturesView.canAdd(availableFeatures(), option.getConsumes()),
+							option::getIndicator, pose -> {
 								AddRobotLimb add = new AddRobotLimb().setLimb(option)
 										.setLocation(pose.times(LimbOption.LimbRotationOffset))
 										.setNames(session.selectedSnapshot());
@@ -367,13 +368,13 @@ public class RobotLab {
 		option.build(ap.get());
 		BowlerStudio.runLater(() -> {
 			RobotOptionTile tile = new RobotOptionTile(RobotText.controllerType(option.getType()),
-					RobotText.text("robot.type.controller"), option.getImage(), option.getProvides(), option.getConsumes(),
-					() -> availableForController(option), optionPreview,
+					RobotText.text("robot.type.controller"), option.getImage(), option.getProvides(),
+					option.getConsumes(), () -> availableForController(option), optionPreview,
 					() -> placement.start(robotLabTabPane.getScene(),
-							() -> RobotFeaturesView.canAdd(availableForController(option), option.getConsumes()), option::getIndicator,
-							pose -> {
-								AddRobotController add = new AddRobotController().setController(option).setLocation(pose)
-										.setNames(session.selectedSnapshot());
+							() -> RobotFeaturesView.canAdd(availableForController(option), option.getConsumes()),
+							option::getIndicator, pose -> {
+								AddRobotController add = new AddRobotController().setController(option)
+										.setLocation(pose).setNames(session.selectedSnapshot());
 								ap.addOp(add).join();
 								session.selectAll(add.getNamesAddedInThisOperation());
 							}));
