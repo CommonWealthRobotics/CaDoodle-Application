@@ -287,6 +287,9 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private double sessionDeltaZ = 0;
 	private Button hullButton;
 	private Button bendButton;
+	private Button breakUpButton;
+	private Button simplifyButton;
+	private volatile boolean conversionButtonsAwaitSelection;
 	private Button convertToBlenderButton;
 	private Button convertToFreeCADButton;
 	private Button convertToOpenSCADButton;
@@ -2454,6 +2457,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void fireSelectionChanged() {
+		conversionButtonsAwaitSelection = false;
 		refreshBezierSelection();
 		if (getControls() != null)
 			getControls().selectionChanged(getSelected());
@@ -2772,16 +2776,21 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				hullButton.setDisable(false);
 			}
 
+			if (breakUpButton != null)
+				breakUpButton.setDisable(conversionButtonsAwaitSelection);
+			if (simplifyButton != null)
+				simplifyButton.setDisable(conversionButtonsAwaitSelection);
+
 			// converting to a file the object already lives in is a no-op
 			if (convertToBlenderButton != null)
-				convertToBlenderButton
-						.setDisable(isPluginMissing(blenderPluginInstalled) || allSelectedAreAlreadyInFile("blend"));
+				convertToBlenderButton.setDisable(conversionButtonsAwaitSelection
+						|| isPluginMissing(blenderPluginInstalled) || allSelectedAreAlreadyInFile("blend"));
 			if (convertToFreeCADButton != null)
-				convertToFreeCADButton
-						.setDisable(isPluginMissing(freecadPluginInstalled) || allSelectedAreAlreadyInFile("FCStd"));
+				convertToFreeCADButton.setDisable(conversionButtonsAwaitSelection
+						|| isPluginMissing(freecadPluginInstalled) || allSelectedAreAlreadyInFile("FCStd"));
 			if (convertToOpenSCADButton != null)
-				convertToOpenSCADButton
-						.setDisable(isPluginMissing(openscadPluginInstalled) || allSelectedAreAlreadyInFile("scad"));
+				convertToOpenSCADButton.setDisable(conversionButtonsAwaitSelection
+						|| isPluginMissing(openscadPluginInstalled) || allSelectedAreAlreadyInFile("scad"));
 
 			if (isAGroupSelected())
 				ungroupButton.setDisable(false);
@@ -2849,6 +2858,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void runBreakUp() {
+		disableConversionButtons();
 		List<String> names = selectedSnapshot();
 		if (names.isEmpty())
 			return;
@@ -2865,6 +2875,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void runSimplify() {
+		disableConversionButtons();
 		List<String> names = selectedSnapshot();
 		if (names.isEmpty())
 			return;
@@ -2899,6 +2910,9 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void performConvert(ConvertToFileOperation op) {
+		disableConversionButtons();
+		if (op.getNames().isEmpty())
+			return;
 		BooleanSupplier cp = SplashManager.getClosePreventer();
 		BooleanSupplier opr = SplashManager.getOpenPreventer();
 		SplashManager.setOpenPreventer(() -> false);
@@ -2906,16 +2920,19 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		SplashManager.renderSplashFrame(0, "Start convert to " + op.getName());
 		submit(() -> {
 			try {
-				ap.addOp(op).join();
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
-				com.neuronrobotics.sdk.common.Log.error(e);
+				Thread worker = addOp(op);
+				if (worker == null)
+					return;
+				OperationCompletion.await(worker);
+				selectAllFromCurrentState(op.getNamesAddedInThisOperation());
+				setCopyListToCurrentSelected();
 			} catch (CadoodleConcurrencyException e) {
 				com.neuronrobotics.sdk.common.Log.error(e);
+			} finally {
+				SplashManager.setClosePreventer(cp);
+				SplashManager.setOpenPreventer(opr);
+				setKeyBindingFocus();
 			}
-			SplashManager.setClosePreventer(cp);
-			SplashManager.setOpenPreventer(opr);
-			setKeyBindingFocus();
 		});
 	}
 
@@ -4141,6 +4158,22 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		this.boltHoleButton = boltHoleButton;
 		this.hullButton = hullButton;
 		this.bendButton = bendButton;
+	}
+
+	public void setMeshConversionButtons(Button breakUpButton, Button simplifyButton) {
+		this.breakUpButton = breakUpButton;
+		this.simplifyButton = simplifyButton;
+	}
+
+	void disableConversionButtons() {
+		conversionButtonsAwaitSelection = true;
+		BowlerStudio.runLater(() -> {
+			for (Button button : Arrays.asList(breakUpButton, simplifyButton, convertToBlenderButton,
+					convertToFreeCADButton, convertToOpenSCADButton)) {
+				if (button != null)
+					button.setDisable(true);
+			}
+		});
 	}
 
 	public void setConvertButtons(Button convertToBlenderButton, Button convertToFreeCADButton,

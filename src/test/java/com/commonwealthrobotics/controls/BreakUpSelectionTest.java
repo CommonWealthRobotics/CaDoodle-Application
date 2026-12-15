@@ -97,6 +97,9 @@ class BreakUpSelectionTest {
 
 	private Runnable queue(SelectionSession session) {
 		session.runBreakUp();
+		InOrder clickOrder = inOrder(session);
+		clickOrder.verify(session).disableConversionButtons();
+		clickOrder.verify(session).submit(any(Runnable.class));
 		ArgumentCaptor<Runnable> queued = ArgumentCaptor.forClass(Runnable.class);
 		verify(session).submit(queued.capture());
 		verify(session, never()).addOp(any());

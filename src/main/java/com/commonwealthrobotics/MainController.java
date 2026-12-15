@@ -1227,6 +1227,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 				session.setAlignButton(alignButton);
 				session.setAdvancedButtons(filletButton, extrudeButton, hexDistributeButton, boltHoleButton, hullButton,
 						bendButton);
+				session.setMeshConversionButtons(breakUpButton, simplifyButton);
 				session.setConvertButtons(convertToBlenderButton, convertToFreeCADButton, convertToOpenSCADButton);
 				// do this after setting up the session
 				setupEngineControls();
