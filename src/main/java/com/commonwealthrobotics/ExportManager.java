@@ -223,61 +223,83 @@ public class ExportManager {
 			if (exportDir == null)
 				return;
 			ConfigurationDatabase.put("CaDoodle", "ExportDir", exportDir.getAbsolutePath());
-			SplashManager.renderSplashFrame(1, " Exporting...");
-			// try {
-			// Thread.sleep(100);
-			// } catch (InterruptedException e) {
-			// // TODO Auto-generated catch block
-			// e.printStackTrace();
-			// }
-			// while(!SplashManager.isVisibleSplash()) {
-			// try {
-			// Thread.sleep(100);
-			// } catch (InterruptedException e) {
-			// // Auto-generated catch block
-			// com.neuronrobotics.sdk.common.Log.error(e);
-			// }
-			// }
-			if (!exportDir.getAbsolutePath().endsWith(name + "/")) {
-				exportDir = new File(exportDir + "/" + name + "/");
-				if (exportDir.exists()) {
+			boolean completed = false;
+			boolean failed = false;
+			try {
+				SplashManager.renderSplashFrame(1, " Exporting...");
+				// try {
+				// Thread.sleep(100);
+				// } catch (InterruptedException e) {
+				// // TODO Auto-generated catch block
+				// e.printStackTrace();
+				// }
+				// while(!SplashManager.isVisibleSplash()) {
+				// try {
+				// Thread.sleep(100);
+				// } catch (InterruptedException e) {
+				// // Auto-generated catch block
+				// com.neuronrobotics.sdk.common.Log.error(e);
+				// }
+				// }
+				if (!exportDir.getAbsolutePath().endsWith(name + "/")) {
+					exportDir = new File(exportDir + "/" + name + "/");
+					if (exportDir.exists()) {
+						try {
+							deleteDirectory(exportDir.toPath());
+						} catch (IOException e) {
+							failed = true;
+							// TODO Auto-generated catch block
+							e.printStackTrace();
+						}
+					}
+					exportDir.mkdirs();
+				}
+				CSG.setPreventNonManifoldTriangles(manifold);
+
+				BowlerKernel.processReturnedObjectsStart(back, caDoodleFile.getSelf().getParentFile(), exportDir);
+				try {
+					deleteDirectory(exportDir.toPath().resolve("manufacturing"));
+				} catch (IOException e) {
+					failed = true;
+					// TODO Auto-generated catch block
+					e.printStackTrace();
+				}
+				SplashManager.onLogUpdate("");
+				SplashManager.renderSplashFrame(50, "Zipping Project Source");
+				// ap.get().updateBoM() ;
+				if (notesButton.isSelected()) {
+					copyBom(caDoodleFile.getBomFile());
+					copyBom(caDoodleFile.getBomCsv());
+				}
+				if (source.isSelected()) {
 					try {
-						deleteDirectory(exportDir.toPath());
+						zipDirectory(caDoodleFile.getSelf().getParentFile(),
+								new File(exportDir.getAbsolutePath() + DownloadManager.delim() + name + "-source.zip"));
 					} catch (IOException e) {
+						failed = true;
 						// TODO Auto-generated catch block
-						e.printStackTrace();
+						com.neuronrobotics.sdk.common.Log.error(e);
 					}
 				}
-				exportDir.mkdirs();
-			}
-			CSG.setPreventNonManifoldTriangles(manifold);
-
-			BowlerKernel.processReturnedObjectsStart(back, caDoodleFile.getSelf().getParentFile(), exportDir);
-			try {
-				deleteDirectory(exportDir.toPath().resolve("manufacturing"));
-			} catch (IOException e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
-			}
-			SplashManager.onLogUpdate("");
-			SplashManager.renderSplashFrame(50, "Zipping Project Source");
-			// ap.get().updateBoM() ;
-			if (notesButton.isSelected()) {
-				copyBom(caDoodleFile.getBomFile());
-				copyBom(caDoodleFile.getBomCsv());
-			}
-			if (source.isSelected()) {
+				completed = !failed;
+			} finally {
 				try {
-					zipDirectory(caDoodleFile.getSelf().getParentFile(),
-							new File(exportDir.getAbsolutePath() + DownloadManager.delim() + name + "-source.zip"));
-				} catch (IOException e) {
-					// TODO Auto-generated catch block
-					com.neuronrobotics.sdk.common.Log.error(e);
+					CSG.setPreventNonManifoldTriangles(prev);
+				} finally {
+					if (completed)
+						SplashManager.closeSplash();
+					else
+						SplashManager.closeSplashOnFailure();
 				}
 			}
-			SplashManager.closeSplash();
-			CSG.setPreventNonManifoldTriangles(prev);
-			onFinish.run();
+			boolean notified = false;
+			try {
+				onFinish.run();
+				notified = true;
+			} finally {
+				if (!notified)
+					SplashManager.closeSplashOnFailure();
+			}
 		});
 		t.setName("Export Thread");
 		t.start();

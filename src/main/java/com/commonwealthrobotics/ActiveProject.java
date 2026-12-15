@@ -22,7 +22,9 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -123,81 +125,97 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 		});
 		ActiveProject ap = this;
 		DownloadManager.setApproval(new IApprovalForDownload() {
-			private ButtonType buttonType = null;
-
 			@Override
 			public boolean get(String name, String url) {
-
-				buttonType = null;
-				boolean isVis = SplashManager.isVisibleSplash();
-				BooleanSupplier p = SplashManager.getClosePreventer();
-				SplashManager.setClosePreventer(() -> {
-					return false;
-				});
-
-				while (SplashManager.isVisibleSplash()) {
-					Log.debug("Closing splash");
-					SplashManager.closeSplash();
+				final CountDownLatch finished = new CountDownLatch(1);
+				final AtomicBoolean cancelled = new AtomicBoolean(false);
+				final AtomicReference<Alert> activeAlert = new AtomicReference<>();
+				final ButtonType[] result = {ButtonType.CANCEL};
+				final boolean[] dialogFailed = {true};
+				boolean completedNormally = false;
+				BooleanSupplier openPreventer = SplashManager.getOpenPreventer();
+				try {
+					SplashManager.setOpenPreventer(() -> true);
+					boolean isVis = SplashManager.isVisibleSplash();
+					BooleanSupplier closePreventer = SplashManager.getClosePreventer();
 					try {
-						Thread.sleep(100);
-					} catch (InterruptedException e) {
-						// TODO Auto-generated catch block
-						e.printStackTrace();
+						SplashManager.setClosePreventer(() -> false);
+						while (SplashManager.isVisibleSplash()) {
+							Log.debug("Closing splash");
+							SplashManager.closeSplash();
+							Thread.sleep(100);
+						}
+					} finally {
+						SplashManager.setClosePreventer(closePreventer);
 					}
-				}
-				SplashManager.setClosePreventer(p);
-				BowlerKernel.runLater(() -> {
-					Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-					alert.setTitle("Message");
-					alert.setHeaderText("Would you like to add the: " + name + " Plugin?");
-					Node root = alert.getDialogPane();
-					Stage stage = (Stage) alert.getDialogPane().getScene().getWindow();
-					stage.setOnCloseRequest(ev -> alert.hide());
-					FontSizeManager.addListener(fontNum -> {
-						int tmp = fontNum - 10;
-						if (tmp < 12)
-							tmp = 12;
-						root.setStyle("-fx-font-size: " + tmp + "pt");
-						alert.getDialogPane().applyCss();
-						alert.getDialogPane().layout();
-						stage.sizeToScene();
+					Runnable prompt = () -> {
+						try {
+							if (cancelled.get())
+								return;
+							Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+							activeAlert.set(alert);
+							alert.setTitle("Message");
+							alert.setHeaderText("Would you like to add the: " + name + " Plugin?");
+							Node root = alert.getDialogPane();
+							Stage stage = (Stage) alert.getDialogPane().getScene().getWindow();
+							stage.setOnCloseRequest(ev -> alert.hide());
+							FontSizeManager.addListener(fontNum -> {
+								int tmp = fontNum - 10;
+								if (tmp < 12)
+									tmp = 12;
+								root.setStyle("-fx-font-size: " + tmp + "pt");
+								alert.getDialogPane().applyCss();
+								alert.getDialogPane().layout();
+								stage.sizeToScene();
+							});
+							setStyleSheet((Region) root);
+							if (cancelled.get())
+								return;
+							result[0] = alert.showAndWait().orElse(ButtonType.CANCEL);
+							alert.close();
+							dialogFailed[0] = false;
+						} catch (RuntimeException | Error failure) {
+							Log.error(failure);
+						} finally {
+							finished.countDown();
+						}
+					};
+					if (Platform.isFxApplicationThread())
+						prompt.run();
+					else
+						BowlerKernel.runLater(prompt);
+					finished.await();
+					if (dialogFailed[0])
+						return false;
+					boolean approved = ButtonType.OK.equals(result[0]);
+					SplashManager.setOpenPreventer(openPreventer);
+					if (isVis && approved)
+						SplashManager.renderSplashFrame(0, "Downloading " + name);
+					completedNormally = true;
+					return approved;
+				} catch (InterruptedException interrupted) {
+					cancelled.set(true);
+					Platform.runLater(() -> {
+						Alert alert = activeAlert.get();
+						if (alert != null)
+							alert.close();
 					});
-					setStyleSheet((Region) root);
-					Optional<ButtonType> result = alert.showAndWait();
-					buttonType = result.get();
-					alert.close();
-				});
-
-				while (buttonType == null) {
-					try {
-						Thread.sleep(20);
-
-						SplashManager.closeSplash();
-					} catch (InterruptedException e) {
-						// Auto-generated catch block
-						com.neuronrobotics.sdk.common.Log.error(e);
-					}
-
+					Thread.currentThread().interrupt();
+					return false;
+				} finally {
+					SplashManager.setOpenPreventer(openPreventer);
+					if (!completedNormally)
+						SplashManager.closeSplashOnFailure();
 				}
-				if (isVis)
-					SplashManager.renderSplashFrame(0, "Downloading " + name);
-				return buttonType.equals(ButtonType.OK);
 			}
 
 			@Override
 			public void onInstallFail(String url) {
-				// if (!ap.get().isInitialized()) {
-				// return;
-				// }
-				// try {
-				// BowlerStudio.openExternalWebpage(new URL(url));
-				// } catch (MalformedURLException e) {
-				// // Auto-generated catch block
-				// com.neuronrobotics.sdk.common.Log.error(e);
-				// }
+				SplashManager.closeSplashOnFailure();
 			}
 
 			public void notifyOfFailure(String name) {
+				SplashManager.closeSplashOnFailure();
 				BowlerKernel.runLater(() -> {
 					Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
 					alert.setTitle("Message");
@@ -214,8 +232,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 						alert.getDialogPane().layout();
 						stage.sizeToScene();
 					});
-					Optional<ButtonType> result = alert.showAndWait();
-					buttonType = result.get();
+					alert.showAndWait();
 					alert.close();
 				});
 			}
@@ -229,68 +246,31 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 	public Thread regenerateFrom(CaDoodleOperation source) throws FailedToApplyOperation {
 		if (disableRegenerate)
 			return null;
-		Thread t = get().regenerateFrom(source);
-		if (t == null)
-			return null;
-		new Thread(() -> {
-			try {
-				Thread.sleep(100);
-			} catch (InterruptedException e) {
-				// Auto-generated catch block
-				com.neuronrobotics.sdk.common.Log.error(e);
-			}
-			if (t.isAlive()) {
-				while (t.isAlive()) {
-					SplashManager.renderSplashFrame((int) (get().getPercentInitialized() * 100), " Re-Generating");
-					try {
-						Thread.sleep(100);
-					} catch (InterruptedException e) {
-						// Auto-generated catch block
-						com.neuronrobotics.sdk.common.Log.error(e);
-					}
-				}
-			} else {
-				return;
-			}
-			try {
-				t.join();
-			} catch (InterruptedException e) {
-				// Auto-generated catch block
-				com.neuronrobotics.sdk.common.Log.error(e);
-			}
-			SplashManager.closeSplash();
-		}).start();
-		return t;
+		try {
+			Thread t = get().regenerateFrom(source);
+			if (t == null)
+				return null;
+			new Thread(() -> OperationProgress.await(t, 100, () -> SplashManager
+					.renderSplashFrame((int) (get().getPercentInitialized() * 100), " Re-Generating"),
+					SplashManager::closeSplash)).start();
+			return t;
+		} catch (FailedToApplyOperation | RuntimeException | Error failure) {
+			SplashManager.closeSplashOnFailure();
+			throw failure;
+		}
 	}
 
 	public Thread addOp(CaDoodleOperation h) {
-		Thread t = get().addOperation(h);
-		timeoutThread(h, t);
-		return t;
-	}
-
-	private void timeoutThread(CaDoodleOperation h, Thread t) {
-		new Thread(() -> {
-			try {
-				Thread.sleep(500);
-			} catch (InterruptedException e) {
-				// Auto-generated catch block
-				com.neuronrobotics.sdk.common.Log.error(e);
-			}
-			if (t.isAlive()) {
-				SplashManager.renderSplashFrame(50, h.getType() + " running");
-			} else {
-				return;
-			}
-			try {
-				t.join();
-			} catch (InterruptedException e) {
-				// Auto-generated catch block
-				com.neuronrobotics.sdk.common.Log.error(e);
-			}
-
-			SplashManager.closeSplash();
-		}).start();
+		try {
+			Thread t = get().addOperation(h);
+			new Thread(() -> OperationProgress.await(t, 500,
+					() -> SplashManager.renderSplashFrame(50, h.getType() + " running"), SplashManager::closeSplash))
+					.start();
+			return t;
+		} catch (RuntimeException | Error failure) {
+			SplashManager.closeSplashOnFailure();
+			throw failure;
+		}
 	}
 
 	public ActiveProject clearListeners() {
@@ -389,6 +369,11 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 				public void renderSplashFrame(int percent, String message) {
 					SplashManager.renderSplashFrame(percent, message);
 				}
+
+				@Override
+				public void onFailure(Throwable failure) {
+					SplashManager.closeSplashOnFailure();
+				}
 			});
 			fromFile.setAccept(new IAcceptPruneForward() {
 				@Override
@@ -406,6 +391,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			// fromFile.setImageEngine(new ThumbnailImage());
 			return fromFile;
 		} catch (Exception e) {
+			SplashManager.closeSplashOnFailure();
 			Log.error(e);
 			newProject();
 			return fromFile;
@@ -414,20 +400,25 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 
 	private void save(CaDoodleFile cf) throws SaveOverwriteException {
 		saving = true;
+		boolean completed = false;
 		try {
-			cf.setSelf(getActiveProject());
-		} catch (Exception e) {
-			// TODO Auto-generated catch block
-			com.neuronrobotics.sdk.common.Log.error(e);
-		}
-		try {
+			try {
+				cf.setSelf(getActiveProject());
+			} catch (Exception e) {
+				SplashManager.closeSplashOnFailure();
+				com.neuronrobotics.sdk.common.Log.error(e);
+				return;
+			}
 			if (cf.isInitialized())
 				cf.save();
+			completed = true;
 		} catch (IOException e) {
-			// Auto-generated catch block
 			com.neuronrobotics.sdk.common.Log.error(e);
+		} finally {
+			saving = false;
+			if (!completed)
+				SplashManager.closeSplashOnFailure();
 		}
-		saving = false;
 	}
 
 	public boolean isOpen() {
@@ -458,6 +449,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onUpdate(currentState, source, file);
 			} catch (Throwable e) {
+				SplashManager.closeSplashOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -469,6 +461,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onSaveSuggestion();
 			} catch (Throwable e) {
+				SplashManager.closeSplashOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -480,6 +473,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onInitializationDone();
 			} catch (Throwable e) {
+				SplashManager.closeSplashOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -578,6 +572,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onWorkplaneChange(newWP);
 			} catch (Throwable e) {
+				SplashManager.closeSplashOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -589,6 +584,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onInitializationStart();
 			} catch (Throwable e) {
+				SplashManager.closeSplashOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -602,6 +598,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 				l.onRegenerateDone();
 				// TickToc.tic("End "+l.getClass());
 			} catch (Throwable e) {
+				SplashManager.closeSplashOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -613,6 +610,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onRegenerateStart(source);
 			} catch (Throwable e) {
+				SplashManager.closeSplashOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -624,6 +622,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onTimelineUpdate(num, image);
 			} catch (Throwable e) {
+				SplashManager.closeSplashOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}

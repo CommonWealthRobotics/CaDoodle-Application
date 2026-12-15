@@ -1198,6 +1198,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 					// Threaded load happens after UI opens
 					setupFile();
 				} catch (Exception e) {
+					SplashManager.closeSplashOnFailure();
 					com.neuronrobotics.sdk.common.Log.error(e);
 					try {
 						Thread.sleep(3000);
@@ -1214,7 +1215,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 				SplashManager.setClosePreventer(() -> {
 					if (!ap.isOpen())
 						return false;
-					return ap.get().getPercentInitialized() < 0.99;
+					return ap.get().isInitializing();
 				});
 				setTimelineOpenState((boolean) ConfigurationDatabase.get("CaDoodle", "CaDoodleTimelineShow", true));
 				session.setRobotLabOpen((boolean) ConfigurationDatabase.get("CaDoodle", "robotLabOpen", false));
@@ -1231,6 +1232,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 					setAdvancedMode(ap.isAdvancedMode());
 				});
 			} catch (Exception e) {
+				SplashManager.closeSplashOnFailure();
 				com.neuronrobotics.sdk.common.Log.error("Failed to load main window!");
 				com.neuronrobotics.sdk.common.Log.error(e);
 				try {
@@ -1251,6 +1253,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 			ap.resetAllStyleSheets();
 
 		} catch (Exception e) {
+			SplashManager.closeSplashOnFailure();
 			com.neuronrobotics.sdk.common.Log.error("Failed to load main window!");
 			com.neuronrobotics.sdk.common.Log.error(e);
 			try {
@@ -1380,9 +1383,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 			try {
 				// cadoodle varable set on the first instance of the listener fireing
 				SplashManager.renderSplashFrame(3, "Initialize Model");
-				while (!SplashManager.isVisibleSplash()) {
-					Thread.sleep(100);
-				}
+
 				// ap.get().initialize();
 				// session.save();
 				// BowlerStudio.runLater(() -> shapeConfiguration.setExpanded(true));
@@ -1403,6 +1404,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 				});
 				// BowlerStudio.go();
 			} catch (Exception e) {
+				SplashManager.closeSplashOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		});

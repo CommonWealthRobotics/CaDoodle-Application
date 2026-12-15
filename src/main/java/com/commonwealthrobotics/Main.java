@@ -62,6 +62,15 @@ public class Main extends Application {
 
 	@Override
 	public void start(Stage stage) throws Exception {
+		try {
+			startWindow(stage);
+		} catch (Exception | Error failure) {
+			SplashManager.closeSplashOnFailure();
+			throw failure;
+		}
+	}
+
+	private void startWindow(Stage stage) throws Exception {
 
 		FXMLLoader loader = new FXMLLoader(Main.class.getResource("MainWindow.fxml"), ActiveProject.getLangaugePack());
 		loader.setController(new MainController(stage));
@@ -166,6 +175,16 @@ public class Main extends Application {
 
 	@SuppressWarnings("unchecked")
 	public static void main(String[] args) {
+		try {
+			initializeApplication(args);
+		} catch (RuntimeException | Error failure) {
+			SplashManager.closeSplashOnFailure();
+			throw failure;
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private static void initializeApplication(String[] args) {
 		// Set WM_CLASS for GNOME to recognize the app
 		if (System.getProperty("os.name").toLowerCase().contains("linux")) {
 			// This must match StartupWMClass in the desktop file
@@ -190,9 +209,9 @@ public class Main extends Application {
 			hand = new UncaughtExceptionHandler() {
 				@Override
 				public void uncaughtException(Thread t, Throwable e) {
+					SplashManager.closeSplashOnFailure();
 					com.neuronrobotics.sdk.common.Log.error("Uncaught exception in " + t);
 					com.neuronrobotics.sdk.common.Log.error(e);
-					throw new RuntimeException(e);
 				}
 			};
 			Thread.setDefaultUncaughtExceptionHandler(Main.hand);
@@ -345,9 +364,7 @@ public class Main extends Application {
 		Platform.runLater(new Runnable() {
 			@Override
 			public void run() {
-				Thread.setDefaultUncaughtExceptionHandler((ex, source) -> {
-					Log.error(ex);
-				});
+				Thread.setDefaultUncaughtExceptionHandler(Main.hand);
 			}
 		});
 		String string = ConfigurationDatabase.get("CaDoodle", "DefaultNumberOfSides", "64").toString();
@@ -391,6 +408,7 @@ public class Main extends Application {
 		try {
 			launch();
 		} catch (Exception ex) {
+			SplashManager.closeSplashOnFailure();
 			Log.error(ex);
 			Log.flush();
 			ex.printStackTrace();

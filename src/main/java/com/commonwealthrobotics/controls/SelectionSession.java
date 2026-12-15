@@ -448,41 +448,46 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		// new Exception().printStackTrace();
 		Thread tr = new Thread(() -> {
 			try {
-				ap.get().getCsgDBinstance().saveDatabase();
-			} catch (Exception e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
-			}
-
-			Thread t;
-			try {
-				t = ap.regenerateFrom(source);
-				if (t == null) {
-					SplashManager.closeSplash();
-					return;
-				}
 				try {
-					t.join();
-				} catch (InterruptedException e) {
-					// Auto-generated catch block
-					com.neuronrobotics.sdk.common.Log.error(e);
+					ap.get().getCsgDBinstance().saveDatabase();
+				} catch (Exception e) {
+					// TODO Auto-generated catch block
+					e.printStackTrace();
 				}
-			} catch (FailedToApplyOperation e) {
-				Log.error(e);
-			}
 
-			if ((f != null) && (l != null)) {
-				FileChangeWatcher w;
+				Thread t;
 				try {
-					w = FileChangeWatcher.watch(f);
-					myWatchers.put(w, source);
-					w.addIFileChangeListener(l);
-				} catch (IOException e) {
-					// Auto-generated catch block
-					com.neuronrobotics.sdk.common.Log.error(e);
+					t = ap.regenerateFrom(source);
+					if (t == null) {
+						SplashManager.closeSplash();
+						return;
+					}
+					try {
+						t.join();
+					} catch (InterruptedException e) {
+						// Auto-generated catch block
+						com.neuronrobotics.sdk.common.Log.error(e);
+					}
+				} catch (FailedToApplyOperation e) {
+					SplashManager.closeSplashOnFailure();
+					Log.error(e);
 				}
+
+				if ((f != null) && (l != null)) {
+					FileChangeWatcher w;
+					try {
+						w = FileChangeWatcher.watch(f);
+						myWatchers.put(w, source);
+						w.addIFileChangeListener(l);
+					} catch (IOException e) {
+						// Auto-generated catch block
+						com.neuronrobotics.sdk.common.Log.error(e);
+					}
+				}
+			} finally {
+				regenerating = false;
+				SplashManager.closeSplash();
 			}
-			regenerating = false;
 		});
 
 		tr.start();

@@ -9,9 +9,9 @@ import javafx.scene.layout.GridPane;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 
-import java.io.IOException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
@@ -72,78 +72,111 @@ public class ChangeOptionsController {
 	public static OperationResult launch() {
 		AtomicReference<OperationResult> result = new AtomicReference<>(OperationResult.ABORT);
 		CountDownLatch latch = new CountDownLatch(1);
+		AtomicBoolean cancelled = new AtomicBoolean(false);
+		AtomicReference<Stage> dialogStage = new AtomicReference<>();
 
 		BooleanSupplier ogcp = SplashManager.getClosePreventer();
 		BooleanSupplier ogop = SplashManager.getOpenPreventer();
 
-		SplashManager.setOpenPreventer(() -> true);
-		SplashManager.setClosePreventer(() -> false);
-
-
-		BowlerStudio.runLater(() -> {
-			try {
-				com.neuronrobotics.sdk.common.Log
-						.debug("Resource URL: " + ProjectManager.class.getResource("ChangeOptionsDialog.fxml"));
-				FXMLLoader loader = new FXMLLoader(SettingsManager.class.getClassLoader().getResource(
-						"com/commonwealthrobotics/ChangeOptionsDialog.fxml"), ActiveProject.getLangaugePack());
-				Parent root = loader.load();
-				ChangeOptionsController controller = loader.getController();
-				SplashManager.closeSplash();
-				stage = new Stage();
-				stage.setTitle("CaDoodle Settings");
-				Scene scene = new Scene(root);
-				stage.setScene(scene);;
-				stage.initModality(Modality.APPLICATION_MODAL);
-				// Fires when the user clicks the OS close button
-				stage.setOnCloseRequest(event -> {
-					result.set(ChangeOptionsController.result);
-					// Don't countDown here — let onHidden handle it
-				});
-				// Fires whenever the stage is hidden, regardless of HOW it closed
-				// (OS close button, stage.close(), stage.hide(), button in controller, etc.)
-				stage.setOnHidden(event -> {
-					result.set(ChangeOptionsController.result);
-					latch.countDown();
-				});
-				scene.setOnKeyPressed(event -> {
-					switch (event.getCode()) {
-						case C :
-							controller.onContinue();
-							break;
-						case I :
-							controller.onInsert();
-							break;
-						case A :
-							controller.onAbort();
-							break;
-						default :
-							break;
-					}
-				});
-				stage.setOnShown(event -> {
-					BowlerStudio.runLater(200, () -> {
-						stage.toFront();
-						stage.requestFocus();
-						controller.topLevel.requestFocus();
-					});
-				});
-				stage.show();
-
-
-			} catch (IOException e) {
-				com.neuronrobotics.sdk.common.Log.error(e);
-				latch.countDown(); // Unblock the waiting thread even on failure
-			}
-		});
-
+		AtomicBoolean shown = new AtomicBoolean(false);
+		boolean completed = false;
 		try {
+			SplashManager.setOpenPreventer(() -> true);
+			SplashManager.setClosePreventer(() -> false);
+
+
+			BowlerStudio.runLater(() -> {
+				if (cancelled.get())
+					return;
+				try {
+					com.neuronrobotics.sdk.common.Log
+							.debug("Resource URL: " + ProjectManager.class.getResource("ChangeOptionsDialog.fxml"));
+					FXMLLoader loader = new FXMLLoader(
+							SettingsManager.class.getClassLoader()
+									.getResource("com/commonwealthrobotics/ChangeOptionsDialog.fxml"),
+							ActiveProject.getLangaugePack());
+					Parent root = loader.load();
+					ChangeOptionsController controller = loader.getController();
+					SplashManager.closeSplash();
+					Stage stage = new Stage();
+					dialogStage.set(stage);
+					ChangeOptionsController.stage = stage;
+					stage.setTitle("CaDoodle Settings");
+					Scene scene = new Scene(root);
+					stage.setScene(scene);;
+					stage.initModality(Modality.APPLICATION_MODAL);
+					// Fires when the user clicks the OS close button
+					stage.setOnCloseRequest(event -> {
+						result.set(ChangeOptionsController.result);
+						// Don't countDown here — let onHidden handle it
+					});
+					// Fires whenever the stage is hidden, regardless of HOW it closed
+					// (OS close button, stage.close(), stage.hide(), button in controller, etc.)
+					stage.setOnHidden(event -> {
+						result.set(ChangeOptionsController.result);
+						latch.countDown();
+					});
+					scene.setOnKeyPressed(event -> {
+						switch (event.getCode()) {
+							case C :
+								controller.onContinue();
+								break;
+							case I :
+								controller.onInsert();
+								break;
+							case A :
+								controller.onAbort();
+								break;
+							default :
+								break;
+						}
+					});
+					stage.setOnShown(event -> {
+						BowlerStudio.runLater(200, () -> {
+							if (cancelled.get())
+								return;
+							stage.toFront();
+							stage.requestFocus();
+							controller.topLevel.requestFocus();
+						});
+					});
+					if (cancelled.get())
+						return;
+					stage.show();
+					shown.set(true);
+				} catch (Exception e) {
+					com.neuronrobotics.sdk.common.Log.error(e);
+				} finally {
+					if (!shown.get()) {
+						try {
+							SplashManager.closeSplashOnFailure();
+						} finally {
+							latch.countDown();
+						}
+					}
+				}
+			});
+
 			latch.await();
+			completed = shown.get();
 		} catch (InterruptedException e) {
+			cancelled.set(true);
 			Thread.currentThread().interrupt();
+			BowlerStudio.runLater(() -> {
+				Stage stage = dialogStage.get();
+				if (stage != null)
+					stage.close();
+			});
+		} finally {
+			try {
+				if (!completed)
+					SplashManager.closeSplashOnFailure();
+			} finally {
+				SplashManager.setOpenPreventer(ogop);
+				SplashManager.setClosePreventer(ogcp);
+			}
 		}
-		SplashManager.setOpenPreventer(ogop);
-		SplashManager.setClosePreventer(ogcp);
-		return result.get();
+		return cancelled.get() ? OperationResult.ABORT : result.get();
 	}
 
 }
