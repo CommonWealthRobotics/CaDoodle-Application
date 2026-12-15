@@ -1,21 +1,25 @@
 package com.commonwealthrobotics.controls.bezier;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.SelectionSession;
 import com.neuronrobotics.bowlerkernel.Bezier3d.BezierEditor;
+import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.sdk.common.Log;
 
 import eu.mihosoft.vrl.v3d.CSG;
 import eu.mihosoft.vrl.v3d.Vector3d;
-import javafx.application.Platform;
 import javafx.geometry.Point3D;
 import javafx.scene.DepthTest;
 import javafx.scene.Node;
@@ -29,6 +33,12 @@ import javafx.scene.transform.Translate;
 /** Owns only the two editable controls; selection and regeneration belong to the session. */
 public class BezierHandleController {
 	private final BezierLoftOperation operation;
+	private final SelectionSession session;
+	private final Map<Node, Boolean> hiddenOutputs = new HashMap<>();
+	private long previewVersion;
+	// Separate drag lifetimes from updates; show completed slices while newer work is pending.
+	private long previewGeneration;
+	private boolean previewRunning;
 	private final BowlerStudio3dEngine engine;
 	private final Consumer<Runnable> commitAndRegenerate;
 	private final BezierDragState state;
@@ -46,6 +56,7 @@ public class BezierHandleController {
 	public BezierHandleController(BezierLoftOperation operation, SelectionSession session, ActiveProject project,
 			BowlerStudio3dEngine engine, WorkplaneManager workplane, Consumer<Runnable> commitAndRegenerate) {
 		this.operation = operation;
+		this.session = session;
 		this.engine = engine;
 		this.commitAndRegenerate = commitAndRegenerate;
 		BezierEditor editor = operation.getEditor()
@@ -54,8 +65,10 @@ public class BezierHandleController {
 		start = editor.getStartPoint();
 		end = editor.getEndPoint();
 		handles = new BezierControlHandle[]{
-				new BezierControlHandle(project, engine, point -> move(0, point), this::release),
-				new BezierControlHandle(project, engine, point -> move(1, point), this::release)};
+				new BezierControlHandle(project, engine, point -> onFx(() -> move(0, point)), () -> onFx(this::release),
+						session::submit),
+				new BezierControlHandle(project, engine, point -> onFx(() -> move(1, point)), () -> onFx(this::release),
+						session::submit)};
 		for (BezierControlHandle handle : handles)
 			for (MeshView mesh : handle.meshes()) {
 				mesh.setVisible(false);
@@ -84,6 +97,8 @@ public class BezierHandleController {
 			if (disposed || selected == value)
 				return;
 			selected = value;
+			if (!pendingCommit)
+				restoreOutputs();
 			state.select(value && !pendingCommit);
 			dragging = false;
 			for (BezierControlHandle handle : handles)
@@ -98,6 +113,7 @@ public class BezierHandleController {
 			if (disposed)
 				return;
 			pendingCommit = false;
+			restoreOutputs();
 			operation.getEditor().ifPresent(editor -> {
 				state.refresh(editor.getControlOne(), editor.getControlTwo());
 				start = editor.getStartPoint();
@@ -124,6 +140,8 @@ public class BezierHandleController {
 			if (disposed)
 				return;
 			state.cancel();
+			if (!pendingCommit)
+				restoreOutputs();
 			dragging = false;
 			for (BezierControlHandle handle : handles)
 				handle.reset();
@@ -135,38 +153,90 @@ public class BezierHandleController {
 	private void move(int index, Vector3d point) {
 		if (disposed || !state.move(index, point))
 			return;
+		if (!dragging)
+			hideOutputs();
 		dragging = true;
 		updateView();
+		previewVersion++;
+		requestPreview();
+	}
+
+	private void requestPreview() {
+		if (previewRunning || disposed || !dragging)
+			return;
+		previewRunning = true;
+		long version = previewVersion;
+		long generation = previewGeneration;
 		BezierDragState.Points points = state.points();
-		try {
-			List<CSG> slices = operation.previewControlPoints(points.first, points.second);
-			while (previews.size() > slices.size())
-				engine.removeUserNode(previews.remove(previews.size() - 1));
-			for (int i = 0; i < slices.size(); i++) {
-				MeshView generated = slices.get(i).getMesh();
-				if (i == previews.size()) {
-					generated.setMouseTransparent(true);
-					previews.add(generated);
-					engine.addUserNode(generated);
-				} else {
-					MeshView existing = previews.get(i);
-					existing.setMesh(generated.getMesh());
-					existing.setMaterial(generated.getMaterial());
-					existing.getTransforms().setAll(generated.getTransforms());
-				}
+		session.submit(() -> {
+			List<MeshView> generated = new ArrayList<>();
+			try {
+				for (CSG slice : operation.previewControlPoints(points.first, points.second))
+					generated.add(slice.getMesh());
+			} catch (RuntimeException failure) {
+				generated.clear();
+				Log.error(failure);
 			}
-		} catch (RuntimeException failure) {
-			clearPreviews();
-			Log.error(failure);
+			onFx(() -> {
+				previewRunning = false;
+				if (disposed || !dragging)
+					return;
+				if (generation == previewGeneration)
+					applyPreview(generated);
+				if (version != previewVersion)
+					requestPreview();
+			});
+		});
+	}
+
+	private void applyPreview(List<MeshView> generated) {
+		while (previews.size() > generated.size())
+			engine.removeUserNode(previews.remove(previews.size() - 1));
+		for (int i = 0; i < generated.size(); i++) {
+			MeshView mesh = generated.get(i);
+			if (i == previews.size()) {
+				mesh.setMouseTransparent(true);
+				previews.add(mesh);
+				engine.addUserNode(mesh);
+			} else {
+				MeshView existing = previews.get(i);
+				existing.setMesh(mesh.getMesh());
+				existing.setMaterial(mesh.getMaterial());
+				existing.getTransforms().setAll(mesh.getTransforms());
+			}
 		}
+	}
+
+	private void hideOutputs() {
+		Set<String> names = new HashSet<>(operation.getNamesAddedInThisOperation());
+		session.getMeshes().forEach((solid, holder) -> {
+			if (names.contains(solid.getName())) {
+				hideOutput(holder.getDisplay());
+				if (holder.getHalo() != null)
+					hideOutput(holder.getHalo());
+				hideOutput(holder.edges);
+			}
+		});
+	}
+
+	private void hideOutput(Node node) {
+		hiddenOutputs.putIfAbsent(node, node.isVisible());
+		node.setVisible(false);
+	}
+
+	private void restoreOutputs() {
+		hiddenOutputs.forEach(Node::setVisible);
+		hiddenOutputs.clear();
 	}
 
 	private void release() {
 		clearPreviews();
 		dragging = false;
 		Optional<BezierDragState.Points> commit = state.release();
-		if (disposed || !commit.isPresent())
+		if (disposed || !commit.isPresent()) {
+			restoreOutputs();
 			return;
+		}
 		BezierDragState.Points points = commit.get();
 		pendingCommit = true;
 		state.select(false);
@@ -209,6 +279,8 @@ public class BezierHandleController {
 	}
 
 	private void clearPreviews() {
+		previewVersion++;
+		previewGeneration++;
 		for (MeshView mesh : previews)
 			engine.removeUserNode(mesh);
 		previews.clear();
@@ -219,6 +291,7 @@ public class BezierHandleController {
 			if (disposed)
 				return;
 			disposed = true;
+			restoreOutputs();
 			state.select(false);
 			dragging = false;
 			clearPreviews();
@@ -233,9 +306,6 @@ public class BezierHandleController {
 	}
 
 	private static void onFx(Runnable action) {
-		if (Platform.isFxApplicationThread())
-			action.run();
-		else
-			Platform.runLater(action);
+		BowlerStudio.runLater(action);
 	}
 }

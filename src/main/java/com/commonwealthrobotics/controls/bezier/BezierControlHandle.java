@@ -8,6 +8,7 @@ import java.util.function.Consumer;
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.controls.ResizingHandle;
 import com.neuronrobotics.bowlerkernel.Bezier3d.Manipulation;
+import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.physics.TransformFactory;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.SceneStyleConfig;
@@ -26,6 +27,7 @@ import javafx.scene.DepthTest;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Mesh;
 import javafx.scene.shape.MeshView;
 import javafx.scene.transform.Affine;
 import javafx.scene.transform.Scale;
@@ -67,6 +69,7 @@ final class BezierControlHandle {
 	private final BowlerStudio3dEngine engine;
 	private final ActiveProject project;
 	private final Consumer<Vector3d> moved;
+	private final Consumer<Runnable> executor;
 	private final Affine frame = new Affine();
 	private final Affine location = new Affine();
 	private final Affine cameraOrientation = new Affine();
@@ -86,10 +89,19 @@ final class BezierControlHandle {
 	private boolean pressed;
 	/** Scale the arrow meshes were built at, so they can be rebuilt when zoom changes. */
 	private double builtScale = 1;
+	private double requestedScale = 1;
+	private boolean rebuildInFlight;
+	private volatile boolean disposed;
 	private final List<Runnable> detach = new ArrayList<>();
 
 	BezierControlHandle(ActiveProject project, BowlerStudio3dEngine engine, Consumer<Vector3d> moved,
 			Runnable released) {
+		this(project, engine, moved, released, Runnable::run);
+	}
+
+	BezierControlHandle(ActiveProject project, BowlerStudio3dEngine engine, Consumer<Vector3d> moved, Runnable released,
+			Consumer<Runnable> executor) {
+		this.executor = executor;
 		this.project = project;
 		this.engine = engine;
 		this.moved = moved;
@@ -170,6 +182,7 @@ final class BezierControlHandle {
 	}
 
 	void dispose() {
+		disposed = true;
 		reset();
 		drag.clearListeners();
 		for (Runnable removal : detach)
@@ -273,6 +286,8 @@ final class BezierControlHandle {
 	}
 
 	void update(Vector3d world, boolean visible) {
+		if (disposed)
+			return;
 		point = new Point3D(world.x, world.y, world.z);
 		TransformNR workplane = pressed ? dragFrame : project.get().getWorkplane();
 		TransformFactory.nrToAffine(workplane, frame);
@@ -283,8 +298,8 @@ final class BezierControlHandle {
 		TransformFactory.nrToAffine(workplane.inverse(), inverse);
 		localPoint = inverse.transform(point);
 		double size = engine.screenToSceneMMscale(point) * SceneStyleConfig.getDouble("handle.scale", 0.75);
-		if (size != builtScale)
-			rebuildArrows(size);
+		requestedScale = size;
+		requestArrowRebuild();
 		// The disc scales with the transform; the arrows are baked at this size.
 		scale.setX(size);
 		scale.setY(size);
@@ -338,11 +353,42 @@ final class BezierControlHandle {
 	 * constant on screen, so the geometry is scale dependent; rebuilding keeps the
 	 * arrows off the centre when zoomed out.
 	 */
+	private void requestArrowRebuild() {
+		if (disposed || rebuildInFlight || requestedScale == builtScale)
+			return;
+		double size = requestedScale;
+		rebuildInFlight = true;
+		try {
+			executor.accept(() -> rebuildArrows(size));
+		} catch (RuntimeException | Error failure) {
+			rebuildInFlight = false;
+			throw failure;
+		}
+	}
+
 	private void rebuildArrows(double size) {
-		builtScale = size;
-		xArrow.mesh().setMesh(arrow(Axis.X, size).getMesh());
-		yArrow.mesh().setMesh(arrow(Axis.Y, size).getMesh());
-		zArrow.mesh().setMesh(arrow(Axis.Z, size).getMesh());
+		try {
+			if (disposed)
+				return;
+			Mesh x = arrow(Axis.X, size).getMesh();
+			Mesh y = arrow(Axis.Y, size).getMesh();
+			Mesh z = arrow(Axis.Z, size).getMesh();
+			BowlerStudio.runLater(() -> {
+				if (disposed || requestedScale != size)
+					return;
+				xArrow.mesh().setMesh(x);
+				yArrow.mesh().setMesh(y);
+				zArrow.mesh().setMesh(z);
+				builtScale = size;
+				sortForPainter();
+			});
+		} finally {
+			BowlerStudio.runLater(() -> {
+				rebuildInFlight = false;
+				if (requestedScale != size)
+					requestArrowRebuild();
+			});
+		}
 	}
 
 	void reset() {
