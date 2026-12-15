@@ -19,8 +19,12 @@ final class DialogSplashState implements AutoCloseable {
 			return new DialogSplashState(false, () -> {
 			}, () -> {
 			});
-		Stage splash = PsudoSplash.get().getPopupStage();
-		return new DialogSplashState(true, splash::hide, splash::show);
+		PsudoSplash owner = PsudoSplash.get();
+		Stage splash = owner.getPopupStage();
+		return new DialogSplashState(true, splash::hide, () -> {
+			if (owner.getPopupStage() == splash)
+				splash.show();
+		});
 	}
 
 	DialogSplashState(boolean wasVisible, Runnable hide, Runnable show) {

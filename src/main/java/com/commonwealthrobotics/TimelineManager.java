@@ -586,21 +586,33 @@ public class TimelineManager {
 				// unfreeze
 				MenuItem unfreeze = new MenuItem(ActiveProject.getTranslation("timeline.unfreeze"));
 				unfreeze.setOnAction(event -> {
-					SplashManager.renderSplashFrame(1, "Un-Freezing");
+					boolean started = false;
+					try {
+						SplashManager.renderSplashFrame(1, "Un-Freezing");
 
-					timeline.getChildren().clear();
-					session.clearScreen();
-					new Thread(() -> {
-						try {
-							ap.unfreezeTimeline(myIndex);
-						} catch (InterruptedException e) {
-							Thread.currentThread().interrupt();
-						} catch (Exception e) {
-							Log.error(e);
-						} finally {
-							SplashManager.closeSplash();
-						}
-					}).start();
+						timeline.getChildren().clear();
+						session.clearScreen();
+						new Thread(() -> {
+							boolean completed = false;
+							try {
+								ap.unfreezeTimeline(myIndex);
+								completed = true;
+							} catch (InterruptedException e) {
+								Thread.currentThread().interrupt();
+							} catch (Exception e) {
+								Log.error(e);
+							} finally {
+								if (completed)
+									SplashManager.closeSplash();
+								else
+									SplashManager.closeSplashOnFailure();
+							}
+						}).start();
+						started = true;
+					} finally {
+						if (!started)
+							SplashManager.closeSplashOnFailure();
+					}
 
 				});
 				if (ap.get().getFrozenIndex() == myIndex) {

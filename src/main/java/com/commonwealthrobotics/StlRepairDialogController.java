@@ -4,6 +4,7 @@ import java.io.File;
 import java.util.ResourceBundle;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
@@ -23,7 +24,6 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
-import java.io.IOException;
 import java.net.URL;
 
 /**
@@ -155,77 +155,89 @@ public class StlRepairDialogController implements Initializable {
 
 		AtomicBoolean result = new AtomicBoolean(false);
 		CountDownLatch latch = new CountDownLatch(1);
+		AtomicBoolean cancelled = new AtomicBoolean(false);
+		AtomicReference<Stage> dialogStage = new AtomicReference<>();
 		BooleanSupplier cp = SplashManager.getClosePreventer();
 		BooleanSupplier op = SplashManager.getOpenPreventer();
 		boolean open = SplashManager.isVisibleSplash();
-		SplashManager.setClosePreventer(new BooleanSupplier() {
-			@Override
-			public boolean getAsBoolean() {
-				return false;
-			}
-		});
-		SplashManager.setOpenPreventer(new BooleanSupplier() {
-			@Override
-			public boolean getAsBoolean() {
-				return true;
-			}
-		});
-		SplashManager.closeSplash();
+		AtomicBoolean shown = new AtomicBoolean(false);
+		boolean completed = false;
 		try {
+			SplashManager.setClosePreventer(() -> false);
+			SplashManager.setOpenPreventer(() -> true);
+			SplashManager.closeSplash();
 			Thread.sleep(300);
-		} catch (InterruptedException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-		}
-		BowlerStudio.runLater(() -> {
-			try {
-				// Resolve the ResourceBundle the same way FXMLLoader does
-				ResourceBundle bundle = ActiveProject.getLangaugePack();
+			BowlerStudio.runLater(() -> {
+				if (cancelled.get())
+					return;
+				try {
+					// Resolve the ResourceBundle the same way FXMLLoader does
+					ResourceBundle bundle = ActiveProject.getLangaugePack();
 
-				FXMLLoader loader = new FXMLLoader(
-						StlRepairDialogController.class.getResource("/com/commonwealthrobotics/StlRepairDialog.fxml"),
-						bundle);
+					FXMLLoader loader = new FXMLLoader(StlRepairDialogController.class
+							.getResource("/com/commonwealthrobotics/StlRepairDialog.fxml"), bundle);
 
-				VBox dialogRoot = loader.load();
+					VBox dialogRoot = loader.load();
 
-				Stage stage = new Stage();
-				if (owner != null) {
-					stage.initOwner(owner);
+					Stage stage = new Stage();
+					dialogStage.set(stage);
+					if (owner != null) {
+						stage.initOwner(owner);
+					}
+					stage.initModality(Modality.APPLICATION_MODAL);
+					stage.setTitle(bundle.getString("stlrepair.title"));
+					stage.setResizable(false);
+
+					// Apply application stylesheet if available
+					// ActiveProject.setStyleSheet(dialogRoot);  // uncomment to re-enable
+
+					Scene scene = new Scene(dialogRoot);
+					stage.setScene(scene);
+
+					// Wire up dynamic labels, checkbox state, and latch callbacks
+					StlRepairDialogController controller = loader.getController();
+					controller.configure(file, throwable, result, latch, stage, bundle);
+
+					if (cancelled.get())
+						return;
+					stage.show();
+					shown.set(true);
+				} catch (Exception e) {
+					com.neuronrobotics.sdk.common.Log.error(e);
+				} finally {
+					if (!shown.get()) {
+						try {
+							SplashManager.closeSplashOnFailure();
+						} finally {
+							latch.countDown();
+						}
+					}
 				}
-				stage.initModality(Modality.APPLICATION_MODAL);
-				stage.setTitle(bundle.getString("stlrepair.title"));
-				stage.setResizable(false);
+			});
 
-				// Apply application stylesheet if available
-				// ActiveProject.setStyleSheet(dialogRoot);  // uncomment to re-enable
-
-				Scene scene = new Scene(dialogRoot);
-				stage.setScene(scene);
-
-				// Wire up dynamic labels, checkbox state, and latch callbacks
-				StlRepairDialogController controller = loader.getController();
-				controller.configure(file, throwable, result, latch, stage, bundle);
-
-				stage.show();
-
-			} catch (IOException e) {
-				// If the FXML cannot be loaded, treat it as "No" and unblock caller
-				e.printStackTrace();
-				latch.countDown();
-			}
-		});
-
-		try {
 			latch.await();
+			completed = shown.get();
 		} catch (InterruptedException e) {
+			cancelled.set(true);
 			Thread.currentThread().interrupt();
+			BowlerStudio.runLater(() -> {
+				Stage stage = dialogStage.get();
+				if (stage != null)
+					stage.close();
+			});
+		} finally {
+			try {
+				if (!completed)
+					SplashManager.closeSplashOnFailure();
+			} finally {
+				SplashManager.setClosePreventer(cp);
+				SplashManager.setOpenPreventer(op);
+			}
 		}
-		SplashManager.setClosePreventer(cp);
-		SplashManager.setOpenPreventer(op);
-		if (open) {
+		if (completed && open) {
 			SplashManager.renderSplashFrame(100, "STL Repair Attempt completed");
 		}
-		return result.get();
+		return !cancelled.get() && result.get();
 	}
 
 	// ── Convenience overload without an owner window ──────────────────────────

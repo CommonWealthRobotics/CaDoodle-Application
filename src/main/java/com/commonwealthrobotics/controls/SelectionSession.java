@@ -483,6 +483,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		CaDoodleFile boundProject = ap.get();
 		Thread tr = new Thread(() -> {
+			boolean completed = false;
 			try {
 				if (!ap.isOpen() || ap.get() != boundProject)
 					return;
@@ -494,6 +495,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 					throw new IllegalStateException("Regeneration was not started");
 				}
 				regeneration.join();
+				completed = true;
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 				Log.error(e);
@@ -507,9 +509,16 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 						watcher.addIFileChangeListener(l);
 					}
 				} catch (IOException e) {
+					completed = false;
 					Log.error(e);
 				} finally {
 					regenerating = false;
+					if (ap.isOpen() && ap.get() == boundProject) {
+						if (completed)
+							SplashManager.closeSplash();
+						else
+							SplashManager.closeSplashOnFailure();
+					}
 				}
 			}
 		});

@@ -146,20 +146,26 @@ public class ShapesPallet {
 			return;
 		threadRunning = false;
 		Thread t = new Thread(() -> {
-			SplashManager.renderSplashFrame(50, "Loading Shapes");
-			while (!threadComplete) {
-				com.neuronrobotics.sdk.common.Log.debug("Waiting for shapesThread to exit");
-				try {
-					Thread.sleep(100);
-				} catch (InterruptedException e) {
-					//
-					com.neuronrobotics.sdk.common.Log.error(e);
-				}
-			}
-			threadComplete = false;
-			threadRunning = true;
-			ap.setDisableRegenerate(true);
+			boolean completed = false;
+			boolean failed = false;
+			boolean regenerationDisabled = ap.isDisableRegenerate();
+			boolean ownsLoad = false;
 			try {
+				SplashManager.renderSplashFrame(50, "Loading Shapes");
+				while (!threadComplete) {
+					com.neuronrobotics.sdk.common.Log.debug("Waiting for shapesThread to exit");
+					try {
+						Thread.sleep(100);
+					} catch (InterruptedException e) {
+						Thread.currentThread().interrupt();
+						return;
+					}
+				}
+				threadComplete = false;
+				ownsLoad = true;
+				regenerationDisabled = ap.isDisableRegenerate();
+				threadRunning = true;
+				ap.setDisableRegenerate(true);
 				String current = shapeCategory.getSelectionModel().getSelectedItem();
 				com.neuronrobotics.sdk.common.Log.debug("Selecting shapes from " + current);
 
@@ -206,17 +212,30 @@ public class ShapesPallet {
 						try {
 							setupButton(names.get(key), key, col, row, value);
 						} catch (Throwable tx) {
+							failed = true;
 							com.neuronrobotics.sdk.common.Log.error(tx);
 						}
 						// objectPallet.add(button, col, row);
 					}
 				}
+				completed = !failed;
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
 			} catch (Throwable tr) {
 				com.neuronrobotics.sdk.common.Log.error(tr);
+			} finally {
+				try {
+					if (ownsLoad) {
+						ap.setDisableRegenerate(regenerationDisabled);
+						threadComplete = true;
+					}
+				} finally {
+					if (completed)
+						SplashManager.closeSplash();
+					else
+						SplashManager.closeSplashOnFailure();
+				}
 			}
-			ap.setDisableRegenerate(false);
-			threadComplete = true;
-			SplashManager.closeSplash();
 		});
 		t.start();
 	}

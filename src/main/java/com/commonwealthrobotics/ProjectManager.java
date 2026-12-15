@@ -209,6 +209,7 @@ public class ProjectManager {
 
 	private void openProject(CaDoodleFile c) {
 		new Thread(() -> {
+			boolean completed = false;
 			try {
 				BowlerStudio.runLater(() -> {
 					stage.close();
@@ -241,9 +242,13 @@ public class ProjectManager {
 				SplashManager.closeSplash();
 				onFinish.run();
 				ap.save();
+				completed = true;
 			} catch (Exception e) {
 				// Auto-generated catch block
 				com.neuronrobotics.sdk.common.Log.error(e);
+			} finally {
+				if (!completed)
+					SplashManager.closeSplashOnFailure();
 			}
 		}).start();
 	}
