@@ -494,7 +494,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			AddRobotLimb op = (AddRobotLimb) source;
 			MobileBaseBuilder builder = op.getMobilBaseBuilder();
 			try {
-				LimbOption limb = op.getLimb();
+				LimbOption limb = op.getLimbOption();
 				DHParameterKinematics kin = op.getKinematics();
 				File configFile = ScriptingEngine.fileFromGit(limb.getUrl(), limb.getSourceFile());
 				File cadFile = ScriptingEngine.fileFromGit(kin.getGitCadEngine());

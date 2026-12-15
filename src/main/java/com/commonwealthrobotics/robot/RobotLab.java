@@ -174,7 +174,7 @@ public class RobotLab {
 					num++;
 				}
 				for (AddRobotLimb c : builder.getLimbs()) {
-					LimbOption controller = c.getLimb();
+					LimbOption controller = c.getLimbOption();
 					combined.add(controller.getProvides());
 					consumed.add(controller.getConsumes());
 				}
