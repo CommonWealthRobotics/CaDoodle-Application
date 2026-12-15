@@ -298,7 +298,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private volatile Boolean blenderPluginInstalled;
 	private volatile Boolean freecadPluginInstalled;
 	private volatile Boolean openscadPluginInstalled;
-	private TitledPane shapeConfiguration2;;
+	private TitledPane shapeConfiguration2;
+	private List<Button> convertButtons;;
 
 	@SuppressWarnings("static-access")
 	public SelectionSession(BowlerStudio3dEngine e, ActiveProject ap, RulerManager ruler) {
@@ -2892,25 +2893,25 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void runConvertToBlender() {
+		disableConversionButtons();
 		ConvertToBlender op = new ConvertToBlender().setNames(selectedSnapshot());
 		performConvert(op);
 	}
 
 	public void runConvertToFreeCAD() {
-
+		disableConversionButtons();
 
 		ConvertToFreeCAD op = new ConvertToFreeCAD().setNames(selectedSnapshot());
 		performConvert(op);
 	}
 
 	public void runConvertToOpenSCAD() {
-
+		disableConversionButtons();
 		ConvertToOpenSCAD op = new ConvertToOpenSCAD().setNames(selectedSnapshot());
 		performConvert(op);
 	}
 
 	private void performConvert(ConvertToFileOperation op) {
-		disableConversionButtons();
 		if (op.getNames().isEmpty())
 			return;
 		BooleanSupplier cp = SplashManager.getClosePreventer();
@@ -4160,16 +4161,11 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		this.bendButton = bendButton;
 	}
 
-	public void setMeshConversionButtons(Button breakUpButton, Button simplifyButton) {
-		this.breakUpButton = breakUpButton;
-		this.simplifyButton = simplifyButton;
-	}
-
 	void disableConversionButtons() {
 		conversionButtonsAwaitSelection = true;
-		BowlerStudio.runLater(() -> {
-			for (Button button : Arrays.asList(breakUpButton, simplifyButton, convertToBlenderButton,
-					convertToFreeCADButton, convertToOpenSCADButton)) {
+		Platform.runLater(() -> {
+			
+			for (Button button : convertButtons) {
 				if (button != null)
 					button.setDisable(true);
 			}
@@ -4177,10 +4173,14 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setConvertButtons(Button convertToBlenderButton, Button convertToFreeCADButton,
-			Button convertToOpenSCADButton) {
+			Button convertToOpenSCADButton,Button breakUpButton, Button simplifyButton) {
 		this.convertToBlenderButton = convertToBlenderButton;
 		this.convertToFreeCADButton = convertToFreeCADButton;
 		this.convertToOpenSCADButton = convertToOpenSCADButton;
+		this.breakUpButton = breakUpButton;
+		this.simplifyButton = simplifyButton;
+		convertButtons = Arrays.asList(breakUpButton, simplifyButton, convertToBlenderButton,
+				convertToFreeCADButton, convertToOpenSCADButton);
 		// look up the plugins off the FX thread; the buttons start disabled and
 		// only unlock when the plugin is actually installed
 		BowlerStudio.runLater(() -> {
