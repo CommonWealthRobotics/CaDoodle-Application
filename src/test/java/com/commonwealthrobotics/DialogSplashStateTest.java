@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.Test;
@@ -18,8 +19,30 @@ import javafx.stage.Stage;
 
 class DialogSplashStateTest {
 	@Test
+	void staysHiddenWhileModalDialogProcessesQueuedEvents() throws Exception {
+		new JFXPanel();
+		Platform.setImplicitExit(false);
+		AtomicReference<DialogSplashState> suspension = new AtomicReference<>();
+		try {
+			onFx(PsudoSplash::get);
+			onFx(() -> {
+				assertTrue(PsudoSplash.isVisibleSplash());
+				suspension.set(DialogSplashState.suspend());
+			});
+			onFx(() -> assertFalse(PsudoSplash.isVisibleSplash()));
+		} finally {
+			onFx(() -> {
+				if (suspension.get() != null)
+					suspension.get().close();
+				SplashManager.closeSplashOnFailure();
+			});
+		}
+	}
+
+	@Test
 	void doesNotRestoreSplashDestroyedWhileDialogWasOpen() throws Exception {
 		new JFXPanel();
+		Platform.setImplicitExit(false);
 		BooleanSupplier originalOpen = SplashManager.getOpenPreventer();
 		BooleanSupplier originalClose = SplashManager.getClosePreventer();
 		try {

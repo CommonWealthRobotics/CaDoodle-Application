@@ -21,13 +21,9 @@ class ConversionButtonsTest {
 			for (int i = 0; i < 5; i++)
 				buttons.add(new Button());
 		});
-		String[] fields = {"breakUpButton", "simplifyButton", "convertToBlenderButton", "convertToFreeCADButton",
-				"convertToOpenSCADButton"};
-		for (int i = 0; i < fields.length; i++) {
-			Field field = SelectionSession.class.getDeclaredField(fields[i]);
-			field.setAccessible(true);
-			field.set(session, buttons.get(i));
-		}
+		Field conversionButtons = SelectionSession.class.getDeclaredField("convertButtons");
+		conversionButtons.setAccessible(true);
+		conversionButtons.set(session, buttons);
 		doCallRealMethod().when(session).disableConversionButtons();
 		OperationCompletion.onUiAndWait(() -> {
 			session.disableConversionButtons();
