@@ -2,14 +2,53 @@ package com.commonwealthrobotics;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.Test;
 
 import com.neuronrobotics.bowlerstudio.SplashManager;
+import com.neuronrobotics.bowlerstudio.PsudoSplash;
+
+import javafx.application.Platform;
+import javafx.embed.swing.JFXPanel;
+import javafx.stage.Stage;
 
 class DialogSplashStateTest {
+	@Test
+	void doesNotRestoreSplashDestroyedWhileDialogWasOpen() throws Exception {
+		new JFXPanel();
+		BooleanSupplier originalOpen = SplashManager.getOpenPreventer();
+		BooleanSupplier originalClose = SplashManager.getClosePreventer();
+		try {
+			onFx(PsudoSplash::get);
+			onFx(() -> {
+				Stage splash = PsudoSplash.get().getPopupStage();
+				assertTrue(splash.isShowing());
+				try (DialogSplashState state = DialogSplashState.suspend()) {
+					assertFalse(splash.isShowing());
+					SplashManager.closeSplashOnFailure();
+				}
+				assertFalse(splash.isShowing());
+				assertFalse(PsudoSplash.isInitialized());
+				assertSame(originalOpen, SplashManager.getOpenPreventer());
+				assertSame(originalClose, SplashManager.getClosePreventer());
+			});
+		} finally {
+			onFx(SplashManager::closeSplashOnFailure);
+			SplashManager.setOpenPreventer(originalOpen);
+			SplashManager.setClosePreventer(originalClose);
+		}
+	}
+
+	private static void onFx(Runnable action) throws Exception {
+		FutureTask<Void> task = new FutureTask<>(action, null);
+		Platform.runLater(task);
+		task.get(10, TimeUnit.SECONDS);
+	}
+
 	@Test
 	void restoresVisibleSplashAndPoliciesAfterEveryDialogOutcome() {
 		for (boolean initiallyVisible : new boolean[]{true, false}) {
