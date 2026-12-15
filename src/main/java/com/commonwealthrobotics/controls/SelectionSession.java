@@ -4164,7 +4164,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	void disableConversionButtons() {
 		conversionButtonsAwaitSelection = true;
 		Platform.runLater(() -> {
-			
+
 			for (Button button : convertButtons) {
 				if (button != null)
 					button.setDisable(true);
@@ -4173,14 +4173,14 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setConvertButtons(Button convertToBlenderButton, Button convertToFreeCADButton,
-			Button convertToOpenSCADButton,Button breakUpButton, Button simplifyButton) {
+			Button convertToOpenSCADButton, Button breakUpButton, Button simplifyButton) {
 		this.convertToBlenderButton = convertToBlenderButton;
 		this.convertToFreeCADButton = convertToFreeCADButton;
 		this.convertToOpenSCADButton = convertToOpenSCADButton;
 		this.breakUpButton = breakUpButton;
 		this.simplifyButton = simplifyButton;
-		convertButtons = Arrays.asList(breakUpButton, simplifyButton, convertToBlenderButton,
-				convertToFreeCADButton, convertToOpenSCADButton);
+		convertButtons = Arrays.asList(breakUpButton, simplifyButton, convertToBlenderButton, convertToFreeCADButton,
+				convertToOpenSCADButton);
 		// look up the plugins off the FX thread; the buttons start disabled and
 		// only unlock when the plugin is actually installed
 		BowlerStudio.runLater(() -> {
