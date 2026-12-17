@@ -3853,6 +3853,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 						for (Runnable r : haloUpdates)
 							r.run();
 						haloUpdates.clear();
+						// Apply the current workplane before layout computes camera-facing handle transforms
+						getControls().updateHandleOrientations(engine.getFlyingCamera().getCamerFrame());
 						getControls().updateControls(screenW, screenH, zoom, az, el, x, y, z, selectedSnapshot,
 								sellectedBounds, ap.get().getBoundsCache(), cameraFovDegrees);
 					});

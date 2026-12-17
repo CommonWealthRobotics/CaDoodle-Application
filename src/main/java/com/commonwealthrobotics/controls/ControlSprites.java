@@ -111,9 +111,10 @@ public class ControlSprites {
 	}
 
 	public void updateHandleOrientations(TransformNR cameraFrame) {
-		BowlerKernel.runLater(() -> TransformFactory.nrToAffine(ap.get().getWorkplane(), workplaneOffset));
-
-		scaleSession.updateOrientation(cameraFrame);
+		BowlerKernel.runLater(() -> {
+			TransformFactory.nrToAffine(ap.get().getWorkplane(), workplaneOffset);
+			scaleSession.updateOrientation(cameraFrame);
+		});
 	}
 
 	// Use the received mouse position to calculate the world position and send it

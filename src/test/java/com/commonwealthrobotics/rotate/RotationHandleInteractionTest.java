@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 
+import com.commonwealthrobotics.JavaFxTest;
 import com.commonwealthrobotics.RulerManager;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.sdk.addons.kinematics.math.EulerAxis;
@@ -27,14 +28,7 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.transform.Affine;
 
-class RotationHandleInteractionTest {
-	//	@BeforeAll
-	//	static void startFx() throws Exception {
-	//		CountDownLatch started = new CountDownLatch(1);
-	//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-	//		assertTrue(started.await(15, TimeUnit.SECONDS));
-	//	}
-
+class RotationHandleInteractionTest extends JavaFxTest {
 	private static void onFx(Runnable action) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(action, null);
 		BowlerStudio.runLater(task);

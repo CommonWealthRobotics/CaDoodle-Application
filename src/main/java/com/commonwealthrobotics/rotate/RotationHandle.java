@@ -3,7 +3,6 @@ package com.commonwealthrobotics.rotate;
 import java.util.List;
 
 import com.commonwealthrobotics.ActiveProject;
-import com.commonwealthrobotics.MainController;
 import com.commonwealthrobotics.RulerManager;
 import com.commonwealthrobotics.controls.Quadrant;
 import com.commonwealthrobotics.controls.SelectionSession;
@@ -20,31 +19,21 @@ import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
 import eu.mihosoft.vrl.v3d.Bounds;
 import eu.mihosoft.vrl.v3d.Vector3d;
+import javafx.css.PseudoClass;
 import javafx.event.EventHandler;
 import javafx.scene.Group;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.Arc;
-import javafx.scene.shape.ArcType;
 import javafx.scene.transform.Affine;
 
 public class RotationHandle {
 
-	// Black arrow arc
-	private static final Image rotateImage = new Image(MainController.class.getResourceAsStream("rotate.png"));
-	// Orange arrow arc
-	private static final Image selectedImage = new Image(
-			MainController.class.getResourceAsStream("rotateSelected.png"));
-	// Orange arc circle image
-	private static final Image fullcircleImage = new Image(MainController.class.getResourceAsStream("fullCircle.png"));
+	private static final PseudoClass HIGHLIGHTED = PseudoClass.getPseudoClass("highlighted");
 
 	private EulerAxis axis;
-	ImageView handle = new ImageView();
-	ImageView controlCircle = new ImageView();
+	RotationImageMesh handle = new RotationImageMesh();
+	RotationImageMesh controlCircle = new RotationImageMesh(0.5);
 	private Affine controlPin = new Affine();
 	private Affine circelPlanerOffset = new Affine();
 	private Affine handlePlanarOffset = new Affine();
@@ -53,7 +42,7 @@ public class RotationHandle {
 	private double StartAngle = 0;
 	private double currentAngle = 0;
 	private Bounds bounds;
-	Arc arc = new Arc();
+	RotationSweepMesh arc = new RotationSweepMesh();
 	private double az;
 	private TransformNR rotAtCenter;
 	private boolean flagSaveChange = false;
@@ -79,7 +68,8 @@ public class RotationHandle {
 		this.session = cs;
 		this.done = done;
 
-		imageSet.getChildren().addAll(controlCircle, handle);
+		// Keep planar meshes nested; top-level controls are assigned back-face culling
+		imageSet.getChildren().addAll(controlCircle, handle, arc);
 
 		Runnable onChange = () -> {
 			if (TDnumber.canceled)
@@ -96,10 +86,10 @@ public class RotationHandle {
 		TDnumber = new ThreedNumber(translate, workplaneOffset, onChange, TextFieldDimension.None, ruler, 3, null);
 		// TDnumber.getTextField();
 		TDnumber.hide();
-		handle.setImage(rotateImage);
+		handle.getStyleClass().add("rotation-handle");
 		handle.setVisible(false);
 
-		controlCircle.setImage(fullcircleImage);
+		controlCircle.getStyleClass().add("rotation-circle");
 		controlCircle.setVisible(false);
 		controlCircle.setMouseTransparent(true);
 		arc.setMouseTransparent(true);
@@ -108,12 +98,12 @@ public class RotationHandle {
 			if (!moveLock)
 				controlCircle.setVisible(true);
 
-			handle.setImage(selectedImage);
+			handle.pseudoClassStateChanged(HIGHLIGHTED, true);
 			com.neuronrobotics.sdk.common.Log.info("Entered " + axis);
 		});
 
 		EventHandler<? super MouseEvent> eventFilter = ev -> {
-			handle.setImage(rotateImage);
+			handle.pseudoClassStateChanged(HIGHLIGHTED, false);
 			if (!selected)
 				controlCircle.setVisible(false);
 		};
@@ -121,7 +111,7 @@ public class RotationHandle {
 		imageSet.addEventFilter(MouseEvent.MOUSE_EXITED, eventFilter);
 
 		EventHandler<? super MouseEvent> pressedEvent = ev -> {
-			if (ev.getButton() != MouseButton.PRIMARY || (!selected && ev.getTarget() != handle))
+			if (ev.getButton() != MouseButton.PRIMARY || (!selected && ev.getTarget() != handle.getPickTarget()))
 				return;
 			if (moveLock)
 				return;
@@ -155,7 +145,7 @@ public class RotationHandle {
 			if (!selected)
 				return;
 
-			if (event.getPickResult().getIntersectedNode() == controlCircle) {
+			if (event.getPickResult().getIntersectedNode() == controlCircle.getPickTarget()) {
 				if (!startAngleFound) {
 					startAngleFound = true;
 					StartAngle = 22.5 * Math.round(getAngle(event) / 22.5);
@@ -198,12 +188,10 @@ public class RotationHandle {
 
 		imageSet.addEventFilter(MouseEvent.MOUSE_RELEASED, released);
 		imageSet.addEventFilter(MouseEvent.MOUSE_DRAGGED, dragged);
-		arc.setFill(new Color(0.0, 0, 1, 0.5));
 
 		arc.getTransforms().addAll(translate, workplaneOffset, controlPin, arcPlanerOffset);
 		handle.getTransforms().addAll(translate, workplaneOffset, controlPin, handlePlanarOffset);
 		controlCircle.getTransforms().addAll(translate, workplaneOffset, controlPin, circelPlanerOffset);
-		controlCircle.setOpacity(0.5);
 
 	}
 
@@ -220,9 +208,6 @@ public class RotationHandle {
 	}
 
 	private void setSweepAngle(double c) {
-
-		// Set the type to ROUND to create a wedge shape
-		BowlerStudio.runLater(() -> arc.setType(ArcType.ROUND));
 
 		// divide the angle in 2 and aply it twice avaoids Euler singularities
 		TransformNR update = new TransformNR(new RotationNR(axis, -c / 2));
@@ -372,7 +357,7 @@ public class RotationHandle {
 				currentAngle = 0;
 				controlCircle.setVisible(false);
 				arc.setVisible(false);
-				handle.setImage(rotateImage);
+				handle.pseudoClassStateChanged(HIGHLIGHTED, false);
 				TDnumber.hide();
 				TDnumber.mouseTransparent(false);
 			}

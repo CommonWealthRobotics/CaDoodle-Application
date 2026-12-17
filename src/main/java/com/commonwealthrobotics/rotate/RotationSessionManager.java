@@ -47,7 +47,6 @@ public class RotationSessionManager {
 		ArrayList<Node> result = new ArrayList<Node>();
 		for (RotationHandle r : handles) {
 			result.add(r.getImageSet());
-			result.add(r.arc);
 			result.addAll(r.TDnumber.getTextField());
 		}
 		return result;

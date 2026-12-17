@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import com.commonwealthrobotics.JavaFxTest;
 import com.neuronrobotics.bowlerkernel.Bezier3d.Manipulation;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
@@ -18,15 +19,7 @@ import javafx.application.Platform;
 import javafx.scene.transform.Affine;
 
 /** Pending affine writes coalesce; the latest pose survives each FX queue drain. */
-class ManipulationCoalesceTest {
-	//
-	//	@BeforeAll
-	//	static void startFX() throws Exception {
-	//		CountDownLatch started = new CountDownLatch(1);
-	//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-	//		assertTrue(started.await(15, TimeUnit.SECONDS));
-	//	}
-
+class ManipulationCoalesceTest extends JavaFxTest {
 	private static void runOnFx(Runnable action) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(action, null);
 		Platform.runLater(task);
