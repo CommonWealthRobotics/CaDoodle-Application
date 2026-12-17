@@ -1250,6 +1250,9 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 			// timelineScroll.setFocusTraversable(false);
 			makeEditableTitle(shapeConfiguration);
 			ap.setStyleSheet(totalApplicationBackground);
+			// SubScene roots do not inherit stylesheets from enclosing parents
+			javafx.beans.binding.Bindings.bindContent(engine.getRoot().getStylesheets(),
+					totalApplicationBackground.getStylesheets());
 			ap.resetAllStyleSheets();
 
 		} catch (Exception e) {

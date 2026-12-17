@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
+import com.commonwealthrobotics.JavaFxTest;
 import com.neuronrobotics.bowlerkernel.Bezier3d.Manipulation;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
@@ -33,16 +34,9 @@ import eu.mihosoft.vrl.v3d.Transform;
 import eu.mihosoft.vrl.v3d.Vector3d;
 import javafx.scene.transform.Affine;
 
-class ResizeSessionValidationTest {
+class ResizeSessionValidationTest extends JavaFxTest {
 	private static final double[] INVALID = {0.0, -0.0, 0.0009, -0.0009, Double.NaN, Double.POSITIVE_INFINITY,
 			Double.NEGATIVE_INFINITY};
-
-	//	@BeforeAll
-	//	static void startFX() throws Exception {
-	//		CountDownLatch started = new CountDownLatch(1);
-	//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-	//		assertTrue(started.await(15, TimeUnit.SECONDS));
-	//	}
 
 	@Test
 	void invalidNumericDimensionsDoNotMutateHandlesOrSave() throws Exception {

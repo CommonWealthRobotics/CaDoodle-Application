@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
+import com.commonwealthrobotics.JavaFxTest;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 
 import javafx.application.Platform;
@@ -27,14 +28,7 @@ import javafx.scene.transform.Scale;
 import javafx.scene.transform.Transform;
 import javafx.scene.transform.Translate;
 
-class FootprintMeshTest {
-	//	@BeforeAll
-	//	static void startFx() throws Exception {
-	//		CountDownLatch started = new CountDownLatch(1);
-	//		com.sun.javafx.application.PlatformImpl.startup(started::countDown);
-	//		assertTrue(started.await(15, TimeUnit.SECONDS));
-	//	}
-
+class FootprintMeshTest extends JavaFxTest {
 	private static void onFx(CheckedRunnable action) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(() -> {
 			action.run();
