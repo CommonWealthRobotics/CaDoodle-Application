@@ -165,6 +165,7 @@ class ControlCameraRefreshTest extends JavaFxTest {
 			put(session, SelectionSession.class, "ap", project);
 			put(session, SelectionSession.class, "engine", engine);
 			put(session, SelectionSession.class, "controls", controls);
+			put(session, SelectionSession.class, "limbBounds", new LimbBoundsLifecycle());
 			doReturn(selection).when(session).selectedSnapshot();
 			doReturn(new LinkedHashSet<>(Collections.singletonList(mock(CSG.class)))).when(session).getSelected();
 			doReturn(bounds).when(session).getSellectedBounds();

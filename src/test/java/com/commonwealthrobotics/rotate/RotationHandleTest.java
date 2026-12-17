@@ -69,7 +69,7 @@ class RotationHandleTest {
 		onFx(() -> {
 			RotationHandle handle = createHandle(false);
 			handle.setLock(false);
-			fire(handle.handle, MouseEvent.MOUSE_PRESSED);
+			fire(handle.handle.getPickTarget(), MouseEvent.MOUSE_PRESSED);
 			fire(handle.getImageSet(), MouseEvent.MOUSE_RELEASED);
 			fire(handle.handle, MouseEvent.MOUSE_EXITED);
 			assertTrue(handle.isSelected());
@@ -105,7 +105,7 @@ class RotationHandleTest {
 			handle.setLock(false);
 			handle.updateControls(800, 600, -500, 0, 0, 0, 0, 0, Collections.emptyList(),
 					new Cube(20).toCSG().getBounds(), new TransformNR(0, 0, -500), 45, 1);
-			fire(handle.handle, MouseEvent.MOUSE_PRESSED);
+			fire(handle.handle.getPickTarget(), MouseEvent.MOUSE_PRESSED);
 			double diameter = handle.controlCircle.getFitWidth();
 			drag(handle, diameter * 0.95, diameter * 0.5);
 			drag(handle, diameter * 0.5, diameter * 0.95);
@@ -125,7 +125,7 @@ class RotationHandleTest {
 	}
 
 	private static void drag(RotationHandle handle, double x, double y) {
-		PickResult pick = new PickResult(handle.controlCircle, new Point3D(x, y, 0), 1);
+		PickResult pick = new PickResult(handle.controlCircle.getPickTarget(), new Point3D(x, y, 0), 1);
 		handle.getImageSet().fireEvent(new MouseEvent(MouseEvent.MOUSE_DRAGGED, x, y, x, y, MouseButton.PRIMARY, 1,
 				false, false, false, false, true, false, false, false, false, false, pick));
 	}
@@ -135,7 +135,7 @@ class RotationHandleTest {
 		onFx(() -> {
 			RotationHandle handle = createHandle(true);
 			handle.setLock(false);
-			fire(handle.handle, MouseEvent.MOUSE_PRESSED);
+			fire(handle.handle.getPickTarget(), MouseEvent.MOUSE_PRESSED);
 			fire(handle.getImageSet(), MouseEvent.MOUSE_RELEASED);
 			assertTrue(handle.isSelected());
 			assertTrue(handle.controlCircle.isVisible());
@@ -147,7 +147,7 @@ class RotationHandleTest {
 	void refreshDoesNotDismissClickedCircleOnPointerExit() throws Exception {
 		onFx(() -> {
 			RotationHandle handle = createHandle(false);
-			fire(handle.handle, MouseEvent.MOUSE_PRESSED);
+			fire(handle.handle.getPickTarget(), MouseEvent.MOUSE_PRESSED);
 			fire(handle.getImageSet(), MouseEvent.MOUSE_RELEASED);
 			handle.updateControls(800, 600, -500, 0, 0, 0, 0, 0, Collections.emptyList(),
 					new Cube(20).toCSG().getBounds(), new TransformNR(0, 0, -500), 45, 1);
@@ -161,7 +161,8 @@ class RotationHandleTest {
 	void deselectionRestoresHoverOnlyCircle() throws Exception {
 		onFx(() -> {
 			RotationHandle handle = createHandle(false);
-			fire(handle.handle, MouseEvent.MOUSE_PRESSED);
+			fire(handle.handle.getPickTarget(), MouseEvent.MOUSE_PRESSED);
+			assertTrue(handle.isSelected());
 			handle.setSelected(false);
 			fire(handle.handle, MouseEvent.MOUSE_EXITED);
 			assertFalse(handle.controlCircle.isVisible());
@@ -173,7 +174,7 @@ class RotationHandleTest {
 		onFx(() -> {
 			RotationHandle handle = createHandle(false);
 			handle.setLock(true);
-			fire(handle.handle, MouseEvent.MOUSE_PRESSED);
+			fire(handle.handle.getPickTarget(), MouseEvent.MOUSE_PRESSED);
 			assertFalse(handle.isSelected());
 			assertFalse(handle.controlCircle.isVisible());
 			assertFalse(handle.TDnumber.getTextField().get(0).isVisible());

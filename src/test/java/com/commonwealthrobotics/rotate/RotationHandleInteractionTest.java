@@ -92,9 +92,10 @@ class RotationHandleInteractionTest extends JavaFxTest {
 			RotationHandle rotation = handle(saves);
 			rotation.controlCircle.setFitHeight(100);
 			rotation.controlCircle.setFitWidth(100);
-			rotation.controlCircle.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, rotation.controlCircle));
-			rotation.getImageSet().fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, rotation.controlCircle));
-			rotation.getImageSet().fireEvent(mouse(MouseEvent.MOUSE_RELEASED, rotation.controlCircle));
+			rotation.controlCircle.getPickTarget()
+					.fireEvent(mouse(MouseEvent.MOUSE_PRESSED, rotation.controlCircle.getPickTarget()));
+			rotation.getImageSet().fireEvent(mouse(MouseEvent.MOUSE_DRAGGED, rotation.controlCircle.getPickTarget()));
+			rotation.getImageSet().fireEvent(mouse(MouseEvent.MOUSE_RELEASED, rotation.controlCircle.getPickTarget()));
 			assertEquals(0, saves.get());
 			assertFalse(rotation.isSelected());
 		});
