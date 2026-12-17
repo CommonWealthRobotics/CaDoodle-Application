@@ -33,8 +33,8 @@ class RotationLiveThemeTest extends JavaFxTest {
 
 	@Test
 	void themeSwitchRefreshesVisibleAndHiddenCircleOnPulses() throws Exception {
-		String first = new java.io.File("/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Style-Cadoodle/High-Contrast.css").toURI().toString();
-		String second = new java.io.File("/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Style-Cadoodle/Courtnah.css").toURI().toString();
+		String first = theme("first", 0xffff8000);
+		String second = theme("second", 0xff00ffff);
 		CompletableFuture<Void> completed = new CompletableFuture<>();
 		FutureTask<Void> start = new FutureTask<>(() -> {
 			RotationImageMesh visible = circle();
@@ -53,13 +53,13 @@ class RotationLiveThemeTest extends JavaFxTest {
 				public void handle(long now) {
 					try {
 						if (++pulse == 3) {
-							assertColor(visible, 0x00ffffff);
+							assertColor(visible, 0x00ff8000);
 							application.getStylesheets().setAll(second);
 						} else if (pulse == 6) {
-							assertColor(visible, 0x001d111b);
+							assertColor(visible, 0x0000ffff);
 							hidden.setVisible(true);
 						} else if (pulse == 9) {
-							assertColor(hidden, 0x001d111b);
+							assertColor(hidden, 0x0000ffff);
 							stop();
 							stage.close();
 							completed.complete(null);
@@ -97,8 +97,8 @@ class RotationLiveThemeTest extends JavaFxTest {
 
 	private void assertColor(RotationImageMesh circle, int rgb) {
 		assertNotNull(circle.getImage());
-		assertEquals(rgb, circle.getImage().getPixelReader().getArgb(357, 20) & 0x00ffffff);
+		assertEquals(rgb, circle.getImage().getPixelReader().getArgb(0, 0) & 0x00ffffff);
 		PhongMaterial material = (PhongMaterial) circle.getSurface().getMaterial();
-		assertEquals(rgb, material.getDiffuseMap().getPixelReader().getArgb(357, 20) & 0x00ffffff);
+		assertEquals(rgb, material.getDiffuseMap().getPixelReader().getArgb(0, 0) & 0x00ffffff);
 	}
 }
