@@ -23,6 +23,7 @@ import com.commonwealthrobotics.controls.SelectionSession;
 import com.commonwealthrobotics.controls.SelectionSession.MeshHolder;
 import com.neuronrobotics.bowlerkernel.Bezier3d.BezierEditor;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftTransform;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
@@ -31,6 +32,7 @@ import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import eu.mihosoft.vrl.v3d.CSG;
 import eu.mihosoft.vrl.v3d.Cube;
 import eu.mihosoft.vrl.v3d.Vector3d;
+import eu.mihosoft.vrl.v3d.Transform;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.event.Event;
@@ -46,6 +48,77 @@ import javafx.scene.shape.MeshView;
 import javafx.util.Duration;
 
 class BezierHandleInteractionTest {
+	@Test
+	void transformRefreshAndUndoRepositionAnAlreadySelectedHandle() throws Exception {
+		Fixture fixture = selectedFixture();
+		Vector3d original = new Vector3d(10, 20, 30);
+		try {
+			fx(() -> {
+				BezierLoftTransform.initialize(fixture.outputSolid);
+				fixture.controller.setDisplayObject("loft-output");
+				Transform first = new Transform().translate(30, 40, 50).rotX(40);
+				Transform second = new Transform().scale(3, 2, 0.5).rotZ(-25);
+				BezierLoftTransform.accumulate(fixture.outputSolid, fixture.outputSolid, first);
+				fixture.controller.updateControls();
+				assertHandle(fixture, original.transformed(first));
+				BezierLoftTransform.accumulate(fixture.outputSolid, fixture.outputSolid, second);
+				fixture.controller.refresh();
+				assertHandle(fixture, original.transformed(first).transformed(second));
+				BezierLoftTransform.initialize(fixture.outputSolid);
+				fixture.controller.refresh();
+				assertHandle(fixture, original);
+			});
+		} finally {
+			fx(() -> fixture.controller.dispose());
+		}
+	}
+
+	private static void assertHandle(Fixture fixture, Vector3d expected) {
+		Point3D point = fixture.nodes.get(0).localToParent(Point3D.ZERO);
+		assertPoint(expected, new Vector3d(point.getX(), point.getY(), point.getZ()));
+	}
+
+	@Test
+	void transformedHandlesAndGuidesUseWorldSpaceAndDragCommitsLocalPoints() throws Exception {
+		Fixture fixture = selectedFixture();
+		Transform transform = new Transform().translate(110, -40, 25).rotZ(90).scale(2, 3, 4);
+		Vector3d original = new Vector3d(10, 20, 30);
+		Vector3d world = original.transformed(transform);
+		try {
+			fx(() -> {
+				BezierLoftTransform.initialize(fixture.outputSolid);
+				BezierLoftTransform.accumulate(fixture.outputSolid, fixture.outputSolid, transform);
+				fixture.controller.setDisplayObject("loft-output");
+				Point3D handle = fixture.nodes.get(0).localToParent(Point3D.ZERO);
+				assertPoint(world, new Vector3d(handle.getX(), handle.getY(), handle.getZ()));
+				javafx.scene.shape.Cylinder guide = (javafx.scene.shape.Cylinder) fixture.nodes.get(8);
+				Point3D anchor = guide.localToParent(new Point3D(0, -guide.getHeight() / 2, 0));
+				assertPoint(new Vector3d(0, 0, 0).transformed(transform),
+						new Vector3d(anchor.getX(), anchor.getY(), anchor.getZ()));
+			});
+			beginDrag(fixture, 0);
+			fx(() -> fixture.fire("plane", MouseEvent.MOUSE_DRAGGED));
+			fixture.drain();
+			@SuppressWarnings({"unchecked", "rawtypes"})
+			org.mockito.ArgumentCaptor<java.util.Map<String, Transform>> transforms = org.mockito.ArgumentCaptor
+					.forClass((Class) java.util.Map.class);
+			verify(fixture.operation, atLeastOnce()).previewControlPoints(any(), any(), transforms.capture());
+			assertPoint(world, original.transformed(transforms.getValue().get("loft-output")));
+			fx(() -> fixture.fire("plane", MouseEvent.MOUSE_RELEASED));
+			fixture.commit.get().get().run();
+			org.mockito.ArgumentCaptor<Vector3d> first = org.mockito.ArgumentCaptor.forClass(Vector3d.class);
+			org.mockito.ArgumentCaptor<Vector3d> second = org.mockito.ArgumentCaptor.forClass(Vector3d.class);
+			verify(fixture.operation).commitControlPoints(first.capture(), second.capture());
+			Vector3d movedWorld = first.getValue().transformed(transform);
+			assertTrue(movedWorld.x > world.x);
+			assertTrue(movedWorld.y > world.y);
+			assertEquals(world.z, movedWorld.z, 0.000001);
+			assertPoint(new Vector3d(80, 20, 30), second.getValue());
+		} finally {
+			fx(() -> fixture.controller.dispose());
+		}
+	}
+
 	@Test
 	void planarMouseDragShowsSlicesThenCommitsOnceOnRelease() throws Exception {
 		interaction("plane");
@@ -78,7 +151,7 @@ class BezierHandleInteractionTest {
 						fixture.fire(index, "plane", MouseEvent.MOUSE_DRAGGED);
 					assertEquals(1, fixture.work.size());
 				});
-				verify(fixture.operation, never()).previewControlPoints(any(), any());
+				verify(fixture.operation, never()).previewControlPoints(any(), any(), anyMap());
 				fixture.runNext();
 				fx(() -> {
 					// A completed slice remains useful while the latest snapshot is queued;
@@ -89,7 +162,7 @@ class BezierHandleInteractionTest {
 				assertTrue(fixture.work.isEmpty());
 				org.mockito.ArgumentCaptor<Vector3d> first = org.mockito.ArgumentCaptor.forClass(Vector3d.class);
 				org.mockito.ArgumentCaptor<Vector3d> second = org.mockito.ArgumentCaptor.forClass(Vector3d.class);
-				verify(fixture.operation, times(2)).previewControlPoints(first.capture(), second.capture());
+				verify(fixture.operation, times(2)).previewControlPoints(first.capture(), second.capture(), anyMap());
 				List<Vector3d> moved = index == 0 ? first.getAllValues() : second.getAllValues();
 				List<Vector3d> unchanged = index == 0 ? second.getAllValues() : first.getAllValues();
 				assertTrue(moved.get(1).x > moved.get(0).x);
@@ -286,7 +359,7 @@ class BezierHandleInteractionTest {
 					assertEquals(10, fixture.nodes.size());
 					assertFalse(fixture.output.isVisible());
 					assertTrue(fixture.input.isVisible());
-					verify(fixture.operation, never()).previewControlPoints(any(), any());
+					verify(fixture.operation, never()).previewControlPoints(any(), any(), anyMap());
 					verify(fixture.operation, never()).commitControlPoints(any(), any());
 					assertFalse(fixture.commit.get().isPresent());
 					dragged.complete(null);
@@ -335,6 +408,7 @@ class BezierHandleInteractionTest {
 		final BezierHandleController controller;
 		final ConcurrentLinkedQueue<Runnable> work = new ConcurrentLinkedQueue<>();
 		final AtomicInteger projection = new AtomicInteger();
+		final CSG outputSolid = new Cube(1).toCSG().setName("loft-output");
 		final MeshView output = new MeshView();
 		final MeshView input = new MeshView();
 		final MeshView outputHalo = new MeshView();
@@ -376,7 +450,7 @@ class BezierHandleInteractionTest {
 			when(editor.getControlOne()).thenReturn(new Vector3d(10, 20, 30));
 			when(editor.getControlTwo()).thenReturn(new Vector3d(80, 20, 30));
 			when(operation.getEditor()).thenReturn(Optional.of(editor));
-			when(operation.previewControlPoints(any(), any())).thenAnswer(invocation -> {
+			when(operation.previewControlPoints(any(), any(), anyMap())).thenAnswer(invocation -> {
 				assertFalse(Platform.isFxApplicationThread());
 				return Collections.singletonList(new Cube(1).toCSG());
 			});
@@ -421,7 +495,7 @@ class BezierHandleInteractionTest {
 			MeshHolder inputHolder = session.new MeshHolder(input, inputHalo, new Cube(1).toCSG().getBounds());
 			outputEdges = outputHolder.edges;
 			inputEdges = inputHolder.edges;
-			meshes.put(new Cube(1).toCSG().setName("loft-output"), outputHolder);
+			meshes.put(outputSolid, outputHolder);
 			meshes.put(new Cube(1).toCSG().setName("input"), inputHolder);
 			when(session.getMeshes()).thenReturn(meshes);
 			when(operation.getNamesAddedInThisOperation())

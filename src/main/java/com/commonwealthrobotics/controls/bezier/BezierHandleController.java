@@ -15,10 +15,12 @@ import com.commonwealthrobotics.controls.SelectionSession;
 import com.neuronrobotics.bowlerkernel.Bezier3d.BezierEditor;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftTransform;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.sdk.common.Log;
 
 import eu.mihosoft.vrl.v3d.CSG;
+import eu.mihosoft.vrl.v3d.Transform;
 import eu.mihosoft.vrl.v3d.Vector3d;
 import javafx.geometry.Point3D;
 import javafx.scene.DepthTest;
@@ -47,6 +49,8 @@ public class BezierHandleController {
 	private final List<MeshView> previews = new ArrayList<>();
 	private Vector3d start;
 	private Vector3d end;
+	private Optional<String> displayObject = Optional.empty();
+	private Transform displayTransform = new Transform();
 	private boolean selected;
 	private boolean disposed;
 	private boolean pendingCommit;
@@ -90,6 +94,14 @@ public class BezierHandleController {
 
 	public boolean isDragging() {
 		return dragging;
+	}
+
+	public void setDisplayObject(String name) {
+		onFx(() -> {
+			displayObject = Optional.of(name);
+			if (!disposed)
+				updateView();
+		});
 	}
 
 	public void setSelected(boolean value) {
@@ -151,7 +163,8 @@ public class BezierHandleController {
 	}
 
 	private void move(int index, Vector3d point) {
-		if (disposed || !state.move(index, point))
+		// Generation-frame controls; inverse-map the displayed drag before saving
+		if (disposed || !state.move(index, point.transformed(displayTransform.inverse())))
 			return;
 		if (!dragging)
 			hideOutputs();
@@ -168,10 +181,13 @@ public class BezierHandleController {
 		long version = previewVersion;
 		long generation = previewGeneration;
 		BezierDragState.Points points = state.points();
+		Map<String, Transform> previewTransforms = new HashMap<>();
+		for (CSG solid : session.getMeshes().keySet())
+			previewTransforms.put(solid.getName(), BezierLoftTransform.get(solid));
 		session.submit(() -> {
 			List<MeshView> generated = new ArrayList<>();
 			try {
-				for (CSG slice : operation.previewControlPoints(points.first, points.second))
+				for (CSG slice : operation.previewControlPoints(points.first, points.second, previewTransforms))
 					generated.add(slice.getMesh());
 			} catch (RuntimeException failure) {
 				generated.clear();
@@ -252,14 +268,25 @@ public class BezierHandleController {
 	}
 
 	private void updateView() {
+		if (!dragging) {
+			displayTransform = new Transform();
+			if (displayObject.isPresent())
+				for (CSG solid : session.getMeshes().keySet())
+					if (displayObject.get().equals(solid.getName())) {
+						displayTransform = BezierLoftTransform.get(solid);
+						break;
+					}
+		}
 		BezierDragState.Points points = state.points();
-		handles[0].update(points.first, selected);
-		handles[1].update(points.second, selected);
+		Vector3d first = points.first.transformed(displayTransform);
+		Vector3d second = points.second.transformed(displayTransform);
+		handles[0].update(first, selected);
+		handles[1].update(second, selected);
 		for (BezierControlHandle handle : handles)
 			for (MeshView mesh : handle.meshes())
 				mesh.setMouseTransparent(pendingCommit);
-		line(lines[0], start, points.first);
-		line(lines[1], end, points.second);
+		line(lines[0], start.transformed(displayTransform), first);
+		line(lines[1], end.transformed(displayTransform), second);
 	}
 
 	private void line(Cylinder line, Vector3d anchor, Vector3d control) {

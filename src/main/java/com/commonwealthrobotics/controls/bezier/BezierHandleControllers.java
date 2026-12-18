@@ -68,6 +68,8 @@ public final class BezierHandleControllers {
 			}
 		}
 		for (BezierHandleController controller : controllers) {
+			if (match.isPresent() && match.get() == controller)
+				controller.setDisplayObject(selected.get(0));
 			controller.setSelected(match.isPresent() && match.get() == controller);
 		}
 	}

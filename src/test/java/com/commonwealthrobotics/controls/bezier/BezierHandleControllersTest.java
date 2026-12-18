@@ -41,8 +41,20 @@ class BezierHandleControllersTest {
 		BezierHandleController first = add("solid", "hole"), second = add("other");
 		List<CaDoodleOperation> applied = Arrays.asList(first.getOperation(), second.getOperation());
 		controllers.select(Collections.singletonList("hole"), applied);
+		verify(first).setDisplayObject("hole");
 		verify(first).setSelected(true);
 		verify(second).setSelected(false);
+	}
+
+	@Test
+	void switchingContoursUpdatesTheDisplayedOutputWithoutChangingTheController() {
+		BezierHandleController controller = add("solid", "hole");
+		List<CaDoodleOperation> applied = Collections.singletonList(controller.getOperation());
+		controllers.select(Collections.singletonList("solid"), applied);
+		controllers.select(Collections.singletonList("hole"), applied);
+		verify(controller).setDisplayObject("solid");
+		verify(controller).setDisplayObject("hole");
+		verify(controller, times(2)).setSelected(true);
 	}
 
 	@Test
