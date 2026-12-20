@@ -1005,3 +1005,25 @@
 .rotation-handle { -fx-image: url("rotate.png"); }
 .rotation-handle:highlighted { -fx-image: url("rotateSelected.png"); }
 .rotation-circle { -fx-image: url("fullCircle.png"); }
+
+/* Virtual game controller */
+.virtual-game-controller { -fx-background-color: #eef1f5; -fx-font-family: "System"; }
+.virtual-game-controller .controller-shell { -fx-fill: linear-gradient(to bottom, #414a59, #202735); -fx-stroke: #141c29; -fx-stroke-width: 2; }
+.virtual-game-controller .controller-inset { -fx-fill: #353e4c; -fx-stroke: #566171; -fx-stroke-width: 1; }
+.virtual-game-controller .stick-rim { -fx-fill: #18202c; -fx-stroke: #65738a; -fx-stroke-width: 2; -fx-cursor: hand; }
+.virtual-game-controller .stick-knob { -fx-fill: linear-gradient(to bottom, #b0bdce, #75859d); -fx-stroke: #d1dbe8; -fx-stroke-width: 2; }
+.virtual-game-controller .pad-well { -fx-fill: #283140; }
+.virtual-game-controller .pad-center { -fx-fill: #566277; }
+.virtual-game-controller .button { -fx-background-insets: 0; -fx-padding: 0; -fx-font-weight: bold; -fx-cursor: hand; -fx-border-width: 1.5; }
+.virtual-game-controller .shoulder { -fx-background-color: #202938; -fx-background-radius: 10 10 5 5; -fx-border-radius: 10 10 5 5; -fx-border-color: #69778c; -fx-text-fill: #e5ebf5; -fx-font-size: 12px; }
+.virtual-game-controller .direction { -fx-background-color: #566277; -fx-background-radius: 5; -fx-border-radius: 5; -fx-border-color: #7f8da1; -fx-text-fill: white; -fx-font-size: 16px; }
+.virtual-game-controller .face { -fx-background-radius: 50; -fx-border-radius: 50; -fx-border-color: #c1cbd8; -fx-text-fill: #101925; -fx-font-size: 16px; }
+.virtual-game-controller .face-a { -fx-background-color: #76cc9a; }
+.virtual-game-controller .face-b { -fx-background-color: #f28f91; }
+.virtual-game-controller .face-x { -fx-background-color: #81bafb; }
+.virtual-game-controller .face-y { -fx-background-color: #f3d17b; }
+.virtual-game-controller .menu-button { -fx-background-color: #536075; -fx-background-radius: 12; -fx-border-radius: 12; -fx-border-color: #7f8da1; -fx-text-fill: #edf3fc; -fx-font-size: 9px; }
+.virtual-game-controller .button:focused { -fx-border-color: white; -fx-border-width: 2.5; }
+.virtual-game-controller .button:hover { -fx-opacity: 0.85; }
+.virtual-game-controller .button:armed { -fx-background-color: #e4ebf4; -fx-text-fill: #111c2c; }
+.virtual-game-controller .controller-help { -fx-text-fill: #475467; -fx-font-size: 13px; }

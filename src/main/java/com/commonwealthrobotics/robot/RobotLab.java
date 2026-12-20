@@ -13,6 +13,7 @@ import com.commonwealthrobotics.RulerManager;
 import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.ControlSprites;
 import com.commonwealthrobotics.controls.SelectionSession;
+import com.commonwealthrobotics.robot.gamecontroller.FxmlJogWidget;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.creature.ControllerFeatures;
 import com.neuronrobotics.bowlerstudio.creature.ControllerOption;
@@ -63,6 +64,7 @@ public class RobotLab {
 	private final List<RobotOptionTile> optionTiles = new ArrayList<>();
 	private final RobotOptionPreview optionPreview;
 	private final RobotPlacementSession placement;
+	private final FxmlJogWidget jogController;
 
 	public RobotLab(SelectionSession session, ActiveProject ap, VBox baseRobotBox, Button makeRobotButton,
 			TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab advancedTab, GridPane robotBasePanel,
@@ -78,6 +80,18 @@ public class RobotLab {
 		this.bodyTab = bodyTab;
 		this.headTab = headTab;
 		this.advancedTab = advancedTab;
+		jogController = new FxmlJogWidget((name, value) -> {
+			// Robot motion output will be connected here;
+		});
+		advancedTab.setContent(jogController.getNode());
+		advancedTab.selectedProperty().addListener((observable, wasSelected, selected) -> {
+			if (!selected)
+				jogController.reset();
+		});
+		advancedTab.disabledProperty().addListener((observable, wasDisabled, disabled) -> {
+			if (disabled)
+				jogController.reset();
+		});
 		this.robotBasePanel = robotBasePanel;
 		this.controllerGrid = controllerGrid;
 		optionPreview = new RobotOptionPreview(controllerFeaturesGrid, optionProvide, optionsConsume);
@@ -99,6 +113,7 @@ public class RobotLab {
 		if (isOpen) {
 			updateDisplay();
 		} else {
+			jogController.reset();
 			builder = null;
 			getManager().hide();
 		}
