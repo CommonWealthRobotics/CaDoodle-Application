@@ -2,7 +2,6 @@ package com.commonwealthrobotics;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.List;
 /**
  * Sample Skeleton for 'ProjectManager.fxml' Controller Class
  */
@@ -15,15 +14,20 @@ import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.ResourceBundle;
+import java.util.HashMap;
+import java.util.Map;
+import java.time.Clock;
+import javafx.application.Platform;
+import javafx.scene.control.TextField;
 
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.SplashManager;
 import com.neuronrobotics.bowlerstudio.scripting.DownloadManager;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.RandomStringFactory;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.ProjectSearch;
 
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
@@ -65,6 +69,13 @@ public class ProjectManager {
 
 	@FXML // fx:id="projectGrid"
 	private GridPane projectGrid; // Value injected by FXMLLoader
+
+	@FXML
+	private TextField projectSearch;
+
+	private final Map<CaDoodleFile, VBox> cachedButtons = new HashMap<>();
+	private final ProjectSearch searchIndex = new ProjectSearch(Clock.systemDefaultZone());
+	private boolean firstSearchResults = true;
 
 	private static ActiveProject ap;
 
@@ -110,36 +121,38 @@ public class ProjectManager {
 	void initialize() {
 		assert projectGrid != null
 				: "fx:id=\"projectGrid\" was not injected: check your FXML file 'ProjectManager.fxml'.";
-		new Thread(() -> {
-			loadFiles();
-		}).start();
+		projectSearch.textProperty().addListener((observable, previous, term) -> searchIndex.request(term));
+		searchIndex.start(this::loadFiles, Platform::runLater, this::showSearchResults);
 		ap.setStyleSheet(topLevel);
+	}
+
+	private void showSearchResults(List<CaDoodleFile> matches) {
+		projectGrid.getChildren().setAll(newDoodle, copyDoodle);
+		int position = 2;
+		for (CaDoodleFile project : matches) {
+			projectGrid.add(cachedButtons.get(project), position % 4, position / 4);
+			position++;
+		}
+		if (firstSearchResults && projectSearch.getText().isEmpty() && currentFileButton != null
+				&& !projectSearch.isFocused())
+			currentFileButton.requestFocus();
+		firstSearchResults = false;
 	}
 
 	private void loadFiles() {
 		try {
-			List<CaDoodleFile> proj1 = ap.getProjects();
-			com.neuronrobotics.sdk.common.Log.error("Found " + proj1.size() + " projects");
-			ArrayList<CaDoodleFile> proj = new ArrayList<CaDoodleFile>();
-			for (CaDoodleFile cf : proj1) {
-				if (cf.isIgnore()) {
+			for (CaDoodleFile c : ap.getProjects()) {
+				if (searchIndex.isClosed())
+					return;
+				if (!searchIndex.add(c))
 					continue;
-				}
-				proj.add(cf);
-			}
-
-			int offsetFromStartingButton = 2;
-			for (int i = 0; i < proj.size(); i++) {
-				CaDoodleFile c = proj.get(i);
 				long time = c.getTimeCreated();
 				Instant instant = Instant.ofEpochMilli(time);
 				String formattedDateTime = formatter.format(instant);
-				int row = (i + offsetFromStartingButton) / 4;
-				int col = (i + offsetFromStartingButton) % 4;
-				com.neuronrobotics.sdk.common.Log.debug(
-						"File " + c.getMyProjectName() + " on " + formattedDateTime + " row=" + row + " col=" + col);
 				WritableImage imageFromFile = c.loadImageFromFile();
-				BowlerStudio.runLater(() -> {
+				Platform.runLater(() -> {
+					if (searchIndex.isClosed())
+						return;
 					Button b = new Button(c.getMyProjectName());
 					Label e = new Label(formattedDateTime);
 					VBox box = new VBox();
@@ -149,9 +162,10 @@ public class ProjectManager {
 					MenuItem deleteItem = new MenuItem("Delete");
 					deleteItem.getStyleClass().add("image-button-focus");
 					deleteItem.setOnAction(event -> {
-						box.getChildren().remove(b);
-						box.getChildren().remove(e);
 						c.setIgnore();
+						searchIndex.remove(c);
+						cachedButtons.remove(c);
+						projectGrid.getChildren().remove(box);
 					});
 					deleteItem.addEventHandler(MouseEvent.MOUSE_EXITED, event -> {
 						BowlerStudio.runLater(() -> contextMenu.hide());
@@ -189,12 +203,11 @@ public class ProjectManager {
 
 					box.setAlignment(Pos.CENTER); // This centers the contents of the HBox
 					b.setAlignment(Pos.CENTER); // This centers the contents of the HBox
-					projectGrid.add(box, col, row);
+					cachedButtons.put(c, box);
 					GridPane.setHalignment(b, HPos.CENTER); // Horizontal center alignment
 					GridPane.setValignment(b, VPos.CENTER); //
 					if (ap.isOpen())
 						if (c.getMyProjectName().contentEquals(ap.get().getMyProjectName())) {
-							b.requestFocus();
 							currentFileButton = b;
 						}
 
@@ -324,6 +337,7 @@ public class ProjectManager {
 
 			stage = new Stage();
 			stage.setTitle("Project Manager");
+			stage.setOnHidden(event -> controller.searchIndex.close());
 			// Set the window to always be on top
 			stage.setAlwaysOnTop(true);
 			stage.setOnCloseRequest(event -> {

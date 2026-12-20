@@ -605,6 +605,12 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 	}
 
 	@Override
+	public void onOperationStart(CaDoodleOperation source) {
+		for (ICaDoodleStateUpdate listener : listeners)
+			listener.onOperationStart(source);
+	}
+
+	@Override
 	public void onRegenerateStart(CaDoodleOperation source) {
 		for (ICaDoodleStateUpdate l : listeners) {
 			try {
