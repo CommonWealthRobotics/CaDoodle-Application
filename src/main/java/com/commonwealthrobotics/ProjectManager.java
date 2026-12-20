@@ -76,6 +76,7 @@ public class ProjectManager {
 	private final Map<CaDoodleFile, VBox> cachedButtons = new HashMap<>();
 	private final ProjectSearch searchIndex = new ProjectSearch(Clock.systemDefaultZone());
 	private boolean firstSearchResults = true;
+	private int nextProjectPosition = 2;
 
 	private static ActiveProject ap;
 
@@ -204,6 +205,8 @@ public class ProjectManager {
 					box.setAlignment(Pos.CENTER); // This centers the contents of the HBox
 					b.setAlignment(Pos.CENTER); // This centers the contents of the HBox
 					cachedButtons.put(c, box);
+					projectGrid.add(box, nextProjectPosition % 4, nextProjectPosition / 4);
+					nextProjectPosition++;
 					GridPane.setHalignment(b, HPos.CENTER); // Horizontal center alignment
 					GridPane.setValignment(b, VPos.CENTER); //
 					if (ap.isOpen())
