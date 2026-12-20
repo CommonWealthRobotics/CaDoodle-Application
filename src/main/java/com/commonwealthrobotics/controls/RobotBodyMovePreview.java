@@ -3,6 +3,7 @@ package com.commonwealthrobotics.controls;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.RobotBodyTransforms;
@@ -10,11 +11,13 @@ import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
 import eu.mihosoft.vrl.v3d.CSG;
+import eu.mihosoft.vrl.v3d.Bounds;
 
 /** Previews world-space body moves without baking them into selected mesh geometry. */
 final class RobotBodyMovePreview {
 	private final Map<String, MobileBase> targets = new LinkedHashMap<>();
 	private final Map<String, TransformNR> startingPoses = new LinkedHashMap<>();
+	private Optional<Bounds> startingBounds = Optional.empty();
 
 	synchronized void select(CaDoodleFile file, List<String> names) {
 		Map<String, MobileBase> selected = RobotBodyTransforms.selectedBases(file, names);
@@ -25,6 +28,19 @@ final class RobotBodyMovePreview {
 
 	synchronized boolean handles(CSG part) {
 		return part.getMobileBaseName().filter(targets::containsKey).isPresent();
+	}
+
+	synchronized boolean hasTargets() {
+		return !targets.isEmpty();
+	}
+
+	synchronized Optional<Bounds> bounds() {
+		return startingBounds;
+	}
+
+	synchronized void captureBounds(Bounds bounds) {
+		if (!startingBounds.isPresent())
+			startingBounds = Optional.of(bounds);
 	}
 
 	synchronized void apply(TransformNR worldDelta) {
@@ -43,6 +59,7 @@ final class RobotBodyMovePreview {
 		for (Map.Entry<String, TransformNR> start : startingPoses.entrySet())
 			RobotBodyTransforms.setPose(targets.get(start.getKey()), start.getValue());
 		startingPoses.clear();
+		startingBounds = Optional.empty();
 	}
 
 	synchronized void clear() {

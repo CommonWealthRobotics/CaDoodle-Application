@@ -53,6 +53,7 @@ class LimbBoundsRefreshTest {
 			when(camera.getCamera()).thenReturn(new PerspectiveCamera());
 			when(camera.getZoomScale()).thenReturn(1.0);
 			set(session, "limbBounds", new LimbBoundsLifecycle());
+			set(session, "robotBodyPreview", new RobotBodyMovePreview());
 			// Mockito skips field initializers, so seed the Bezier controller registry the camera path touches.
 			set(session, "bezierHandleControllers", new BezierHandleControllers());
 			set(session, "bezierSourceChanges", new java.util.concurrent.ConcurrentHashMap<>());

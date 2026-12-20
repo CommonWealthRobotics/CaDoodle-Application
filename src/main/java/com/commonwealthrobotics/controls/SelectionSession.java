@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.WatchEvent;
 import java.util.OptionalLong;
+import java.util.Optional;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -250,6 +251,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private LimbControlManager limbs;
 	private boolean regenerating;
 	private final List<Runnable> selectionListeners = new CopyOnWriteArrayList<>();
+	private final List<Runnable> robotBodyMoveListeners = new CopyOnWriteArrayList<>();
+	private final List<Runnable> operationStartListeners = new CopyOnWriteArrayList<>();
 	private ProgressIndicator memUsage;
 	private boolean resizeLiveMode = false;
 	private final Pane overlayPane; // Overlay pane for 2D objects
@@ -370,9 +373,22 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		manipulation.setFrameOfReference(() -> ap.get().getWorkplane());
 		javafx.event.EventHandler<javafx.scene.transform.TransformChangedEvent> preview = event -> {
-			if (!intitialization)
-				robotBodyPreview.apply(TransformFactory.affineToNr(getControls().getViewRotation())
-						.times(TransformFactory.affineToNr(selection)));
+			if (intitialization || !robotBodyPreview.hasTargets())
+				return;
+			if (!robotBodyPreview.bounds().isPresent()) {
+				if (selection.isIdentity() && getControls().getViewRotation().isIdentity())
+					return;
+				try {
+					for (Runnable listener : robotBodyMoveListeners)
+						listener.run();
+					robotBodyPreview.captureBounds(getSellectedBounds());
+				} catch (BoundsComputFailure failure) {
+					Log.error(failure);
+					return;
+				}
+			}
+			robotBodyPreview.apply(TransformFactory.affineToNr(getControls().getViewRotation())
+					.times(TransformFactory.affineToNr(selection)));
 		};
 		selection.addEventHandler(javafx.scene.transform.TransformChangedEvent.TRANSFORM_CHANGED, preview);
 		getControls().getViewRotation().addEventHandler(javafx.scene.transform.TransformChangedEvent.TRANSFORM_CHANGED,
@@ -2472,6 +2488,18 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		});
 	}
 
+	public void addOperationStartListener(Runnable listener) {
+		operationStartListeners.add(listener);
+	}
+
+	public boolean isRobotBodyMoveActive() {
+		return robotBodyPreview.bounds().isPresent();
+	}
+
+	public void addRobotBodyMoveListener(Runnable listener) {
+		robotBodyMoveListeners.add(listener);
+	}
+
 	public void addSelectionListener(Runnable listener) {
 		selectionListeners.add(listener);
 	}
@@ -3822,7 +3850,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 						for (CSG selected : selectedCSG)
 							boundsFile.getBoundsCache().remove(selected.getName());
 					}
-					sellectedBounds = getSellectedBounds();
+					Optional<Bounds> bodyBounds = robotBodyPreview.bounds();
+					sellectedBounds = bodyBounds.isPresent() ? bodyBounds.get() : getSellectedBounds();
 					double zoomScale = 1.0 / engine.getFlyingCamera().getZoomScale();
 					double numberOffset = -zoom / 1600 * zoomScale / 1.5;
 					double value = (numberOffset);
@@ -3948,6 +3977,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	@Override
 	public void onInitializationStart() {
+		stopRobotControl();
 		bezierLoftPicking.cancel(workplane);
 		bezierSliceBindings.clear();
 		bezierSourceChanges.clear();
@@ -3959,6 +3989,17 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		refreshBezierSelection();
 		// com.neuronrobotics.sdk.common.Log.debug("Enable parametrics ");
 		BowlerStudio.runLater(() -> parametrics.setDisable(false));
+	}
+
+	@Override
+	public void onOperationStart(CaDoodleOperation source) {
+		stopRobotControl();
+	}
+
+	private void stopRobotControl() {
+		for (Runnable listener : operationStartListeners)
+			listener.run();
+		robotBodyPreview.clear();
 	}
 
 	@Override

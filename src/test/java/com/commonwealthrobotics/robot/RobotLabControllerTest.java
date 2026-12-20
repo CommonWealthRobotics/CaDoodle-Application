@@ -19,6 +19,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -317,13 +318,131 @@ class RobotLabControllerTest {
 		});
 	}
 
+	@Test
+	void operationStartClosesHeldSenderBeforeOperationAndCancelledTicksCannotMove() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.75f);
+			f.tick();
+			assertDrive(f.firstBase, -0.3);
+			assertFalse(f.file.isOperationRunning());
+			f.operationStarted.get().run();
+			assertTrue(f.adapter.isClosed());
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			verify(f.executor).shutdown();
+			verify(f.scheduled.get(0)).cancel(false);
+			verify(f.firstBase).stopDrive();
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			when(f.file.isOperationRunning()).thenReturn(true);
+			f.tick();
+			f.tick();
+			assertDrive(f.firstBase, -0.3);
+			f.assertNoMotion(f.secondBase);
+			verify(f.firstBase, never()).disconnect();
+			verify(f.secondBase, never()).disconnect();
+			verify(f.secondBase, never()).stopDrive();
+		});
+	}
+
+	@Test
+	void runningFileOperationRejectsFreshInputAndDisplayRebinding() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.75f);
+			f.operationStarted.get().run();
+			when(f.file.isOperationRunning()).thenReturn(true);
+			f.widget.setValue(AXIS, -0.5f);
+			invoke(f.lab, "updateJogTarget");
+			f.refresh();
+			assertSame(f.adapter, field("baseJog").get(f.lab));
+			assertTrue(f.adapter.isClosed());
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			assertEquals(1, f.executors.size());
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			f.assertNoMotion(f.secondBase);
+		});
+	}
+
+	@Test
+	void freshInputAfterOperationCreatesNewSenderWithoutHeldAxesOrMode() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.select("second");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.75f);
+			f.widget.setValue("l-joy-left-right", -0.5f);
+			f.widget.setValue("y-mode", 1);
+			f.operationStarted.get().run();
+			when(f.file.isOperationRunning()).thenReturn(true);
+			f.tick();
+			when(f.file.isOperationRunning()).thenReturn(false);
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			assertEquals(0.0, f.widget.getValue("l-joy-left-right"));
+			assertEquals(0.0, f.widget.getValue("y-mode"));
+			f.widget.setValue(AXIS, 0);
+			assertSame(f.adapter, field("baseJog").get(f.lab));
+			f.tick();
+			f.assertNoMotion(f.secondBase);
+			f.widget.setValue(AXIS, -0.25f);
+			MobileBaseJogController replacement = (MobileBaseJogController) field("baseJog").get(f.lab);
+			assertNotSame(f.adapter, replacement);
+			assertFalse(replacement.isClosed());
+			assertEquals(Optional.of(f.secondBase), replacement.getMobileBase());
+			assertEquals(2, f.executors.size());
+			verify(f.executors.get(1), never()).shutdown();
+			f.tick();
+			assertDrive(f.secondBase, 0.1);
+			verify(f.secondBase, never()).pose(any(TransformNR.class), any(TransformNR.class),
+					org.mockito.Matchers.<HashMap<DHParameterKinematics, TransformNR>>any());
+			f.assertNoMotion(f.firstBase);
+		});
+	}
+
+	@Test
+	void bodyDragStopsSenderAndPreventsRebindingWithoutDisconnectingOtherBase() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.75f);
+			f.bodyMoveStarted.get().run();
+			assertTrue(f.adapter.isClosed());
+			verify(f.executor).shutdown();
+			verify(f.scheduled.get(0)).cancel(false);
+			verify(f.firstBase).stopDrive();
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			when(f.session.isRobotBodyMoveActive()).thenReturn(true);
+			f.widget.setValue(AXIS, -0.5f);
+			invoke(f.lab, "updateJogTarget");
+			f.refresh();
+			assertSame(f.adapter, field("baseJog").get(f.lab));
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			assertEquals(1, f.executors.size());
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			f.assertNoMotion(f.secondBase);
+			verify(f.firstBase, never()).disconnect();
+			verify(f.secondBase, never()).disconnect();
+			verify(f.secondBase, never()).stopDrive();
+		});
+	}
+
 	private static final class Fixture {
 		final SelectionSession session = mock(SelectionSession.class);
 		final ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
+		final List<ScheduledExecutorService> executors = new ArrayList<>();
+		final CaDoodleFile file = mock(CaDoodleFile.class);
 		final List<Runnable> ticks = new ArrayList<>();
 		final List<ScheduledFuture<?>> scheduled = new ArrayList<>();
 		final MobileBaseJogController adapter;
 		final AtomicReference<Runnable> selectionChanged = new AtomicReference<>();
+		final AtomicReference<Runnable> operationStarted = new AtomicReference<>();
+		final AtomicReference<Runnable> bodyMoveStarted = new AtomicReference<>();
 		final Deque<Runnable> queued = new ArrayDeque<>();
 		final HashMap<String, MobileBaseBuilder> robots = new LinkedHashMap<>();
 		final MobileBaseBuilder firstBuilder = mock(MobileBaseBuilder.class);
@@ -340,7 +459,6 @@ class RobotLabControllerTest {
 
 		Fixture() throws Exception {
 			ActiveProject project = mock(ActiveProject.class);
-			CaDoodleFile file = mock(CaDoodleFile.class);
 			when(project.get()).thenReturn(file);
 			when(project.isOpen()).thenReturn(true);
 			when(file.isInitialized()).thenReturn(true);
@@ -353,6 +471,8 @@ class RobotLabControllerTest {
 			when(secondBuilder.getControllers()).thenReturn(new ArrayList<>());
 			when(firstBase.isAvailable()).thenReturn(true);
 			when(secondBase.isAvailable()).thenReturn(true);
+			when(firstBase.getFiducialToGlobalTransform()).thenReturn(new TransformNR());
+			when(secondBase.getFiducialToGlobalTransform()).thenReturn(new TransformNR());
 			when(session.isRobotLabOpen()).thenReturn(true);
 			when(session.selectedSnapshot()).thenReturn(Collections.singletonList("selected-shape"));
 			when(session.getSelectedCSG(any())).thenReturn(Collections.emptyList());
@@ -365,15 +485,14 @@ class RobotLabControllerTest {
 				return null;
 			}).when(session).setUpdateRobotLab(any(Runnable.class));
 			doAnswer(call -> {
-				ticks.add((Runnable) call.getArguments()[0]);
-				ScheduledFuture<?> future = mock(ScheduledFuture.class);
-				scheduled.add(future);
-				return future;
-			}).when(executor).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
-			Constructor<MobileBaseJogController> constructor = MobileBaseJogController.class
-					.getDeclaredConstructor(ScheduledExecutorService.class);
-			constructor.setAccessible(true);
-			adapter = constructor.newInstance(executor);
+				operationStarted.set((Runnable) call.getArguments()[0]);
+				return null;
+			}).when(session).addOperationStartListener(any(Runnable.class));
+			doAnswer(call -> {
+				bodyMoveStarted.set((Runnable) call.getArguments()[0]);
+				return null;
+			}).when(session).addRobotBodyMoveListener(any(Runnable.class));
+			adapter = newAdapter(executor);
 			BowlerStudio3dEngine engine = mock(BowlerStudio3dEngine.class);
 			VirtualCameraMobileBase camera = mock(VirtualCameraMobileBase.class);
 			when(camera.getCamera()).thenReturn(new PerspectiveCamera());
@@ -386,6 +505,15 @@ class RobotLabControllerTest {
 			assertEquals(1, queued.size(), "Constructor initialization must be captured, not executed");
 			((MobileBaseJogController) field("baseJog").get(lab)).close();
 			field("baseJog").set(lab, adapter);
+			field("jogFactory").set(lab, (Supplier<MobileBaseJogController>) () -> {
+				try {
+					return newAdapter(mock(ScheduledExecutorService.class));
+				} catch (ReflectiveOperationException exception) {
+					throw new AssertionError(exception);
+				}
+			});
+			assertNotNull(operationStarted.get());
+			assertNotNull(bodyMoveStarted.get());
 			widget = (FxmlJogWidget) field("jogController").get(lab);
 			lab.setManager(mock(LimbControlManager.class));
 			// Replace the captured catalog initialization with explicit selection/tab setup;
@@ -399,6 +527,22 @@ class RobotLabControllerTest {
 			root.applyCss();
 			root.layout();
 			assertNotNull(widget.getNode().getScene());
+		}
+
+		private MobileBaseJogController newAdapter(ScheduledExecutorService senderExecutor)
+				throws ReflectiveOperationException {
+			executors.add(senderExecutor);
+			doAnswer(call -> {
+				ticks.add((Runnable) call.getArguments()[0]);
+				ScheduledFuture<?> future = mock(ScheduledFuture.class);
+				scheduled.add(future);
+				return future;
+			}).when(senderExecutor).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(),
+					any(TimeUnit.class));
+			Constructor<MobileBaseJogController> constructor = MobileBaseJogController.class
+					.getDeclaredConstructor(ScheduledExecutorService.class);
+			constructor.setAccessible(true);
+			return constructor.newInstance(senderExecutor);
 		}
 
 		void tick() {

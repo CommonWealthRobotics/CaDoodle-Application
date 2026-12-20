@@ -212,7 +212,8 @@ class MobileBaseJogControllerTest {
 		verify(executor).shutdown();
 		controller.onEvent("r-joy-up-down", 1);
 		ticks.get(0).run();
-		verifyZeroInteractions(base);
+		verify(base).stopDrive();
+		verifyNoMoreInteractions(base);
 	}
 
 	@Test
@@ -236,10 +237,41 @@ class MobileBaseJogControllerTest {
 		assertEquals(Optional.empty(), controller.getMobileBase());
 	}
 
+	@Test
+	void poseModeKeepsTheMovedBodyOriginAndWalkRestoresThatOrigin() throws Exception {
+		MobileBase base = bind();
+		TransformNR origin = new TransformNR(70, -30, 20,
+				new com.neuronrobotics.sdk.addons.kinematics.math.RotationNR(0, 35, 0));
+		TransformNR imu = new TransformNR(4, 3, 2);
+		when(base.getFiducialToGlobalTransform()).thenReturn(origin);
+		when(base.getIMUFromCentroid()).thenReturn(imu);
+		HashMap<DHParameterKinematics, TransformNR> tips = new HashMap<>();
+		when(base.getTipLocations()).thenReturn(tips);
+		controller.onEvent("y-mode", 1);
+		controller.onEvent("r-joy-up-down", -.5f);
+		tick();
+		controller.onEvent("r-joy-up-down", 0);
+		controller.onEvent("x-mode", 1);
+		tick();
+		ArgumentCaptor<TransformNR> poses = ArgumentCaptor.forClass(TransformNR.class);
+		verify(base, times(2)).pose(poses.capture(), same(imu), same(tips));
+		TransformNR actual = imu.times(poses.getAllValues().get(0)).times(imu.inverse());
+		TransformNR expected = origin.times(imu).times(new TransformNR(0, 0, 5)).times(imu.inverse());
+		for (int row = 0; row < 4; row++)
+			for (int column = 0; column < 4; column++) {
+				assertEquals(expected.getMatrixTransform().get(row, column),
+						actual.getMatrixTransform().get(row, column), 1e-8);
+				TransformNR restored = imu.times(poses.getAllValues().get(1)).times(imu.inverse());
+				assertEquals(origin.getMatrixTransform().get(row, column),
+						restored.getMatrixTransform().get(row, column), 1e-8);
+			}
+	}
+
 	private MobileBase bind() {
 		MobileBase base = mock(MobileBase.class);
 		bases.add(base);
 		when(base.isAvailable()).thenReturn(true);
+		when(base.getFiducialToGlobalTransform()).thenReturn(new TransformNR());
 		controller.setMobileBase(Optional.of(base));
 		verify(executor, times(bases.size())).scheduleWithFixedDelay(any(Runnable.class), eq(30L), eq(30L),
 				eq(TimeUnit.MILLISECONDS));

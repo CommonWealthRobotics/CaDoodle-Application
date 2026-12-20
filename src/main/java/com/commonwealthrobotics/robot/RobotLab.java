@@ -68,7 +68,8 @@ public class RobotLab {
 	private final RobotOptionPreview optionPreview;
 	private final RobotPlacementSession placement;
 	private final FxmlJogWidget jogController;
-	private final MobileBaseJogController baseJog = new MobileBaseJogController();
+	private final java.util.function.Supplier<MobileBaseJogController> jogFactory = MobileBaseJogController::new;
+	private volatile MobileBaseJogController baseJog = jogFactory.get();
 
 	public RobotLab(SelectionSession session, ActiveProject ap, VBox baseRobotBox, Button makeRobotButton,
 			TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab advancedTab, GridPane robotBasePanel,
@@ -85,6 +86,8 @@ public class RobotLab {
 		this.headTab = headTab;
 		this.advancedTab = advancedTab;
 		jogController = new FxmlJogWidget(this::onControllerEvent);
+		session.addRobotBodyMoveListener(this::stopController);
+		session.addOperationStartListener(this::stopController);
 		advancedTab.setContent(jogController.getNode());
 		advancedTab.selectedProperty().addListener((observable, oldValue, selected) -> updateJogTarget());
 		advancedTab.disabledProperty().addListener((observable, oldValue, disabled) -> updateJogTarget());
@@ -265,9 +268,10 @@ public class RobotLab {
 	}
 
 	private Optional<MobileBase> selectedJogBase() {
-		if (!session.isRobotLabOpen() || !advancedTab.isSelected() || advancedTab.isDisabled()
-				|| jogController.getNode().isDisabled() || !jogController.getNode().isVisible()
-				|| jogController.getNode().getScene() == null)
+		if (session.isRobotBodyMoveActive() || !session.isRobotLabOpen() || !advancedTab.isSelected()
+				|| advancedTab.isDisabled() || jogController.getNode().isDisabled()
+				|| !jogController.getNode().isVisible() || jogController.getNode().getScene() == null
+				|| ap.get().isOperationRunning())
 			return Optional.empty();
 		return selectedBuilder().filter(selected -> selected == builder).map(MobileBaseBuilder::getMobileBase)
 				.filter(MobileBase::isAvailable);
@@ -278,17 +282,28 @@ public class RobotLab {
 		if (!target.equals(baseJog.getMobileBase())) {
 			baseJog.setMobileBase(Optional.empty());
 			jogController.reset();
+			if (baseJog.isClosed() && target.isPresent())
+				baseJog = jogFactory.get();
 			baseJog.setMobileBase(target);
 		}
 	}
 
 	private void onControllerEvent(String name, float value) {
 		Optional<MobileBase> selected = selectedJogBase();
+		if (selected.isPresent() && baseJog.isClosed() && value != 0) {
+			baseJog = jogFactory.get();
+			baseJog.setMobileBase(selected);
+		}
 		if (!selected.isPresent() || !selected.equals(baseJog.getMobileBase())) {
 			baseJog.setMobileBase(Optional.empty());
 			return;
 		}
 		baseJog.onEvent(name, value);
+	}
+
+	private void stopController() {
+		baseJog.close();
+		BowlerStudio.runLater(jogController::reset);
 	}
 
 	private void setupTabs() {

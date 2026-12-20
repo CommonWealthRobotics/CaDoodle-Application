@@ -133,6 +133,70 @@ class RobotBodyMovePreviewTest {
 		});
 	}
 
+	@Test
+	void liveRootMovementKeepsControlBoundsAtTheDragBaselineUntilCommit() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.preview.select(f.file, Collections.singletonList("body"));
+			eu.mihosoft.vrl.v3d.Bounds before = new Cube(4).toCSG().getBounds();
+			f.preview.captureBounds(before);
+			f.preview.apply(new TransformNR(20, 0, 0));
+			f.preview.captureBounds(new Cube(4).toCSG().movex(20).getBounds());
+			assertSame(before, f.preview.bounds().get());
+			f.preview.clear();
+			assertFalse(f.preview.bounds().isPresent());
+		});
+	}
+
+	@Test
+	void bodyMoveStopsDriverBeforeRebuildingHomeTargetsFromForwardKinematics() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			java.io.File fixture = new java.io.File(
+					"BowlerStudio/libraries/bowler-script-kernel/testStepFiles/limb-redo/robot.xml");
+			org.w3c.dom.Element xml = (org.w3c.dom.Element) javax.xml.parsers.DocumentBuilderFactory.newInstance()
+					.newDocumentBuilder().parse(fixture).getElementsByTagName("leg").item(0);
+			String device = "body-home-test-" + java.util.UUID.randomUUID();
+			org.w3c.dom.NodeList links = xml.getElementsByTagName("link");
+			for (int i = 0; i < links.getLength(); i++) {
+				org.w3c.dom.Element link = (org.w3c.dom.Element) links.item(i);
+				assertEquals("virtual", link.getElementsByTagName("type").item(0).getTextContent());
+				link.getElementsByTagName("deviceName").item(0).setTextContent(device);
+			}
+			com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics leg = new com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics(
+					null, xml);
+			try {
+				leg.setRobotToFiducialTransform(new TransformNR(8, -10, 4, new RotationNR(5, 20, 10)));
+				leg.setCurrentPoseTarget(new TransformNR(-900, -800, -700));
+				f.base.getLegs().add(leg);
+				java.util.concurrent.atomic.AtomicReference<TransformNR> closedAt = new java.util.concurrent.atomic.AtomicReference<>();
+				f.base.setWalkingDriveEngine(new com.neuronrobotics.sdk.addons.kinematics.IDriveEngine() {
+					@Override
+					public void DriveArc(MobileBase source, TransformNR delta, double seconds) {
+					}
+
+					@Override
+					public void close() {
+						closedAt.set(f.base.getFiducialToGlobalTransform().copy());
+					}
+				});
+				TransformNR before = f.base.getFiducialToGlobalTransform().copy();
+				TransformNR after = new TransformNR(40, 65, -12, new RotationNR(-10, 30, 20));
+				RobotBodyTransforms.setPose(f.base, after);
+				assertPose(before, closedAt.get());
+				TransformNR expected = after.times(f.base.getRobotToFiducialTransform())
+						.times(leg.getRobotToFiducialTransform())
+						.times(leg.forwardKinematics(new double[leg.getNumberOfLinks()]));
+				assertPose(expected, leg.getCurrentPoseTarget());
+				assertPose(expected, f.base.getTipLocations().get(leg));
+				assertPose(expected, f.base.calcHome(leg));
+			} finally {
+				leg.disconnect();
+				leg.getFactory().getVirtual(device).disconnect();
+			}
+		});
+	}
+
 	private static final class Fixture {
 		final CaDoodleFile file = mock(CaDoodleFile.class);
 		final MobileBase base = new MobileBase();

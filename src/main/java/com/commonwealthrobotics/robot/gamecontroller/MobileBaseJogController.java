@@ -34,6 +34,7 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 	private boolean closed;
 	private long binding;
 	private double forward, strafe, turn, pitch;
+	private TransformNR poseOrigin = new TransformNR();
 	private HashMap<DHParameterKinematics, TransformNR> tips = new HashMap<>();
 
 	public MobileBaseJogController() {
@@ -62,16 +63,27 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		long generation = ++binding;
 		task.ifPresent(scheduled -> scheduled.cancel(false));
 		task = Optional.empty();
+		mobileBase.ifPresent(MobileBase::stopDrive);
 		mobileBase = target;
-		reset();
+		clearInput();
 		target.ifPresent(base -> task = Optional
 				.of(executor.scheduleWithFixedDelay(() -> drive(base, generation), 30, 30, TimeUnit.MILLISECONDS)));
 	}
 
+	public synchronized boolean isClosed() {
+		return closed;
+	}
+
 	public synchronized void reset() {
+		mobileBase.ifPresent(MobileBase::stopDrive);
+		clearInput();
+	}
+
+	private void clearInput() {
 		forward = strafe = turn = pitch = 0;
 		mode = requestedMode = Mode.WALK;
 		capturePose = false;
+		poseOrigin = new TransformNR();
 		tips = new HashMap<>();
 	}
 
@@ -118,16 +130,18 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 			return;
 		}
 		try {
+			if (mode != requestedMode && requestedMode == Mode.POSE)
+				base.stopDrive();
 			if (capturePose) {
 				tips = base.getTipLocations();
+				poseOrigin = base.getFiducialToGlobalTransform().copy();
 				capturePose = false;
 			}
 			if (mode == Mode.POSE && requestedMode == Mode.WALK)
-				base.pose(new TransformNR(), base.getIMUFromCentroid(), tips);
+				pose(base, new TransformNR());
 			mode = requestedMode;
 			if (mode == Mode.POSE) {
-				base.pose(new TransformNR(0, -10 * turn, 10 * forward, new RotationNR(0, 10 * strafe, 5 * pitch)),
-						base.getIMUFromCentroid(), tips);
+				pose(base, new TransformNR(0, -10 * turn, 10 * forward, new RotationNR(0, 10 * strafe, 5 * pitch)));
 			} else if (Math.abs(forward) > .001 || Math.abs(strafe) > .001 || Math.abs(turn) > .001
 					|| Math.abs(pitch) > .001) {
 				base.DriveArc(new TransformNR(forward * .4, strafe * .2, 0, new RotationNR(0, turn * .2, 0)), .002);
@@ -136,6 +150,12 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 			setMobileBase(Optional.empty());
 			Log.error(exception);
 		}
+	}
+
+	private void pose(MobileBase base, TransformNR delta) throws Exception {
+		TransformNR around = base.getIMUFromCentroid();
+		// MobileBase.pose conjugates by the IMU frame; retain the placed body's origin;
+		base.pose(around.inverse().times(poseOrigin).times(around).times(delta), around, tips);
 	}
 
 	@Override

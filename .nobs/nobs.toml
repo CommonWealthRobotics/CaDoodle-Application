@@ -202,3 +202,21 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/Comm
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/SmallKat/Bowler/DynamicWalking.groovy"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/.gradle"
+dest = "/home/hephaestus/.gradle"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/tmp/.X11-unix"
+dest = "/tmp/.X11-unix"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/run/user/1000/.mutter-Xwaylandauth.RLRD03"
+dest = "/run/user/1000/.mutter-Xwaylandauth.RLRD03"
+read_only = true
+enabled = true
