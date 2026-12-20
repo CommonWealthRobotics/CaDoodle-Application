@@ -73,6 +73,27 @@ class BezierHandleInteractionTest {
 		}
 	}
 
+	@Test
+	void joystickSuppressionSurvivesBezierRefreshAndRestoresTheSelectedHandles() throws Exception {
+		Fixture fixture = selectedFixture();
+		try {
+			fx(() -> {
+				assertTrue(fixture.nodes.stream().allMatch(Node::isVisible));
+				when(fixture.session.isEditingControlsSuppressed()).thenReturn(true);
+				fixture.controller.updateControls();
+				assertTrue(fixture.nodes.stream().noneMatch(Node::isVisible));
+				fixture.controller.refresh();
+				fixture.controller.setDisplayObject("loft-output");
+				assertTrue(fixture.nodes.stream().noneMatch(Node::isVisible));
+				when(fixture.session.isEditingControlsSuppressed()).thenReturn(false);
+				fixture.controller.updateControls();
+				assertTrue(fixture.nodes.stream().allMatch(Node::isVisible));
+			});
+		} finally {
+			fx(() -> fixture.controller.dispose());
+		}
+	}
+
 	private static void assertHandle(Fixture fixture, Vector3d expected) {
 		Point3D point = fixture.nodes.get(0).localToParent(Point3D.ZERO);
 		assertPoint(expected, new Vector3d(point.getX(), point.getY(), point.getZ()));
@@ -402,6 +423,7 @@ class BezierHandleInteractionTest {
 	}
 
 	private static final class Fixture {
+		final SelectionSession session = mock(SelectionSession.class);
 		final BezierLoftOperation operation = mock(BezierLoftOperation.class);
 		final List<Node> nodes = new ArrayList<>();
 		final AtomicReference<Optional<Runnable>> commit = new AtomicReference<>(Optional.empty());
@@ -485,7 +507,6 @@ class BezierHandleInteractionTest {
 				nodes.remove(invocation.getArguments()[0]);
 				return null;
 			}).when(engine).removeUserNode(any());
-			SelectionSession session = mock(SelectionSession.class);
 			doAnswer(invocation -> {
 				work.add((Runnable) invocation.getArguments()[0]);
 				return null;

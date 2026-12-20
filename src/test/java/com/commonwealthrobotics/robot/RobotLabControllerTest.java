@@ -432,8 +432,179 @@ class RobotLabControllerTest {
 		});
 	}
 
+	@Test
+	void joystickActivitySuppressesEditingUntilEveryHeldAxisHasStopped() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.trackEditingSuppression();
+			f.select("first");
+			f.refresh();
+			reset(f.lab.getManager());
+			f.widget.setValue(AXIS, 0.75f);
+			assertTrue(f.adapter.isMoving());
+			assertTrue(f.editingSuppressed);
+			verify(f.session).setEditingControlsSuppressed(true);
+			f.assertJoystickAvailable(f.firstBase);
+			f.widget.setValue("l-joy-left-right", -0.5f);
+			f.widget.setValue(AXIS, 0);
+			f.tick();
+			assertTrue(f.adapter.isMoving());
+			assertTrue(f.editingSuppressed);
+			verify(f.session, never()).setEditingControlsSuppressed(false);
+			f.assertJoystickAvailable(f.firstBase);
+			f.widget.setValue("l-joy-left-right", 0);
+			assertTrue(f.editingSuppressed, "Neutral input remains active until the drive tick");
+			f.tick();
+			assertFalse(f.adapter.isMoving());
+			assertFalse(f.editingSuppressed);
+			verify(f.session).setEditingControlsSuppressed(false);
+			verify(f.lab.getManager()).update(f.firstBuilder);
+			f.assertJoystickAvailable(f.firstBase);
+			f.tick();
+			verify(f.lab.getManager(), times(1)).update(f.firstBuilder);
+		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"selection", "cancel", "operation", "unavailable", "drive-error"})
+	void stoppingJoystickActivityRestoresEditingForTheCurrentSelection(String stop) throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.trackEditingSuppression();
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.5f);
+			assertTrue(f.editingSuppressed);
+			reset(f.lab.getManager());
+			switch (stop) {
+				case "selection" :
+					f.select("second");
+					f.selectionChanged.get().run();
+					break;
+				case "cancel" :
+					f.lab.onCancel();
+					break;
+				case "operation" :
+					f.operationStarted.get().run();
+					break;
+				case "unavailable" :
+					when(f.firstBase.isAvailable()).thenReturn(false);
+					f.tick();
+					break;
+				case "drive-error" :
+					doThrow(new IllegalStateException("Drive failed")).when(f.firstBase)
+							.DriveArc(any(TransformNR.class), anyDouble());
+					f.tick();
+					break;
+				default :
+					fail(stop);
+			}
+			assertFalse(f.adapter.isMoving());
+			assertFalse(f.editingSuppressed);
+			verify(f.session).setEditingControlsSuppressed(false);
+			verify(f.lab.getManager()).update(stop.equals("selection") ? f.secondBuilder : f.firstBuilder);
+			if (stop.equals("selection")) {
+				verify(f.lab.getManager(), never()).update(f.firstBuilder);
+				f.refresh();
+				f.assertJoystickAvailable(f.secondBase);
+			} else if (stop.equals("cancel")) {
+				f.assertJoystickAvailable(f.firstBase);
+			}
+		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"project", "lab"})
+	void stoppingAfterClosureHidesControlsInsteadOfRestoringTheBuilder(String closed) throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.trackEditingSuppression();
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.5f);
+			assertTrue(f.editingSuppressed);
+			reset(f.lab.getManager());
+			if (closed.equals("project"))
+				when(f.project.isOpen()).thenReturn(false);
+			else
+				when(f.session.isRobotLabOpen()).thenReturn(false);
+			f.adapter.reset();
+			assertFalse(f.editingSuppressed);
+			verify(f.session).setEditingControlsSuppressed(false);
+			verify(f.lab.getManager()).hide();
+			verify(f.lab.getManager(), never()).update(any());
+		});
+	}
+
+	@Test
+	void recreatedControllerReportsBothActivityTransitions() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.trackEditingSuppression();
+			f.select("second");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.5f);
+			assertTrue(f.editingSuppressed);
+			f.operationStarted.get().run();
+			assertFalse(f.editingSuppressed);
+			f.suppressionRequests.clear();
+			reset(f.lab.getManager());
+			f.widget.setValue(AXIS, -0.25f);
+			MobileBaseJogController replacement = (MobileBaseJogController) field("baseJog").get(f.lab);
+			assertNotSame(f.adapter, replacement);
+			assertTrue(replacement.isMoving());
+			assertTrue(f.editingSuppressed);
+			assertEquals(Collections.singletonList(true), f.suppressionRequests);
+			f.assertJoystickAvailable(f.secondBase);
+			f.widget.setValue(AXIS, 0);
+			f.tick();
+			assertFalse(replacement.isMoving());
+			assertFalse(f.editingSuppressed);
+			assertEquals(java.util.Arrays.asList(true, false), f.suppressionRequests);
+			verify(f.lab.getManager()).update(f.secondBuilder);
+		});
+	}
+
+	@Test
+	void delayedOldControllerStopCannotUnsuppressANewerMovingController() throws Exception {
+		AtomicReference<Fixture> fixture = new AtomicReference<>();
+		onFx(() -> {
+			Fixture f = new Fixture();
+			fixture.set(f);
+			f.trackEditingSuppression();
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.5f);
+			assertTrue(f.editingSuppressed);
+			// Hold the FX thread while the old controller queues its stop notification;
+			Thread stopping = new Thread(f.adapter::reset);
+			stopping.start();
+			stopping.join(5000);
+			assertFalse(stopping.isAlive());
+			assertFalse(f.adapter.isMoving());
+			f.operationStarted.get().run();
+			f.widget.setValue(AXIS, -0.25f);
+			MobileBaseJogController replacement = (MobileBaseJogController) field("baseJog").get(f.lab);
+			assertNotSame(f.adapter, replacement);
+			assertTrue(replacement.isMoving());
+			f.suppressionRequests.clear();
+			reset(f.lab.getManager());
+		});
+		onFx(() -> {
+			Fixture f = fixture.get();
+			assertTrue(f.editingSuppressed);
+			assertEquals(Collections.singletonList(true), f.suppressionRequests);
+			verify(f.session, never()).setEditingControlsSuppressed(false);
+			verify(f.lab.getManager(), never()).update(any());
+			f.assertJoystickAvailable(f.firstBase);
+		});
+	}
+
 	private static final class Fixture {
 		final SelectionSession session = mock(SelectionSession.class);
+		final ActiveProject project = mock(ActiveProject.class);
+		boolean editingSuppressed;
+		final List<Boolean> suppressionRequests = new ArrayList<>();
 		final ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
 		final List<ScheduledExecutorService> executors = new ArrayList<>();
 		final CaDoodleFile file = mock(CaDoodleFile.class);
@@ -458,7 +629,6 @@ class RobotLabControllerTest {
 		final FxmlJogWidget widget;
 
 		Fixture() throws Exception {
-			ActiveProject project = mock(ActiveProject.class);
 			when(project.get()).thenReturn(file);
 			when(project.isOpen()).thenReturn(true);
 			when(file.isInitialized()).thenReturn(true);
@@ -527,6 +697,26 @@ class RobotLabControllerTest {
 			root.applyCss();
 			root.layout();
 			assertNotNull(widget.getNode().getScene());
+		}
+
+		void trackEditingSuppression() {
+			when(session.setEditingControlsSuppressed(anyBoolean())).thenAnswer(call -> {
+				boolean suppressed = (Boolean) call.getArguments()[0];
+				suppressionRequests.add(suppressed);
+				boolean changed = editingSuppressed != suppressed;
+				editingSuppressed = suppressed;
+				return changed;
+			});
+		}
+
+		void assertJoystickAvailable(MobileBase base) throws Exception {
+			assertTrue(widget.getNode().isVisible());
+			assertFalse(widget.getNode().isDisabled());
+			assertTrue(advanced.isSelected());
+			assertFalse(advanced.isDisabled());
+			assertNotNull(widget.getNode().getScene());
+			MobileBaseJogController current = (MobileBaseJogController) field("baseJog").get(lab);
+			assertEquals(Optional.of(base), current.getMobileBase());
 		}
 
 		private MobileBaseJogController newAdapter(ScheduledExecutorService senderExecutor)

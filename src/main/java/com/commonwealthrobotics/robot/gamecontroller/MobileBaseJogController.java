@@ -32,6 +32,9 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 	private Mode mode = Mode.WALK;
 	private boolean capturePose;
 	private boolean closed;
+	private boolean moving;
+	private Runnable motionListener = () -> {
+	};
 	private long binding;
 	private double forward, strafe, turn, pitch;
 	private TransformNR poseOrigin = new TransformNR();
@@ -53,6 +56,27 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		return mobileBase;
 	}
 
+	/** Includes pending neutral input until its final drive tick completes. */
+	public synchronized boolean isMoving() {
+		return moving;
+	}
+
+	/** Called synchronously on transitions only; registration does not notify. */
+	public synchronized void setMotionListener(Runnable listener) {
+		motionListener = Objects.requireNonNull(listener, "listener");
+	}
+
+	private void setMoving(boolean active) {
+		if (moving == active)
+			return;
+		moving = active;
+		motionListener.run();
+	}
+
+	private boolean hasActiveInput() {
+		return Math.abs(forward) > .001 || Math.abs(strafe) > .001 || Math.abs(turn) > .001 || Math.abs(pitch) > .001;
+	}
+
 	/** Changing targets clears held controls; binding never connects hardware. */
 	public synchronized void setMobileBase(Optional<MobileBase> target) {
 		Objects.requireNonNull(target, "target");
@@ -63,9 +87,14 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		long generation = ++binding;
 		task.ifPresent(scheduled -> scheduled.cancel(false));
 		task = Optional.empty();
-		mobileBase.ifPresent(MobileBase::stopDrive);
+		Optional<MobileBase> previous = mobileBase;
+		mobileBase = Optional.empty();
+		try {
+			previous.ifPresent(MobileBase::stopDrive);
+		} finally {
+			clearInput();
+		}
 		mobileBase = target;
-		clearInput();
 		target.ifPresent(base -> task = Optional
 				.of(executor.scheduleWithFixedDelay(() -> drive(base, generation), 30, 30, TimeUnit.MILLISECONDS)));
 	}
@@ -75,8 +104,11 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 	}
 
 	public synchronized void reset() {
-		mobileBase.ifPresent(MobileBase::stopDrive);
-		clearInput();
+		try {
+			mobileBase.ifPresent(MobileBase::stopDrive);
+		} finally {
+			clearInput();
+		}
 	}
 
 	private void clearInput() {
@@ -85,6 +117,7 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		capturePose = false;
 		poseOrigin = new TransformNR();
 		tips = new HashMap<>();
+		setMoving(false);
 	}
 
 	@Override
@@ -119,17 +152,19 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 			default :
 				break;
 		}
+		if (hasActiveInput())
+			setMoving(true);
 	}
 
 	private synchronized void drive(MobileBase base, long generation) {
 		// A cancelled task must never deliver its input to a replacement robot;
 		if (generation != binding || !mobileBase.isPresent() || mobileBase.get() != base)
 			return;
-		if (!base.isAvailable()) {
-			setMobileBase(Optional.empty());
-			return;
-		}
 		try {
+			if (!base.isAvailable()) {
+				setMobileBase(Optional.empty());
+				return;
+			}
 			if (mode != requestedMode && requestedMode == Mode.POSE)
 				base.stopDrive();
 			if (capturePose) {
@@ -144,10 +179,12 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 			mode = requestedMode;
 			if (mode == Mode.POSE) {
 				pose(base, new TransformNR(0, -10 * turn, 10 * forward, new RotationNR(0, 10 * strafe, 5 * pitch)));
-			} else if (Math.abs(forward) > .001 || Math.abs(strafe) > .001 || Math.abs(turn) > .001
-					|| Math.abs(pitch) > .001) {
+			} else if (hasActiveInput()) {
 				base.DriveArc(new TransformNR(forward * .4, strafe * .2, 0, new RotationNR(0, turn * .2, 0)), .002);
 			}
+			// Release only after the final neutral pose has reached the robot;
+			if (generation == binding)
+				setMoving(hasActiveInput());
 		} catch (Exception exception) {
 			setMobileBase(Optional.empty());
 			Log.error(exception);
@@ -162,8 +199,11 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 
 	@Override
 	public synchronized void close() {
-		setMobileBase(Optional.empty());
-		closed = true;
-		executor.shutdown();
+		try {
+			setMobileBase(Optional.empty());
+		} finally {
+			closed = true;
+			executor.shutdown();
+		}
 	}
 }

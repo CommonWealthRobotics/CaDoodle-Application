@@ -278,12 +278,13 @@ public class RobotLab {
 	}
 
 	private void updateJogTarget() {
+		baseJog.setMotionListener(this::onJoystickMotion);
 		Optional<MobileBase> target = selectedJogBase();
 		if (!target.equals(baseJog.getMobileBase())) {
 			baseJog.setMobileBase(Optional.empty());
 			jogController.reset();
 			if (baseJog.isClosed() && target.isPresent())
-				baseJog = jogFactory.get();
+				baseJog = newJogController();
 			baseJog.setMobileBase(target);
 		}
 	}
@@ -291,7 +292,7 @@ public class RobotLab {
 	private void onControllerEvent(String name, float value) {
 		Optional<MobileBase> selected = selectedJogBase();
 		if (selected.isPresent() && baseJog.isClosed() && value != 0) {
-			baseJog = jogFactory.get();
+			baseJog = newJogController();
 			baseJog.setMobileBase(selected);
 		}
 		if (!selected.isPresent() || !selected.equals(baseJog.getMobileBase())) {
@@ -299,6 +300,24 @@ public class RobotLab {
 			return;
 		}
 		baseJog.onEvent(name, value);
+	}
+
+	private MobileBaseJogController newJogController() {
+		MobileBaseJogController controller = jogFactory.get();
+		controller.setMotionListener(this::onJoystickMotion);
+		return controller;
+	}
+
+	private void onJoystickMotion() {
+		BowlerStudio.runLater(() -> {
+			boolean moving = baseJog.isMoving();
+			if (session.setEditingControlsSuppressed(moving) && !moving) {
+				if (ap.isOpen() && session.isRobotLabOpen())
+					getManager().update(selectedBuilder().orElse(null));
+				else
+					getManager().hide();
+			}
+		});
 	}
 
 	private void stopController() {

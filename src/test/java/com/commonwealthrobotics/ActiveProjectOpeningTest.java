@@ -1,6 +1,7 @@
 package com.commonwealthrobotics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -20,9 +21,10 @@ class ActiveProjectOpeningTest {
 	Path temporary;
 
 	@Test
-	void everyLoadRecordsOpenWithoutInitializingGeometry() throws Exception {
+	void everyLoadRecordsOpenWithoutSavingOrInitializingGeometry() throws Exception {
 		File file = temporary.resolve("project.doodle").toFile();
 		Files.write(file.toPath(), "{\"timeCreated\":123,\"timeLastOpened\":1}".getBytes(StandardCharsets.UTF_8));
+		byte[] original = Files.readAllBytes(file.toPath());
 		TestProject active = new TestProject(file);
 		for (int i = 0; i < 2; i++) {
 			long before = System.currentTimeMillis();
@@ -31,36 +33,15 @@ class ActiveProjectOpeningTest {
 			assertSame(loaded, active.get());
 			assertTrue(loaded.getTimeLastOpened() >= before);
 			assertTrue(loaded.getTimeLastOpened() <= after);
-			assertEquals(loaded.getTimeLastOpened(), CaDoodleFile.fromFile(file, null, false).getTimeLastOpened());
+			assertEquals(1, CaDoodleFile.fromFile(file, null, false).getTimeLastOpened());
+			assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+			assertEquals(loaded.getTimeLastOpened(),
+					CaDoodleFile.fromJsonString(loaded.toJson(), null, file, false).getTimeLastOpened());
 			assertEquals(123, loaded.getTimeCreated());
 			assertFalse(loaded.isInitialized());
 			assertFalse(active.replacementCreated);
-			// Reset to a distinct historical value; no clock sleeps needed
-			loaded.recordOpened(1);
 		}
 		assertEquals(1, temporary.toFile().list().length);
-	}
-
-	@Test
-	void timestampFailureKeepsLoadedProjectInsteadOfCreatingReplacement() throws Exception {
-		Path path = temporary.resolve("project.doodle");
-		Files.write(path, "{\"timeCreated\":123}".getBytes(StandardCharsets.UTF_8));
-		// Reading uses the real file; the persistence target is deliberately a directory
-		File file = new File(path.toString()) {
-			@Override
-			public File getAbsoluteFile() {
-				return temporary.toFile();
-			}
-		};
-		TestProject active = new TestProject(file);
-		long before = System.currentTimeMillis();
-		CaDoodleFile loaded = active.loadActive();
-		assertSame(loaded, active.get());
-		assertTrue(loaded.getTimeLastOpened() >= before);
-		assertEquals(123, loaded.getTimeCreated());
-		assertFalse(loaded.isInitialized());
-		assertFalse(active.replacementCreated);
-		assertEquals(-1, CaDoodleFile.fromFile(path.toFile(), null, false).getTimeLastOpened());
 	}
 
 	private static class TestProject extends ActiveProject {

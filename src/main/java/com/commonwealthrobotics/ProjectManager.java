@@ -134,7 +134,8 @@ public class ProjectManager {
 
 	@FXML
 	void onSortChanged(ActionEvent event) {
-		searchIndex.setSortOrder(sortRecent.isSelected() ? ProjectSearch.SortOrder.RECENT : ProjectSearch.SortOrder.CREATED);
+		searchIndex.setSortOrder(
+				sortRecent.isSelected() ? ProjectSearch.SortOrder.RECENT : ProjectSearch.SortOrder.CREATED);
 	}
 
 	private void showSearchResults(List<CaDoodleFile> matches) {
@@ -153,6 +154,10 @@ public class ProjectManager {
 	private void loadFiles() {
 		try {
 			List<CaDoodleFile> projects = new ArrayList<>(ap.getProjects());
+			if (ap.isOpen()) {
+				CaDoodleFile active = ap.get();
+				projects.replaceAll(project -> project.getSelf().equals(active.getSelf()) ? active : project);
+			}
 			projects.sort(ProjectSearch.comparator(searchIndex.getSortOrder()));
 			for (CaDoodleFile c : projects) {
 				if (searchIndex.isClosed())

@@ -384,8 +384,9 @@ public class ControlSprites {
 
 	void hideLimbBounds() {
 		long revision = session.limbBoundsRevision();
+		long controlsRevision = session.editingControlsRevision();
 		BowlerStudio.runLater(() -> {
-			if (revision != session.limbBoundsRevision())
+			if (revision != session.limbBoundsRevision() || controlsRevision != session.editingControlsRevision())
 				return;
 			for (Node element : allElems)
 				element.setVisible(false);
@@ -393,7 +394,21 @@ public class ControlSprites {
 		});
 	}
 
+	public void hideEditingControls() {
+		for (Node element : allElems)
+			element.setVisible(false);
+		session.hideHalos();
+	}
+
+	public void refreshDisplayMode() {
+		applyDisplayMode();
+	}
+
 	private boolean suppressLimbBounds() {
+		if (session.isEditingControlsSuppressed()) {
+			hideEditingControls();
+			return true;
+		}
 		if (!session.isLimbMoveActive())
 			return false;
 		hideForLimbMove();
@@ -401,12 +416,14 @@ public class ControlSprites {
 	}
 
 	private void updateLinesAndCubes() {
-		if (session.isLimbMoveActive())
+		if (session.isLimbMoveActive() || session.isEditingControlsSuppressed())
 			return;
 		long revision = session.limbBoundsRevision();
+		long controlsRevision = session.editingControlsRevision();
 		List<CSG> cur = session.getCurrentStateSelected();
 		BowlerKernel.runLater(() -> {
-			if (suppressLimbBounds() || revision != session.limbBoundsRevision())
+			if (suppressLimbBounds() || revision != session.limbBoundsRevision()
+					|| controlsRevision != session.editingControlsRevision())
 				return;
 			updateCubes(session.getCurrentStateSelected(), cur);
 			updateLines();
@@ -487,7 +504,10 @@ public class ControlSprites {
 		if (!selectionLive) {
 			// TickToc.tic("!selectionLive");
 			selectionLive = true;
+			long controlsRevision = session.editingControlsRevision();
 			BowlerStudio.runLater(() -> {
+				if (controlsRevision != session.editingControlsRevision())
+					return;
 				initialize();
 				for (ThreedNumber t : numbers)
 					t.hide();
@@ -619,8 +639,10 @@ public class ControlSprites {
 
 	public void updateLines() {
 		long revision = session.limbBoundsRevision();
+		long controlsRevision = session.editingControlsRevision();
 		BowlerStudio.runLater(() -> {
-			if (suppressLimbBounds() || revision != session.limbBoundsRevision())
+			if (suppressLimbBounds() || revision != session.limbBoundsRevision()
+					|| controlsRevision != session.editingControlsRevision())
 				return;
 			if (session.getSelected().isEmpty()) {
 				clearSelection();
@@ -878,8 +900,10 @@ public class ControlSprites {
 
 	private void applyDisplayMode() {
 		long revision = session.limbBoundsRevision();
+		long controlsRevision = session.editingControlsRevision();
 		BowlerStudio.runLater(() -> {
-			if (suppressLimbBounds() || revision != session.limbBoundsRevision())
+			if (suppressLimbBounds() || revision != session.limbBoundsRevision()
+					|| controlsRevision != session.editingControlsRevision())
 				return;
 			SpriteDisplayMode currentMode = getMode();
 			for (Node r : allElems)

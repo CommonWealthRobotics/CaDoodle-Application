@@ -164,7 +164,8 @@ public class BezierHandleController {
 
 	private void move(int index, Vector3d point) {
 		// Generation-frame controls; inverse-map the displayed drag before saving
-		if (disposed || !state.move(index, point.transformed(displayTransform.inverse())))
+		if (disposed || session.isEditingControlsSuppressed()
+				|| !state.move(index, point.transformed(displayTransform.inverse())))
 			return;
 		if (!dragging)
 			hideOutputs();
@@ -243,6 +244,8 @@ public class BezierHandleController {
 	private void restoreOutputs() {
 		hiddenOutputs.forEach(Node::setVisible);
 		hiddenOutputs.clear();
+		if (session.isEditingControlsSuppressed())
+			session.hideHalos();
 	}
 
 	private void release() {
@@ -280,8 +283,9 @@ public class BezierHandleController {
 		BezierDragState.Points points = state.points();
 		Vector3d first = points.first.transformed(displayTransform);
 		Vector3d second = points.second.transformed(displayTransform);
-		handles[0].update(first, selected);
-		handles[1].update(second, selected);
+		boolean visible = selected && !session.isEditingControlsSuppressed();
+		handles[0].update(first, visible);
+		handles[1].update(second, visible);
 		for (BezierControlHandle handle : handles)
 			for (MeshView mesh : handle.meshes())
 				mesh.setMouseTransparent(pendingCommit);
@@ -294,7 +298,7 @@ public class BezierHandleController {
 		Point3D b = new Point3D(control.x, control.y, control.z);
 		Point3D delta = b.subtract(a);
 		double length = delta.magnitude();
-		line.setVisible(selected && length > 0);
+		line.setVisible(selected && !session.isEditingControlsSuppressed() && length > 0);
 		if (length == 0)
 			return;
 		Point3D midpoint = a.midpoint(b);

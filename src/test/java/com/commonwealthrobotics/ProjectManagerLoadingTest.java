@@ -157,13 +157,21 @@ class ProjectManagerLoadingTest extends JavaFxTest {
 			projects.add(project);
 		}
 		List<CaDoodleFile> createdOrder = Arrays.asList(projects.get(2), projects.get(1), projects.get(0));
+		CaDoodleFile diskSnapshot = mock(CaDoodleFile.class);
+		when(diskSnapshot.getSelf()).thenReturn(projects.get(0).getSelf());
+		when(diskSnapshot.getMyProjectName()).thenReturn(names[0]);
+		when(diskSnapshot.getTimeCreated()).thenReturn(projects.get(0).getTimeCreated());
+		when(diskSnapshot.getTimeLastOpened()).thenReturn(-1L);
+		when(diskSnapshot.loadImageFromFile()).thenReturn(thumbnail);
 		ActiveProject active = mock(ActiveProject.class);
+		when(active.isOpen()).thenReturn(true);
+		when(active.get()).thenReturn(projects.get(0));
 		CountDownLatch loadingStarted = new CountDownLatch(1);
 		AtomicReference<Thread> loadingWorker = new AtomicReference<>();
 		when(active.getProjects()).thenAnswer(invocation -> {
 			loadingWorker.set(Thread.currentThread());
 			loadingStarted.countDown();
-			return createdOrder;
+			return Arrays.asList(projects.get(2), projects.get(1), diskSnapshot);
 		});
 		ProjectManager manager = onFx(ProjectManager::new);
 		ProjectSearch index = (ProjectSearch) field("searchIndex").get(manager);
@@ -182,7 +190,8 @@ class ProjectManagerLoadingTest extends JavaFxTest {
 			TextField search = (TextField) loader.getNamespace().get("projectSearch");
 			RadioButton recent = (RadioButton) loader.getNamespace().get("sortRecent");
 			RadioButton created = (RadioButton) loader.getNamespace().get("sortCreated");
-			awaitDisplayed(manager, projects, () -> {});
+			awaitDisplayed(manager, projects, () -> {
+			});
 			List<VBox> boxes = onFx(() -> {
 				HBox row = (HBox) loader.getNamespace().get("searchRow");
 				HBox controls = (HBox) loader.getNamespace().get("sortControls");

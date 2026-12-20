@@ -118,6 +118,24 @@ class LimbDragBoundsTest {
 		});
 	}
 
+	@Test
+	void joystickSuppressionHidesLimbHandlesAcrossShowAndCameraUpdatesWithoutFinishingADrag() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			when(f.session.isEditingControlsSuppressed()).thenReturn(true);
+			when(f.session.isLimbMoveActive()).thenReturn(true);
+			when(f.session.getBounds(f.limb)).thenReturn(new eu.mihosoft.vrl.v3d.Cube(10).toCSG().getBounds());
+			for (javafx.scene.Node handle : f.manager.handles)
+				handle.setVisible(true);
+			f.manager.hideEditingControls();
+			assertTrue(f.manager.handles.stream().noneMatch(javafx.scene.Node::isVisible));
+			f.manager.show(f.limb);
+			f.manager.threeDTarget(800, 600, -400, new TransformNR(), false, 60);
+			assertTrue(f.manager.handles.stream().noneMatch(javafx.scene.Node::isVisible));
+			verify(f.session, never()).finishLimbMove();
+		});
+	}
+
 	private static final class Fixture {
 		final SelectionSession session = mock(SelectionSession.class);
 		final ActiveProject project = mock(ActiveProject.class);

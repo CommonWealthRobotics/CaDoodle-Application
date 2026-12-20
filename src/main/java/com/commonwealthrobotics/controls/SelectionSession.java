@@ -277,6 +277,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private final ManipulatorBoundsTracker manipulatorBounds = new ManipulatorBoundsTracker();
 	private final RobotBodyMovePreview robotBodyPreview = new RobotBodyMovePreview();
 	private final LimbBoundsLifecycle limbBounds = new LimbBoundsLifecycle();
+	private final EditingControlsVisibility editingControlsVisibility = new EditingControlsVisibility();
 	private Button renameBtn;
 	private Button filletButton;
 	private Button extrudeButton;
@@ -1405,7 +1406,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			halo.setDrawMode(DrawMode.FILL);
 			halo.setDepthTest(DepthTest.ENABLE);
 			halo.setBlendMode(BlendMode.SRC_OVER);
-			halo.setVisible(isSelected(c));
+			halo.setVisible(!isEditingControlsSuppressed() && isSelected(c));
 		}
 		// Seed the highlight gate so the first edge build uses the highlighted
 		// width for already-selected or locked shapes
@@ -1502,7 +1503,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		halo.setDrawMode(DrawMode.FILL);
 		halo.setDepthTest(DepthTest.ENABLE);
 		halo.setBlendMode(BlendMode.SRC_OVER);
-		halo.setVisible(isSelected(c));
+		halo.setVisible(!isEditingControlsSuppressed() && isSelected(c));
 	}
 
 	private void setUpControls(MeshView meshView, CSG name) {
@@ -1582,7 +1583,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		MeshHolder meshHolder = meshes.get(name);
 		if (meshHolder != null) {
 			if (meshHolder.getHalo() != null)
-				BowlerStudio.runLater(() -> meshHolder.getHalo().setVisible(true));
+				BowlerStudio.runLater(
+						() -> meshHolder.getHalo().setVisible(!isEditingControlsSuppressed() && isSelected(name)));
 			styleEdgesForStateChange(meshHolder, name);
 		}
 	}
@@ -1800,7 +1802,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			sa += c.getSurfaceArea();
 			MeshHolder meshHolder = meshes.get(c);
 			if (meshHolder != null && meshHolder.getHalo() != null)
-				BowlerStudio.runLater(() -> meshHolder.getHalo().setVisible(true));
+				BowlerStudio.runLater(
+						() -> meshHolder.getHalo().setVisible(!isEditingControlsSuppressed() && isSelected(c)));
 		}
 		if (ap.isAdvancedMode()) {
 			// if (getSelected().size() == 1) {
@@ -3755,6 +3758,39 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		return modulo * (Math.round(incoming / modulo));
 	}
 
+	public boolean isEditingControlsSuppressed() {
+		return editingControlsVisibility.isSuppressed();
+	}
+
+	public long editingControlsRevision() {
+		return editingControlsVisibility.revision();
+	}
+
+	/** Called on FX; preserve the current selection and editing mode. */
+	public boolean setEditingControlsSuppressed(boolean suppressed) {
+		if (!editingControlsVisibility.setSuppressed(suppressed))
+			return false;
+		if (suppressed || !ap.isOpen() || getSelected().isEmpty()) {
+			if (getControls() != null)
+				getControls().hideEditingControls();
+			if (getLimbs() != null)
+				getLimbs().hideEditingControls();
+			if (suppressed)
+				bezierHandleControllers.updateControls();
+			else
+				bezierHandleControllers.hide();
+			hideHalos();
+		} else {
+			ap.get().getBoundsCache().clear();
+			if (getControls() != null)
+				getControls().refreshDisplayMode();
+			refreshBezierSelection();
+			showHalos();
+			updateControls();
+		}
+		return true;
+	}
+
 	public void beginLimbMove() {
 		limbBounds.begin();
 		if (getControls() != null)
@@ -3807,10 +3843,13 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	public void onCameraChange(double screenW, double screenH, double zoom, double az, double el, double x, double y,
 			double z, double cameraFovDegrees) {
+		if (isEditingControlsSuppressed())
+			return;
+		long controlsRevision = editingControlsRevision();
 		OptionalLong preview = limbBounds.preview();
 		if (!preview.isPresent()) {
 			BowlerStudio.runLater(() -> {
-				if (ap.isOpen() && getControls() != null)
+				if (ap.isOpen() && getControls() != null && editingControlsVisibility.accepts(controlsRevision))
 					getControls().updateLimbCamera(screenW, screenH, zoom);
 			});
 			return;
@@ -3818,10 +3857,28 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		refreshControls(screenW, screenH, zoom, az, el, x, y, z, cameraFovDegrees, preview.getAsLong(), false);
 	}
 
+	private boolean acceptsControlRefresh(long controlsRevision, long limbRevision, boolean finalRefresh) {
+		if (!limbBounds.accepts(limbRevision, finalRefresh))
+			return false;
+		if (editingControlsVisibility.accepts(controlsRevision))
+			return true;
+		if (finalRefresh) {
+			BowlerStudio.runLater(() -> {
+				if (limbBounds.complete(limbRevision)) {
+					getControls().setMode(SpriteDisplayMode.Default);
+					if (!isEditingControlsSuppressed())
+						updateControls();
+				}
+			});
+		}
+		return false;
+	}
+
 	private void refreshControls(double screenW, double screenH, double zoom, double az, double el, double x, double y,
 			double z, double cameraFovDegrees, long revision, boolean finalRefresh) {
+		long controlsRevision = editingControlsRevision();
 		submit(() -> {
-			if (!limbBounds.accepts(revision, finalRefresh))
+			if (!acceptsControlRefresh(controlsRevision, revision, finalRefresh))
 				return;
 			this.screenW = screenW;
 			this.screenH = screenH;
@@ -3891,7 +3948,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 						}
 					}
 					BowlerStudio.runLater(() -> {
-						if (!limbBounds.accepts(revision, finalRefresh))
+						if (!acceptsControlRefresh(controlsRevision, revision, finalRefresh))
 							return;
 						if (!ap.isOpen() || ap.get() != boundsFile || getSelected().isEmpty()) {
 							if (finalRefresh)
@@ -4365,7 +4422,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			for (CSG csg : meshes.keySet()) {
 				MeshHolder mh = meshes.get(csg);
 				if (mh.getHalo() != null)
-					mh.getHalo().setVisible(selected.contains(csg));
+					mh.getHalo().setVisible(!isEditingControlsSuppressed() && selected.contains(csg));
 			}
 		});
 	}
@@ -4388,7 +4445,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 						setUpHalo(holder, entry.getKey());
 						engine.addUserNode(halo);
 					} else
-						halo.setVisible(isSelected(entry.getKey()));
+						halo.setVisible(!isEditingControlsSuppressed() && isSelected(entry.getKey()));
 				} else if (halo != null) {
 					engine.removeUserNode(halo);
 					holder.setHalo(null);

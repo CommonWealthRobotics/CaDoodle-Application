@@ -25,6 +25,7 @@ class MobileBaseJogControllerTest {
 	private final List<Runnable> ticks = new ArrayList<>();
 	private final List<ScheduledFuture<?>> futures = new ArrayList<>();
 	private final List<MobileBase> bases = new ArrayList<>();
+	private final List<Boolean> activity = new ArrayList<>();
 	private MobileBaseJogController controller;
 
 	@BeforeEach
@@ -36,6 +37,7 @@ class MobileBaseJogControllerTest {
 			return future;
 		}).when(executor).scheduleWithFixedDelay(any(Runnable.class), eq(30L), eq(30L), eq(TimeUnit.MILLISECONDS));
 		controller = new MobileBaseJogController(executor);
+		controller.setMotionListener(() -> activity.add(controller.isMoving()));
 	}
 
 	@AfterEach
@@ -288,6 +290,214 @@ class MobileBaseJogControllerTest {
 		assertEquals(currentTip.getX(), anchored.getX(), 1e-8);
 		assertEquals(currentTip.getY(), anchored.getY(), 1e-8);
 		assertEquals(currentTip.getZ(), anchored.getZ(), 1e-8);
+	}
+
+	@Test
+	void activityReportsTransitionsImmediatelyOnInputAndAfterNeutralTick() {
+		bind();
+		assertFalse(controller.isMoving());
+		assertTrue(activity.isEmpty());
+		controller.onEvent("r-joy-up-down", 1);
+		assertTrue(controller.isMoving());
+		assertEquals(java.util.Arrays.asList(true), activity);
+		tick();
+		tick();
+		controller.onEvent("r-joy-up-down", .5f);
+		assertEquals(java.util.Arrays.asList(true), activity);
+		controller.onEvent("r-joy-up-down", 0);
+		assertTrue(controller.isMoving());
+		tick();
+		assertFalse(controller.isMoving());
+		tick();
+		assertEquals(java.util.Arrays.asList(true, false), activity);
+	}
+
+	@Test
+	void allAxesShareDeadbandAndMixedAxesStayActive() {
+		bind();
+		String[] axes = {"r-joy-up-down", "l-joy-left-right", "r-joy-left-right", "l-joy-up-down"};
+		for (String axis : axes) {
+			for (float sign : new float[]{1, -1}) {
+				activity.clear();
+				controller.onEvent(axis, sign * .0009f);
+				tick();
+				assertFalse(controller.isMoving());
+				assertTrue(activity.isEmpty());
+				controller.onEvent(axis, sign * .0011f);
+				assertTrue(controller.isMoving());
+				controller.onEvent(axis, sign * .0009f);
+				assertTrue(controller.isMoving());
+				tick();
+				assertEquals(java.util.Arrays.asList(true, false), activity);
+				controller.onEvent(axis, 0);
+			}
+		}
+		activity.clear();
+		sticks(1, 1, 1, 1);
+		for (int i = 0; i < axes.length; i++) {
+			controller.onEvent(axes[i], 0);
+			assertTrue(controller.isMoving());
+			tick();
+			assertEquals(i < axes.length - 1, controller.isMoving());
+		}
+		assertEquals(java.util.Arrays.asList(true, false), activity);
+	}
+
+	@Test
+	void neutralPoseNotificationObservesFinalPoseIncludingReturnToWalk() throws Exception {
+		MobileBase base = bind();
+		when(base.getLegs()).thenReturn(new ArrayList<DHParameterKinematics>());
+		when(base.getIMUFromCentroid()).thenReturn(new TransformNR());
+		List<TransformNR> applied = new ArrayList<>();
+		doAnswer(invocation -> {
+			applied.add((TransformNR) invocation.getArguments()[0]);
+			return true;
+		}).when(base).pose(any(TransformNR.class), any(TransformNR.class),
+				org.mockito.Matchers.<HashMap<DHParameterKinematics, TransformNR>>any());
+		List<TransformNR> released = new ArrayList<>();
+		controller.setMotionListener(() -> {
+			activity.add(controller.isMoving());
+			if (!controller.isMoving())
+				released.add(applied.get(applied.size() - 1));
+		});
+		for (boolean returnToWalk : new boolean[]{false, true}) {
+			controller.onEvent("y-mode", 1);
+			controller.onEvent("r-joy-up-down", 1);
+			tick();
+			assertEquals(-10, applied.get(applied.size() - 1).getZ(), 1e-6);
+			controller.onEvent("r-joy-up-down", 0);
+			if (returnToWalk)
+				controller.onEvent("x-mode", 1);
+			int before = released.size();
+			assertTrue(controller.isMoving());
+			tick();
+			assertEquals(before + 1, released.size());
+			assertTransform(released.get(before), 0, 0, 0, 0, 0);
+			assertFalse(controller.isMoving());
+		}
+		assertEquals(java.util.Arrays.asList(true, false, true, false), activity);
+	}
+
+	@Test
+	void neutralModeButtonsDoNotReportMotion() {
+		MobileBase base = bind();
+		when(base.getLegs()).thenReturn(new ArrayList<DHParameterKinematics>());
+		when(base.getIMUFromCentroid()).thenReturn(new TransformNR());
+		for (String button : new String[]{"y-mode", "x-mode", "unknown"}) {
+			controller.onEvent(button, 1);
+			assertFalse(controller.isMoving());
+			tick();
+			assertFalse(controller.isMoving());
+		}
+		assertTrue(activity.isEmpty());
+	}
+
+	@Test
+	void resetUnbindReplacementAndCloseReleaseActivityOnce() {
+		MobileBase first = bind();
+		controller.onEvent("r-joy-up-down", 1);
+		controller.reset();
+		tick();
+		assertFalse(controller.isMoving());
+		walks(first, 0);
+		controller.onEvent("r-joy-up-down", 1);
+		bind();
+		assertFalse(controller.isMoving());
+		controller.onEvent("r-joy-up-down", 1);
+		controller.setMobileBase(Optional.empty());
+		controller.onEvent("r-joy-up-down", 1);
+		assertFalse(controller.isMoving());
+		bind();
+		controller.onEvent("r-joy-up-down", 1);
+		controller.close();
+		controller.close();
+		controller.onEvent("r-joy-up-down", 1);
+		assertFalse(controller.isMoving());
+		assertEquals(java.util.Arrays.asList(true, false, true, false, true, false, true, false), activity);
+	}
+
+	@Test
+	void disconnectAndDriveOrAvailabilityErrorsReleaseActivity() {
+		for (int failure = 0; failure < 3; failure++) {
+			MobileBase base = bind();
+			controller.onEvent("r-joy-up-down", 1);
+			if (failure == 0)
+				when(base.isAvailable()).thenReturn(false);
+			else if (failure == 1)
+				doThrow(new IllegalStateException("drive failed")).when(base).DriveArc(any(TransformNR.class), anyDouble());
+			else
+				when(base.isAvailable()).thenThrow(new IllegalStateException("availability failed"));
+			tick();
+			assertFalse(controller.isMoving());
+			assertEquals(Optional.empty(), controller.getMobileBase());
+			tick();
+		}
+		assertEquals(java.util.Arrays.asList(true, false, true, false, true, false), activity);
+	}
+
+	@Test
+	void failingStopStillReleasesActivityDuringResetAndClose() {
+		MobileBase base = bind();
+		doThrow(new IllegalStateException("stop failed")).when(base).stopDrive();
+		controller.onEvent("r-joy-up-down", 1);
+		assertThrows(IllegalStateException.class, () -> controller.reset());
+		assertFalse(controller.isMoving());
+		controller.onEvent("r-joy-up-down", 1);
+		assertThrows(IllegalStateException.class, () -> controller.close());
+		assertFalse(controller.isMoving());
+		assertTrue(controller.isClosed());
+		assertEquals(Optional.empty(), controller.getMobileBase());
+		verify(executor).shutdown();
+		assertEquals(java.util.Arrays.asList(true, false, true, false), activity);
+	}
+
+	@Test
+	void failedStopDuringReplacementLeavesNoUnscheduledBinding() {
+		MobileBase first = bind();
+		MobileBase replacement = mock(MobileBase.class);
+		controller.onEvent("r-joy-up-down", 1);
+		doThrow(new IllegalStateException("stop failed")).when(first).stopDrive();
+		assertThrows(IllegalStateException.class, () -> controller.setMobileBase(Optional.of(replacement)));
+		assertFalse(controller.isMoving());
+		assertEquals(Optional.empty(), controller.getMobileBase());
+		controller.setMobileBase(Optional.of(replacement));
+		assertEquals(Optional.of(replacement), controller.getMobileBase());
+		verify(executor, times(2)).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(),
+				any(TimeUnit.class));
+	}
+
+	@Test
+	void staleTicksCannotReleaseReplacementOrReboundActivityEvenWithPendingNeutral() {
+		MobileBase first = bind();
+		controller.onEvent("r-joy-up-down", 1);
+		Runnable stale = ticks.get(0);
+		bind();
+		for (MobileBase target : new MobileBase[]{controller.getMobileBase().get(), first}) {
+			controller.setMobileBase(Optional.of(target));
+			controller.onEvent("r-joy-up-down", 1);
+			int transitions = activity.size();
+			stale.run();
+			assertTrue(controller.isMoving());
+			controller.onEvent("r-joy-up-down", 0);
+			stale.run();
+			assertTrue(controller.isMoving());
+			assertEquals(transitions, activity.size());
+			tick();
+			assertFalse(controller.isMoving());
+		}
+	}
+
+	@Test
+	void listenerRegistrationRejectsNullAndDoesNotEmitSyntheticTransitions() {
+		bind();
+		assertThrows(NullPointerException.class, () -> controller.setMotionListener(null));
+		controller.onEvent("l-joy-up-down", 1);
+		List<Boolean> replacement = new ArrayList<>();
+		controller.setMotionListener(() -> replacement.add(controller.isMoving()));
+		assertTrue(replacement.isEmpty());
+		controller.reset();
+		assertEquals(java.util.Arrays.asList(true), activity);
+		assertEquals(java.util.Arrays.asList(false), replacement);
 	}
 
 	private static void stubCurrentTips(MobileBase base, HashMap<DHParameterKinematics, TransformNR> tips) {

@@ -196,6 +196,10 @@ public class LimbControlManager {
 		// The handle visibility/transform changes below touch the scene graph, so run
 		// them on the UI thread (mirrors hide()). Model setup above stays on this thread.
 		BowlerStudio.runLater(() -> {
+			if (session.isEditingControlsSuppressed()) {
+				hideEditingControls();
+				return;
+			}
 			baseManipulator.show();
 			tipManipulator.show();
 			mod.setUndo(true);
@@ -204,6 +208,11 @@ public class LimbControlManager {
 			rotationManager.show(false);
 		});
 		com.neuronrobotics.sdk.common.Log.debug("\n\nShowing Limb " + limb.getScriptingName());
+	}
+
+	public void hideEditingControls() {
+		for (Node handle : handles)
+			handle.setVisible(false);
 	}
 
 	public void hide() {
@@ -227,6 +236,10 @@ public class LimbControlManager {
 
 	public void threeDTarget(double screenW, double screenH, double zoom, TransformNR cf, boolean locked,
 			double cameraFieldOfView) {
+		if (session.isEditingControlsSuppressed()) {
+			hideEditingControls();
+			return;
+		}
 		if (limb == null)
 			return;
 		double az = camera.getPanAngle();

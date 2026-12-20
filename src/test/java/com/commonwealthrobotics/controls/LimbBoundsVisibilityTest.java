@@ -63,6 +63,40 @@ class LimbBoundsVisibilityTest {
 		work.get(15, TimeUnit.SECONDS);
 	}
 
+	@Test
+	void joystickMotionSuppressesEverySpriteEntryPointWithoutChangingTheMode() throws Exception {
+		FutureTask<Void> work = new FutureTask<>(() -> {
+			SelectionSession session = mock(SelectionSession.class);
+			when(session.isEditingControlsSuppressed()).thenReturn(true);
+			ControlSprites controls = mock(ControlSprites.class, CALLS_REAL_METHODS);
+			Rectangle handle = new Rectangle(10, 10);
+			set(controls, "session", session);
+			set(controls, "allElems", new ArrayList<Node>(Arrays.asList(handle)));
+			set(controls, "displayState", new ControlSpriteState());
+			controls.hideEditingControls();
+			assertFalse(handle.isVisible());
+			handle.setVisible(true);
+			controls.updateControls(800, 600, -400, 0, 0, 0, 0, 0, Collections.emptyList(), null, new HashMap<>(), 60);
+			assertFalse(handle.isVisible());
+			handle.setVisible(true);
+			controls.updateLines();
+			assertFalse(handle.isVisible());
+			handle.setVisible(true);
+			controls.setMode(SpriteDisplayMode.Align);
+			assertFalse(handle.isVisible());
+			handle.setVisible(true);
+			controls.clearSelection();
+			assertFalse(handle.isVisible());
+			handle.setVisible(true);
+			controls.refreshDisplayMode();
+			assertFalse(handle.isVisible());
+			assertTrue(controls.getMode() == SpriteDisplayMode.Align);
+			return null;
+		});
+		Platform.runLater(work);
+		work.get(15, TimeUnit.SECONDS);
+	}
+
 	private static void set(ControlSprites controls, String name, Object value) throws Exception {
 		Field field = ControlSprites.class.getDeclaredField(name);
 		field.setAccessible(true);
