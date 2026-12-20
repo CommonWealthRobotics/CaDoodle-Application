@@ -1847,6 +1847,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			addToSelected(c);
 		if (!selectedBefore.equals(new HashSet<>(selectedSnapshot())))
 			fireSelectionChanged();
+		else
+			refreshRobotBodyPreview();
 	}
 
 	// public void clearBoundsCache(List<CSG> toclear) {
@@ -2504,11 +2506,15 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		selectionListeners.add(listener);
 	}
 
-	private void fireSelectionChanged() {
+	private void refreshRobotBodyPreview() {
 		if (ap.isOpen())
 			robotBodyPreview.select(ap.get(), selectedSnapshot());
 		else
 			robotBodyPreview.clear();
+	}
+
+	private void fireSelectionChanged() {
+		refreshRobotBodyPreview();
 		conversionButtonsAwaitSelection = false;
 		refreshBezierSelection();
 		if (getControls() != null)
