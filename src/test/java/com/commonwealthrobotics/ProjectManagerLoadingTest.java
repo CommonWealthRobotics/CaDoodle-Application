@@ -8,13 +8,17 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.ResourceBundle;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,10 +27,15 @@ import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.ProjectSearch;
 
 import javafx.application.Platform;
+import javafx.collections.ListChangeListener;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.TextField;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
 class ProjectManagerLoadingTest extends JavaFxTest {
@@ -44,7 +53,7 @@ class ProjectManagerLoadingTest extends JavaFxTest {
 			Path file = Files.createFile(directory.resolve("project-" + i + ".doodle"));
 			when(project.getSelf()).thenReturn(file.toFile());
 			when(project.getMyProjectName()).thenReturn("project-" + i);
-			when(project.getTimeCreated()).thenReturn(1700000000000L + i);
+			when(project.getTimeCreated()).thenReturn(1700000000000L - i);
 			when(project.loadImageFromFile()).thenReturn(thumbnail);
 			projects.add(project);
 		}
@@ -130,6 +139,158 @@ class ProjectManagerLoadingTest extends JavaFxTest {
 			} finally {
 				activeField.set(null, previousActive);
 			}
+		}
+	}
+
+	@Test
+	void fxmlSortControlsPreserveSearchAndReuseCachedButtons() throws Exception {
+		WritableImage thumbnail = onFx(() -> new WritableImage(1, 1));
+		List<CaDoodleFile> projects = new ArrayList<>();
+		String[] names = {"matching-old", "matching-new", "unrelated"};
+		for (int i = 0; i < names.length; i++) {
+			CaDoodleFile project = mock(CaDoodleFile.class);
+			when(project.getSelf()).thenReturn(Files.createFile(directory.resolve(names[i] + ".doodle")).toFile());
+			when(project.getMyProjectName()).thenReturn(names[i]);
+			when(project.getTimeCreated()).thenReturn(1700000000000L + i);
+			when(project.getTimeLastOpened()).thenReturn(1700000001000L - i);
+			when(project.loadImageFromFile()).thenReturn(thumbnail);
+			projects.add(project);
+		}
+		List<CaDoodleFile> createdOrder = Arrays.asList(projects.get(2), projects.get(1), projects.get(0));
+		ActiveProject active = mock(ActiveProject.class);
+		CountDownLatch loadingStarted = new CountDownLatch(1);
+		AtomicReference<Thread> loadingWorker = new AtomicReference<>();
+		when(active.getProjects()).thenAnswer(invocation -> {
+			loadingWorker.set(Thread.currentThread());
+			loadingStarted.countDown();
+			return createdOrder;
+		});
+		ProjectManager manager = onFx(ProjectManager::new);
+		ProjectSearch index = (ProjectSearch) field("searchIndex").get(manager);
+		ResourceBundle resources = ResourceBundle.getBundle("lang.Messages", Locale.ENGLISH);
+		FXMLLoader loader = new FXMLLoader(ProjectManager.class.getResource("ProjectManager.fxml"), resources);
+		loader.setController(manager);
+		Field activeField = field("ap");
+		Object previousActive = activeField.get(null);
+		try {
+			activeField.set(null, active);
+			onFx(() -> {
+				loader.load();
+				assertTrue(loadingStarted.await(15, TimeUnit.SECONDS), "FXML initializer should start loading");
+				return null;
+			});
+			TextField search = (TextField) loader.getNamespace().get("projectSearch");
+			RadioButton recent = (RadioButton) loader.getNamespace().get("sortRecent");
+			RadioButton created = (RadioButton) loader.getNamespace().get("sortCreated");
+			awaitDisplayed(manager, projects, () -> {});
+			List<VBox> boxes = onFx(() -> {
+				HBox row = (HBox) loader.getNamespace().get("searchRow");
+				HBox controls = (HBox) loader.getNamespace().get("sortControls");
+				assertEquals(Arrays.asList(search, controls), row.getChildren());
+				assertEquals(Arrays.asList(recent, created), controls.getChildren());
+				assertSame(loader.getNamespace().get("projectSort"), recent.getToggleGroup());
+				assertSame(recent.getToggleGroup(), created.getToggleGroup());
+				assertTrue(recent.isSelected());
+				assertFalse(created.isSelected());
+				assertEquals(ProjectSearch.SortOrder.RECENT, index.getSortOrder());
+				assertEquals(resources.getString("projectmanager.search"), search.getPromptText());
+				assertEquals(resources.getString("projectmanager.sort_recent"), recent.getText());
+				assertEquals(resources.getString("projectmanager.sort_created"), created.getText());
+				return assertDisplayed(manager, projects);
+			});
+			List<Node> buttons = onFx(() -> {
+				List<Node> result = new ArrayList<>();
+				for (VBox box : boxes)
+					result.add(box.getChildren().get(0));
+				return result;
+			});
+			awaitDisplayed(manager, createdOrder, created::fire);
+			onFx(() -> {
+				List<VBox> sorted = assertDisplayed(manager, createdOrder);
+				for (int i = 0; i < projects.size(); i++) {
+					int original = projects.size() - 1 - i;
+					assertSame(boxes.get(original), sorted.get(i));
+					assertSame(buttons.get(original), sorted.get(i).getChildren().get(0));
+				}
+				assertTrue(created.isSelected());
+				assertFalse(recent.isSelected());
+				assertEquals(ProjectSearch.SortOrder.CREATED, index.getSortOrder());
+				return null;
+			});
+			awaitDisplayed(manager, projects, recent::fire);
+			awaitDisplayed(manager, projects.subList(0, 2), () -> search.setText("matching"));
+			awaitDisplayed(manager, Arrays.asList(projects.get(1), projects.get(0)), created::fire);
+			onFx(() -> {
+				List<VBox> filtered = assertDisplayed(manager, Arrays.asList(projects.get(1), projects.get(0)));
+				assertSame(boxes.get(1), filtered.get(0));
+				assertSame(boxes.get(0), filtered.get(1));
+				assertSame(buttons.get(1), filtered.get(0).getChildren().get(0));
+				assertSame(buttons.get(0), filtered.get(1).getChildren().get(0));
+				assertEquals("matching", search.getText());
+				assertTrue(created.isSelected());
+				assertFalse(recent.isSelected());
+				return null;
+			});
+			awaitDisplayed(manager, projects.subList(0, 2), recent::fire);
+			onFx(() -> {
+				assertEquals("matching", search.getText());
+				assertTrue(recent.isSelected());
+				assertFalse(created.isSelected());
+				return null;
+			});
+			awaitDisplayed(manager, projects, search::clear);
+			onFx(() -> {
+				List<VBox> restored = assertDisplayed(manager, projects);
+				for (int i = 0; i < projects.size(); i++) {
+					assertSame(boxes.get(i), restored.get(i));
+					assertSame(buttons.get(i), restored.get(i).getChildren().get(0));
+				}
+				return null;
+			});
+		} finally {
+			index.close();
+			try {
+				Thread worker = loadingWorker.get();
+				if (worker != null) {
+					worker.join(15000);
+					assertFalse(worker.isAlive(), "Search initializer and worker must stop before restoring ap");
+				}
+				onFx(() -> null);
+			} finally {
+				activeField.set(null, previousActive);
+			}
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private static void awaitDisplayed(ProjectManager manager, List<CaDoodleFile> expected, Runnable action)
+			throws Exception {
+		GridPane grid = (GridPane) field("projectGrid").get(manager);
+		Map<CaDoodleFile, VBox> cache = (Map<CaDoodleFile, VBox>) field("cachedButtons").get(manager);
+		CountDownLatch displayed = new CountDownLatch(1);
+		Runnable check = () -> {
+			if (grid.getChildren().size() != expected.size() + 2)
+				return;
+			for (int i = 0; i < expected.size(); i++)
+				if (grid.getChildren().get(i + 2) != cache.get(expected.get(i)))
+					return;
+			displayed.countDown();
+		};
+		ListChangeListener<Node> listener = change -> check.run();
+		try {
+			onFx(() -> {
+				grid.getChildren().addListener(listener);
+				action.run();
+				check.run();
+				return null;
+			});
+			assertTrue(displayed.await(15, TimeUnit.SECONDS), "Expected sorted search results should arrive");
+			onFx(() -> assertDisplayed(manager, expected));
+		} finally {
+			onFx(() -> {
+				grid.getChildren().removeListener(listener);
+				return null;
+			});
 		}
 	}
 

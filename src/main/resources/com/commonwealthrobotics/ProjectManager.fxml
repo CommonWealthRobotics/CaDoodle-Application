@@ -4,16 +4,32 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.RadioButton?>
+<?import javafx.scene.control.ToggleGroup?>
 <?import javafx.scene.image.Image?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.AnchorPane?>
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.RowConstraints?>
 
 <AnchorPane fx:id="topLevel" maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="400.0" prefWidth="600.0" stylesheets="@stylesheet.css" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1">
+   <fx:define>
+      <ToggleGroup fx:id="projectSort" />
+   </fx:define>
    <children>
-      <TextField fx:id="projectSearch" promptText="Search projects by name, date, or plugin" accessibleText="Search projects" AnchorPane.topAnchor="8.0" AnchorPane.leftAnchor="8.0" AnchorPane.rightAnchor="8.0" />
+      <HBox fx:id="searchRow" alignment="CENTER_LEFT" spacing="8.0" AnchorPane.topAnchor="8.0" AnchorPane.leftAnchor="8.0" AnchorPane.rightAnchor="8.0">
+         <children>
+            <TextField fx:id="projectSearch" promptText="%projectmanager.search" accessibleText="%projectmanager.search" minWidth="100.0" HBox.hgrow="ALWAYS" />
+            <HBox fx:id="sortControls" alignment="CENTER_LEFT" spacing="8.0">
+               <children>
+                  <RadioButton fx:id="sortRecent" text="%projectmanager.sort_recent" selected="true" toggleGroup="$projectSort" onAction="#onSortChanged" minWidth="-Infinity" />
+                  <RadioButton fx:id="sortCreated" text="%projectmanager.sort_created" toggleGroup="$projectSort" onAction="#onSortChanged" minWidth="-Infinity" />
+               </children>
+            </HBox>
+         </children>
+      </HBox>
       <ScrollPane AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="44.0">
          <content>
             <GridPane fx:id="projectGrid" alignment="CENTER" gridLinesVisible="true" hgap="5.0" prefHeight="606.0" prefWidth="580.0" vgap="5.0">

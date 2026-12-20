@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.ResourceBundle;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.ArrayList;
 import java.time.Clock;
 import javafx.application.Platform;
 import javafx.scene.control.TextField;
@@ -42,6 +43,7 @@ import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioButton;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.MouseButton;
@@ -72,6 +74,9 @@ public class ProjectManager {
 
 	@FXML
 	private TextField projectSearch;
+
+	@FXML
+	private RadioButton sortRecent;
 
 	private final Map<CaDoodleFile, VBox> cachedButtons = new HashMap<>();
 	private final ProjectSearch searchIndex = new ProjectSearch(Clock.systemDefaultZone());
@@ -127,6 +132,11 @@ public class ProjectManager {
 		ap.setStyleSheet(topLevel);
 	}
 
+	@FXML
+	void onSortChanged(ActionEvent event) {
+		searchIndex.setSortOrder(sortRecent.isSelected() ? ProjectSearch.SortOrder.RECENT : ProjectSearch.SortOrder.CREATED);
+	}
+
 	private void showSearchResults(List<CaDoodleFile> matches) {
 		projectGrid.getChildren().setAll(newDoodle, copyDoodle);
 		int position = 2;
@@ -142,7 +152,9 @@ public class ProjectManager {
 
 	private void loadFiles() {
 		try {
-			for (CaDoodleFile c : ap.getProjects()) {
+			List<CaDoodleFile> projects = new ArrayList<>(ap.getProjects());
+			projects.sort(ProjectSearch.comparator(searchIndex.getSortOrder()));
+			for (CaDoodleFile c : projects) {
 				if (searchIndex.isClosed())
 					return;
 				if (!searchIndex.add(c))
