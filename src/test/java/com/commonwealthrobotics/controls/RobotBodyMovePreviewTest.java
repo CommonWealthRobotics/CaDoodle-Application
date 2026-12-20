@@ -92,6 +92,67 @@ class RobotBodyMovePreviewTest {
 	}
 
 	@Test
+	void movingOnlyTheControllerMovesItsBaseWithoutBakingGeometry() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			assertRootMove(f, f.controller);
+		});
+	}
+
+	@Test
+	void rootManipulatorDeterminesOwnershipWithoutRobotMetadata() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			CSG selected = new Cube(2).toCSG().setName("root-only");
+			selected.setManipulator(RobotBodyTransforms.root(f.base));
+			f.state.add(selected);
+			assertRootMove(f, selected);
+		});
+	}
+
+	@Test
+	void rootManipulatorOverridesStaleRobotAndLimbMetadata() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			MobileBase other = new MobileBase();
+			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
+			when(builder.getMobileBase()).thenReturn(other);
+			f.file.getRobots().put("other", builder);
+			CSG selected = new Cube(2).toCSG().setName("stale-metadata");
+			selected.setManipulator(RobotBodyTransforms.root(f.base));
+			selected.setMobileBaseName("other");
+			selected.setLimbName("old-leg");
+			f.state.add(selected);
+			TransformNR otherStart = other.getFiducialToGlobalTransform().copy();
+			assertRootMove(f, selected);
+			assertPose(otherStart, other.getFiducialToGlobalTransform());
+		});
+	}
+
+	private static void assertRootMove(Fixture f, CSG selected) throws Exception {
+		List<String> names = Collections.singletonList(selected.getName());
+		TransformNR start = f.base.getFiducialToGlobalTransform().copy();
+		TransformNR delta = new TransformNR(7, -3, 11, new RotationNR(15, 35, -20));
+		assertPose(RobotBodyTransforms.worldFromRoot(f.base), RobotBodyTransforms.worldFromLocal(f.file, selected));
+		f.preview.select(f.file, names);
+		assertTrue(f.preview.hasTargets());
+		assertTrue(f.preview.handles(selected));
+		f.preview.apply(delta);
+		assertPose(delta.times(start), f.base.getFiducialToGlobalTransform());
+		f.preview.clear();
+		assertPose(start, f.base.getFiducialToGlobalTransform());
+		MoveCenter move = new MoveCenter().setLocation(delta).setNames(names, f.file);
+		move.setCaDoodleFile(f.file);
+		List<CSG> result = move.process(f.state);
+		assertPose(delta.times(start), f.base.getFiducialToGlobalTransform());
+		assertSame(selected, result.get(f.state.indexOf(selected)));
+		move.undo();
+		assertPose(start, f.base.getFiducialToGlobalTransform());
+		move.redo();
+		assertPose(delta.times(start), f.base.getFiducialToGlobalTransform());
+	}
+
+	@Test
 	void idleIdentityDoesNotCapturePoseBeforeGamepadMovement() throws Exception {
 		onFx(() -> {
 			Fixture f = new Fixture();
@@ -149,7 +210,7 @@ class RobotBodyMovePreviewTest {
 	}
 
 	@Test
-	void bodyMoveStopsDriverBeforeRebuildingHomeTargetsFromForwardKinematics() throws Exception {
+	void bodyMoveStopsDriverAndRebasesTipsWithoutChangingArticulation() throws Exception {
 		onFx(() -> {
 			Fixture f = new Fixture();
 			java.io.File fixture = new java.io.File(
@@ -163,9 +224,12 @@ class RobotBodyMovePreviewTest {
 				assertEquals("virtual", link.getElementsByTagName("type").item(0).getTextContent());
 				link.getElementsByTagName("deviceName").item(0).setTextContent(device);
 			}
-			com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics leg = new com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics(
-					null, xml);
+			com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics leg = spy(
+					new com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics(null, xml));
 			try {
+				double[] joints = new double[leg.getNumberOfLinks()];
+				Arrays.fill(joints, 15);
+				doReturn(joints).when(leg).getCurrentJointSpaceVector();
 				leg.setRobotToFiducialTransform(new TransformNR(8, -10, 4, new RotationNR(5, 20, 10)));
 				leg.setCurrentPoseTarget(new TransformNR(-900, -800, -700));
 				f.base.getLegs().add(leg);
@@ -185,11 +249,10 @@ class RobotBodyMovePreviewTest {
 				RobotBodyTransforms.setPose(f.base, after);
 				assertPose(before, closedAt.get());
 				TransformNR expected = after.times(f.base.getRobotToFiducialTransform())
-						.times(leg.getRobotToFiducialTransform())
-						.times(leg.forwardKinematics(new double[leg.getNumberOfLinks()]));
+						.times(leg.getRobotToFiducialTransform()).times(leg.forwardKinematics(joints));
 				assertPose(expected, leg.getCurrentPoseTarget());
-				assertPose(expected, f.base.getTipLocations().get(leg));
-				assertPose(expected, f.base.calcHome(leg));
+				assertPose(expected, leg.getCurrentTaskSpaceTransform());
+				verify(leg, never()).setDesiredTaskSpaceTransform(any(TransformNR.class), anyDouble());
 			} finally {
 				leg.disconnect();
 				leg.getFactory().getVirtual(device).disconnect();

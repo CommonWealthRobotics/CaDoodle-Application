@@ -133,7 +133,9 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 			if (mode != requestedMode && requestedMode == Mode.POSE)
 				base.stopDrive();
 			if (capturePose) {
-				tips = base.getTipLocations();
+				tips = new HashMap<>();
+				for (DHParameterKinematics leg : base.getLegs())
+					tips.put(leg, leg.getCurrentTaskSpaceTransform());
 				poseOrigin = base.getFiducialToGlobalTransform().copy();
 				capturePose = false;
 			}

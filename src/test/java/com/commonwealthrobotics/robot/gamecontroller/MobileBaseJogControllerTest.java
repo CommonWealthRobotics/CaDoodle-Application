@@ -102,7 +102,7 @@ class MobileBaseJogControllerTest {
 		HashMap<DHParameterKinematics, TransformNR> tips = new HashMap<>();
 		tips.put(mock(DHParameterKinematics.class), new TransformNR());
 		TransformNR imu = new TransformNR(2, 3, 4);
-		when(base.getTipLocations()).thenReturn(tips);
+		stubCurrentTips(base, tips);
 		when(base.getIMUFromCentroid()).thenReturn(imu);
 		sticks(.5f, -.75f, .25f, -.5f);
 		controller.onEvent("y-mode", 0);
@@ -117,21 +117,21 @@ class MobileBaseJogControllerTest {
 		controller.onEvent("x-mode", -1);
 		tick();
 		ArgumentCaptor<TransformNR> poses = ArgumentCaptor.forClass(TransformNR.class);
-		verify(base, times(2)).pose(poses.capture(), same(imu), same(tips));
+		verify(base, times(2)).pose(poses.capture(), same(imu), eq(tips));
 		for (TransformNR pose : poses.getAllValues()) {
 			assertTransform(pose, 0, 2.5, -5, 7.5, -2.5);
 		}
-		verify(base).getTipLocations();
+		verify(base).getLegs();
 		walks(base, 1);
 		controller.onEvent("x-mode", 1);
 		tick();
 		poses = ArgumentCaptor.forClass(TransformNR.class);
-		verify(base, times(3)).pose(poses.capture(), same(imu), same(tips));
+		verify(base, times(3)).pose(poses.capture(), same(imu), eq(tips));
 		assertTransform(poses.getAllValues().get(2), 0, 0, 0, 0, 0);
 		assertTransform(walks(base, 2).get(1), -.2, .15, 0, -.05, 0);
 		tick();
 		walks(base, 3);
-		verify(base, times(3)).pose(any(TransformNR.class), same(imu), same(tips));
+		verify(base, times(3)).pose(any(TransformNR.class), same(imu), eq(tips));
 	}
 
 	@Test
@@ -157,7 +157,7 @@ class MobileBaseJogControllerTest {
 	@Test
 	void switchingBaseClearsHeldValuesAndPoseAndInvalidatesOldRunnable() throws Exception {
 		MobileBase first = bind();
-		when(first.getTipLocations()).thenReturn(new HashMap<DHParameterKinematics, TransformNR>());
+		when(first.getLegs()).thenReturn(new ArrayList<DHParameterKinematics>());
 		when(first.getIMUFromCentroid()).thenReturn(new TransformNR());
 		sticks(1, 1, 1, 1);
 		controller.onEvent("y-mode", 1);
@@ -246,7 +246,7 @@ class MobileBaseJogControllerTest {
 		when(base.getFiducialToGlobalTransform()).thenReturn(origin);
 		when(base.getIMUFromCentroid()).thenReturn(imu);
 		HashMap<DHParameterKinematics, TransformNR> tips = new HashMap<>();
-		when(base.getTipLocations()).thenReturn(tips);
+		stubCurrentTips(base, tips);
 		controller.onEvent("y-mode", 1);
 		controller.onEvent("r-joy-up-down", -.5f);
 		tick();
@@ -254,7 +254,7 @@ class MobileBaseJogControllerTest {
 		controller.onEvent("x-mode", 1);
 		tick();
 		ArgumentCaptor<TransformNR> poses = ArgumentCaptor.forClass(TransformNR.class);
-		verify(base, times(2)).pose(poses.capture(), same(imu), same(tips));
+		verify(base, times(2)).pose(poses.capture(), same(imu), eq(tips));
 		TransformNR actual = imu.times(poses.getAllValues().get(0)).times(imu.inverse());
 		TransformNR expected = origin.times(imu).times(new TransformNR(0, 0, 5)).times(imu.inverse());
 		for (int row = 0; row < 4; row++)
@@ -265,6 +265,35 @@ class MobileBaseJogControllerTest {
 				assertEquals(origin.getMatrixTransform().get(row, column),
 						restored.getMatrixTransform().get(row, column), 1e-8);
 			}
+	}
+
+	@Test
+	void enteringNeutralPoseAnchorsCurrentTipsRatherThanHomePositions() throws Exception {
+		MobileBase base = bind();
+		DHParameterKinematics leg = mock(DHParameterKinematics.class);
+		ArrayList<DHParameterKinematics> legs = new ArrayList<>();
+		legs.add(leg);
+		when(base.getLegs()).thenReturn(legs);
+		TransformNR currentTip = new TransformNR(80, -30, 25);
+		when(leg.getCurrentTaskSpaceTransform()).thenReturn(currentTip);
+		HashMap<DHParameterKinematics, TransformNR> home = new HashMap<>();
+		home.put(leg, new TransformNR(10, 20, 0));
+		when(base.getTipLocations()).thenReturn(home);
+		when(base.getIMUFromCentroid()).thenReturn(new TransformNR());
+		controller.onEvent("y-mode", 1);
+		tick();
+		ArgumentCaptor<HashMap> captured = ArgumentCaptor.forClass(HashMap.class);
+		verify(base).pose(any(TransformNR.class), any(TransformNR.class), captured.capture());
+		TransformNR anchored = (TransformNR) captured.getValue().get(leg);
+		assertEquals(currentTip.getX(), anchored.getX(), 1e-8);
+		assertEquals(currentTip.getY(), anchored.getY(), 1e-8);
+		assertEquals(currentTip.getZ(), anchored.getZ(), 1e-8);
+	}
+
+	private static void stubCurrentTips(MobileBase base, HashMap<DHParameterKinematics, TransformNR> tips) {
+		when(base.getLegs()).thenReturn(new ArrayList<>(tips.keySet()));
+		for (DHParameterKinematics leg : tips.keySet())
+			when(leg.getCurrentTaskSpaceTransform()).thenReturn(tips.get(leg));
 	}
 
 	private MobileBase bind() {

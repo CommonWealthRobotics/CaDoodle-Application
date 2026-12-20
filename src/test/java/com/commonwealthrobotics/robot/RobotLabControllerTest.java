@@ -293,7 +293,7 @@ class RobotLabControllerTest {
 			Fixture f = new Fixture();
 			HashMap<DHParameterKinematics, TransformNR> tips = new HashMap<>();
 			TransformNR imu = new TransformNR();
-			when(f.secondBase.getTipLocations()).thenReturn(tips);
+			when(f.secondBase.getLegs()).thenReturn(new ArrayList<DHParameterKinematics>());
 			when(f.secondBase.getIMUFromCentroid()).thenReturn(imu);
 			f.select("second");
 			f.refresh();
@@ -301,15 +301,15 @@ class RobotLabControllerTest {
 			f.widget.setValue("y-mode", 1);
 			f.tick();
 			ArgumentCaptor<TransformNR> pose = ArgumentCaptor.forClass(TransformNR.class);
-			verify(f.secondBase).pose(pose.capture(), same(imu), same(tips));
+			verify(f.secondBase).pose(pose.capture(), same(imu), eq(tips));
 			assertEquals(-5, pose.getValue().getZ(), 1e-6);
-			verify(f.secondBase).getTipLocations();
+			verify(f.secondBase).getLegs();
 			f.assertNoMotion(f.firstBase);
 			f.lab.onCancel();
 			assertEquals(0.0, f.widget.getValue(AXIS));
 			assertEquals(0.0, f.widget.getValue("y-mode"));
 			f.tick();
-			verify(f.secondBase, times(1)).pose(any(TransformNR.class), same(imu), same(tips));
+			verify(f.secondBase, times(1)).pose(any(TransformNR.class), same(imu), eq(tips));
 			verify(f.secondBase, never()).DriveArc(any(TransformNR.class), anyDouble());
 			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
 			f.widget.setValue(AXIS, -0.25f);

@@ -27,6 +27,10 @@ final class RobotBodyMovePreview {
 	}
 
 	synchronized boolean handles(CSG part) {
+		for (MobileBase base : targets.values()) {
+			if (RobotBodyTransforms.owns(base, part))
+				return true;
+		}
 		return part.getMobileBaseName().filter(targets::containsKey).isPresent();
 	}
 
