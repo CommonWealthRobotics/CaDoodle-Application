@@ -14,6 +14,8 @@ import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.ControlSprites;
 import com.commonwealthrobotics.controls.SelectionSession;
 import com.commonwealthrobotics.robot.gamecontroller.FxmlJogWidget;
+import com.commonwealthrobotics.robot.gamecontroller.MobileBaseJogController;
+import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.creature.ControllerFeatures;
 import com.neuronrobotics.bowlerstudio.creature.ControllerOption;
@@ -41,7 +43,7 @@ public class RobotLab {
 
 	private SelectionSession session;
 	private ActiveProject ap;
-	private MobileBaseBuilder builder = null;
+	private volatile MobileBaseBuilder builder = null;
 	private VBox baseRobotBox;
 	private Button makeRobotButton;
 	private TabPane robotLabTabPane;
@@ -61,10 +63,12 @@ public class RobotLab {
 	private boolean limmbsLoaded;
 	private LimbControlManager manager;
 	private boolean updating;
+	private boolean updatePending;
 	private final List<RobotOptionTile> optionTiles = new ArrayList<>();
 	private final RobotOptionPreview optionPreview;
 	private final RobotPlacementSession placement;
 	private final FxmlJogWidget jogController;
+	private final MobileBaseJogController baseJog = new MobileBaseJogController();
 
 	public RobotLab(SelectionSession session, ActiveProject ap, VBox baseRobotBox, Button makeRobotButton,
 			TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab advancedTab, GridPane robotBasePanel,
@@ -80,18 +84,14 @@ public class RobotLab {
 		this.bodyTab = bodyTab;
 		this.headTab = headTab;
 		this.advancedTab = advancedTab;
-		jogController = new FxmlJogWidget((name, value) -> {
-			// Robot motion output will be connected here;
-		});
+		jogController = new FxmlJogWidget(this::onControllerEvent);
 		advancedTab.setContent(jogController.getNode());
-		advancedTab.selectedProperty().addListener((observable, wasSelected, selected) -> {
-			if (!selected)
-				jogController.reset();
-		});
-		advancedTab.disabledProperty().addListener((observable, wasDisabled, disabled) -> {
-			if (disabled)
-				jogController.reset();
-		});
+		advancedTab.selectedProperty().addListener((observable, oldValue, selected) -> updateJogTarget());
+		advancedTab.disabledProperty().addListener((observable, oldValue, disabled) -> updateJogTarget());
+		jogController.getNode().disabledProperty().addListener((observable, oldValue, disabled) -> updateJogTarget());
+		jogController.getNode().visibleProperty().addListener((observable, oldValue, visible) -> updateJogTarget());
+		jogController.getNode().sceneProperty().addListener((observable, oldScene, newScene) -> updateJogTarget());
+
 		this.robotBasePanel = robotBasePanel;
 		this.controllerGrid = controllerGrid;
 		optionPreview = new RobotOptionPreview(controllerFeaturesGrid, optionProvide, optionsConsume);
@@ -102,17 +102,20 @@ public class RobotLab {
 		this.legsOptionGrid = legsOptionGrid;
 		this.armsOptionGrid = armsOptionGrid;
 		session.setUpdateRobotLab(() -> {
+			baseJog.setMobileBase(Optional.empty());
 			builder = null;
+			BowlerStudio.runLater(jogController::reset);
 			updateDisplay();
 		});
-		updateDisplay();
 		setManager(new LimbControlManager(engine, session, ap, ruler, workplane, controlSprites));
+		updateDisplay();
 	}
 
 	public void setRobotLabOpenState(boolean isOpen) {
 		if (isOpen) {
 			updateDisplay();
 		} else {
+			baseJog.setMobileBase(Optional.empty());
 			jogController.reset();
 			builder = null;
 			getManager().hide();
@@ -143,13 +146,17 @@ public class RobotLab {
 	}
 
 	public void onCancel() {
+		baseJog.reset();
+		jogController.reset();
 		placement.cancel();
 		getManager().hide();
 	}
 
-	public void updateDisplay() {
-		if (updating)
+	public synchronized void updateDisplay() {
+		if (updating) {
+			updatePending = true;
 			return;
+		}
 		updating = true;
 		session.submit(() -> {
 			try {
@@ -167,8 +174,15 @@ public class RobotLab {
 				getManager().update(builder);
 			} catch (Exception e) {
 				Log.error(e);
+			} finally {
+				synchronized (this) {
+					updating = false;
+					if (updatePending) {
+						updatePending = false;
+						updateDisplay();
+					}
+				}
 			}
-			updating = false;
 		});
 
 	}
@@ -232,25 +246,49 @@ public class RobotLab {
 	}
 
 	private void searchForBuilder() {
-		CaDoodleFile caDoodleFile = ap.get();
-		if (caDoodleFile != null) {
-			HashMap<String, MobileBaseBuilder> robots = caDoodleFile.getRobots();
-			if (builder == null) {
-				for (String s : robots.keySet()) {
-					if (builder != null)
-						break;
-					for (CSG c : session.getSelectedCSG(session.selectedSnapshot())) {
-						Optional<String> mobileBaseName = c.getMobileBaseName();
-						if (mobileBaseName.isPresent()) {
-							if (mobileBaseName.get().contentEquals(s)) {
-								builder = robots.get(s);
-								return;
-							}
-						}
-					}
-				}
+		builder = selectedBuilder().orElse(null);
+	}
+
+	private Optional<MobileBaseBuilder> selectedBuilder() {
+		CaDoodleFile file = ap.get();
+		if (file == null)
+			return Optional.empty();
+		HashMap<String, MobileBaseBuilder> robots = file.getRobots();
+		List<CSG> selected = session.getSelectedCSG(session.selectedSnapshot());
+		for (String name : robots.keySet()) {
+			for (CSG shape : selected) {
+				if (shape.getMobileBaseName().filter(name::equals).isPresent())
+					return Optional.of(robots.get(name));
 			}
 		}
+		return Optional.empty();
+	}
+
+	private Optional<MobileBase> selectedJogBase() {
+		if (!session.isRobotLabOpen() || !advancedTab.isSelected() || advancedTab.isDisabled()
+				|| jogController.getNode().isDisabled() || !jogController.getNode().isVisible()
+				|| jogController.getNode().getScene() == null)
+			return Optional.empty();
+		return selectedBuilder().filter(selected -> selected == builder).map(MobileBaseBuilder::getMobileBase)
+				.filter(MobileBase::isAvailable);
+	}
+
+	private void updateJogTarget() {
+		Optional<MobileBase> target = selectedJogBase();
+		if (!target.equals(baseJog.getMobileBase())) {
+			baseJog.setMobileBase(Optional.empty());
+			jogController.reset();
+			baseJog.setMobileBase(target);
+		}
+	}
+
+	private void onControllerEvent(String name, float value) {
+		Optional<MobileBase> selected = selectedJogBase();
+		if (!selected.isPresent() || !selected.equals(baseJog.getMobileBase())) {
+			baseJog.setMobileBase(Optional.empty());
+			return;
+		}
+		baseJog.onEvent(name, value);
 	}
 
 	private void setupTabs() {
@@ -278,6 +316,7 @@ public class RobotLab {
 				headTab.setDisable(false);
 				advancedTab.setDisable(false);
 			}
+			updateJogTarget();
 			robotLabTabPane.requestLayout();
 		});
 	}

@@ -1,0 +1,147 @@
+package com.commonwealthrobotics.robot.gamecontroller;
+
+import java.util.HashMap;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+import com.neuronrobotics.sdk.addons.gamepad.IGameControlEvent;
+import com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics;
+import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
+import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
+import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
+import com.neuronrobotics.sdk.common.Log;
+
+/**
+ * Physical gamepad mapping from OperationSmallKat/Katapult launch.groovy;
+ * uses MobileBase drive/pose commands without its device discovery or script UI.
+ *
+ * @see <a href="https://github.com/OperationSmallKat/Katapult/blob/a9d6cda09000929d01a72483b6e1714de74ede97/launch.groovy#L71-L136">Physical controller profile</a>
+ */
+public final class MobileBaseJogController implements IGameControlEvent, AutoCloseable {
+	private enum Mode {
+		WALK, POSE
+	}
+	private final ScheduledExecutorService executor;
+	private Optional<MobileBase> mobileBase = Optional.empty();
+	private Optional<ScheduledFuture<?>> task = Optional.empty();
+	private Mode requestedMode = Mode.WALK;
+	private Mode mode = Mode.WALK;
+	private boolean capturePose;
+	private boolean closed;
+	private long binding;
+	private double forward, strafe, turn, pitch;
+	private HashMap<DHParameterKinematics, TransformNR> tips = new HashMap<>();
+
+	public MobileBaseJogController() {
+		this(Executors.newSingleThreadScheduledExecutor(runnable -> {
+			Thread thread = new Thread(runnable, "Robot Lab game controller");
+			thread.setDaemon(true);
+			return thread;
+		}));
+	}
+
+	MobileBaseJogController(ScheduledExecutorService executor) {
+		this.executor = Objects.requireNonNull(executor, "executor");
+	}
+
+	public synchronized Optional<MobileBase> getMobileBase() {
+		return mobileBase;
+	}
+
+	/** Changing targets clears held controls; binding never connects hardware. */
+	public synchronized void setMobileBase(Optional<MobileBase> target) {
+		Objects.requireNonNull(target, "target");
+		if (closed && target.isPresent())
+			throw new IllegalStateException("Controller is closed");
+		if (mobileBase.equals(target))
+			return;
+		long generation = ++binding;
+		task.ifPresent(scheduled -> scheduled.cancel(false));
+		task = Optional.empty();
+		mobileBase = target;
+		reset();
+		target.ifPresent(base -> task = Optional
+				.of(executor.scheduleWithFixedDelay(() -> drive(base, generation), 30, 30, TimeUnit.MILLISECONDS)));
+	}
+
+	public synchronized void reset() {
+		forward = strafe = turn = pitch = 0;
+		mode = requestedMode = Mode.WALK;
+		capturePose = false;
+		tips = new HashMap<>();
+	}
+
+	@Override
+	public synchronized void onEvent(String name, float value) {
+		if (!mobileBase.isPresent())
+			return;
+		switch (name) {
+			case "r-joy-up-down" :
+				forward = -value;
+				break;
+			case "l-joy-left-right" :
+				strafe = -value;
+				break;
+			case "r-joy-left-right" :
+				turn = -value;
+				break;
+			case "l-joy-up-down" :
+				pitch = value;
+				break;
+			case "x-mode" :
+				if (value > 0) {
+					requestedMode = Mode.WALK;
+					capturePose = false;
+				}
+				break;
+			case "y-mode" :
+				if (value > 0) {
+					requestedMode = Mode.POSE;
+					capturePose = true;
+				}
+				break;
+			default :
+				break;
+		}
+	}
+
+	private synchronized void drive(MobileBase base, long generation) {
+		// A cancelled task must never deliver its input to a replacement robot;
+		if (generation != binding || !mobileBase.isPresent() || mobileBase.get() != base)
+			return;
+		if (!base.isAvailable()) {
+			setMobileBase(Optional.empty());
+			return;
+		}
+		try {
+			if (capturePose) {
+				tips = base.getTipLocations();
+				capturePose = false;
+			}
+			if (mode == Mode.POSE && requestedMode == Mode.WALK)
+				base.pose(new TransformNR(), base.getIMUFromCentroid(), tips);
+			mode = requestedMode;
+			if (mode == Mode.POSE) {
+				base.pose(new TransformNR(0, -10 * turn, 10 * forward, new RotationNR(0, 10 * strafe, 5 * pitch)),
+						base.getIMUFromCentroid(), tips);
+			} else if (Math.abs(forward) > .001 || Math.abs(strafe) > .001 || Math.abs(turn) > .001
+					|| Math.abs(pitch) > .001) {
+				base.DriveArc(new TransformNR(forward * .4, strafe * .2, 0, new RotationNR(0, turn * .2, 0)), .002);
+			}
+		} catch (Exception exception) {
+			setMobileBase(Optional.empty());
+			Log.error(exception);
+		}
+	}
+
+	@Override
+	public synchronized void close() {
+		setMobileBase(Optional.empty());
+		closed = true;
+		executor.shutdown();
+	}
+}

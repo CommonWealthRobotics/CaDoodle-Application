@@ -1,0 +1,461 @@
+package com.commonwealthrobotics.robot;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+
+import com.commonwealthrobotics.ActiveProject;
+import com.commonwealthrobotics.RulerManager;
+import com.commonwealthrobotics.WorkplaneManager;
+import com.commonwealthrobotics.controls.ControlSprites;
+import com.commonwealthrobotics.controls.SelectionSession;
+import com.commonwealthrobotics.robot.gamecontroller.FxmlJogWidget;
+import com.commonwealthrobotics.robot.gamecontroller.MobileBaseJogController;
+import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
+import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
+import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
+import com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics;
+import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
+import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
+
+import eu.mihosoft.vrl.v3d.CSG;
+import javafx.application.Platform;
+import javafx.scene.PerspectiveCamera;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.VBox;
+
+class RobotLabControllerTest {
+	private static final String AXIS = "r-joy-up-down";
+
+	@BeforeAll
+	static void startFx() {
+		com.sun.javafx.application.PlatformImpl.startup(() -> {
+		});
+		Platform.setImplicitExit(false);
+	}
+
+	@Test
+	void bindsTheSelectedRobotsExactBaseRatherThanTheFirstRobot() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			assertSame(f.firstBuilder, f.robots.values().iterator().next());
+			f.select("second");
+			f.refresh();
+			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			f.assertNoMotion(f.secondBase);
+			f.widget.setValue(AXIS, 0.75f);
+			f.tick();
+			assertDrive(f.secondBase, -0.3);
+			f.assertNoMotion(f.firstBase);
+			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
+		});
+	}
+
+	@Test
+	void selectionCallbackDetachesImmediatelyThenQueuesRefreshAndClearsHeldAxes() throws Exception {
+		AtomicReference<Fixture> fixture = new AtomicReference<>();
+		onFx(() -> {
+			Fixture f = new Fixture();
+			fixture.set(f);
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.75f);
+			f.widget.setValue("l-joy-left-right", -0.5f);
+			f.select("second");
+		});
+		Fixture f = fixture.get();
+		// Keep the FX thread occupied; detachment must not wait for the queued UI reset;
+		onFx(() -> {
+			Thread selection = new Thread(f.selectionChanged.get());
+			selection.start();
+			selection.join(5000);
+			assertFalse(selection.isAlive());
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			verify(f.scheduled.get(0)).cancel(false);
+			assertEquals(1, f.queued.size(), "Selection must enqueue a fresh display update");
+			f.assertNoMotion(f.secondBase);
+		});
+		onFx(() -> {
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			assertEquals(0.0, f.widget.getValue("l-joy-left-right"));
+			f.widget.setValue(AXIS, 0.5f);
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			f.assertNoMotion(f.secondBase);
+			f.refresh();
+			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			f.widget.setValue(AXIS, -0.25f);
+			f.tick();
+			assertDrive(f.secondBase, 0.1);
+			f.assertNoMotion(f.firstBase);
+		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"no-selection", "unrelated-selection", "no-scene", "inactive-tab", "closed", "disabled-tab",
+			"disabled-widget", "disabled-parent", "hidden-widget", "unavailable", "missing-base"})
+	void inactiveContextsDetachAndRejectFurtherInput(String context) throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.75f);
+			switch (context) {
+				case "no-selection" :
+					when(f.session.getSelectedCSG(any())).thenReturn(Collections.emptyList());
+					when(f.session.numberSelected()).thenReturn(0);
+					break;
+				case "unrelated-selection" :
+					f.select("not-a-robot");
+					break;
+				case "no-scene" :
+					f.root.getChildren().clear();
+					break;
+				case "inactive-tab" :
+					f.tabs.getSelectionModel().select(f.body);
+					break;
+				case "closed" :
+					when(f.session.isRobotLabOpen()).thenReturn(false);
+					f.lab.setRobotLabOpenState(false);
+					break;
+				case "disabled-tab" :
+					f.advanced.setDisable(true);
+					break;
+				case "disabled-widget" :
+					f.widget.getNode().setDisable(true);
+					break;
+				case "disabled-parent" :
+					f.tabs.setDisable(true);
+					break;
+				case "hidden-widget" :
+					f.widget.getNode().setVisible(false);
+					break;
+				case "unavailable" :
+					when(f.firstBase.isAvailable()).thenReturn(false);
+					break;
+				case "missing-base" :
+					when(f.firstBuilder.getMobileBase()).thenReturn(null);
+					break;
+				default :
+					fail(context);
+			}
+			f.widget.setValue(AXIS, -0.5f);
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			f.widget.setValue(AXIS, 0.25f);
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			f.assertNoMotion(f.secondBase);
+			invoke(f.lab, "updateJogTarget");
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+		});
+	}
+
+	@Test
+	void changedSelectionCannotUseThePreviouslyResolvedBuilder() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.select("first");
+			f.refresh();
+			f.select("second");
+			f.widget.setValue(AXIS, 0.5f);
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			f.assertNoMotion(f.secondBase);
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			invoke(f.lab, "updateJogTarget");
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			f.tick();
+			f.assertNoMotion(f.secondBase);
+			f.refresh();
+			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
+		});
+	}
+
+	@Test
+	void replacementBaseOnTheSameBuilderRequiresFreshBindingAndClearsHeldInput() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.75f);
+			MobileBase replacement = mock(MobileBase.class);
+			when(replacement.isAvailable()).thenReturn(true);
+			when(f.firstBuilder.getMobileBase()).thenReturn(replacement);
+			f.widget.setValue(AXIS, -0.5f);
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			f.assertNoMotion(f.secondBase);
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			invoke(f.lab, "setupTabs");
+			assertEquals(Optional.of(replacement), f.adapter.getMobileBase());
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			f.tick();
+			f.assertNoMotion(replacement);
+			f.assertNoMotion(f.firstBase);
+			f.widget.setValue(AXIS, 0.25f);
+			f.tick();
+			assertDrive(replacement, -0.1);
+			f.assertNoMotion(f.firstBase);
+		});
+	}
+
+	@Test
+	void staleBackgroundCompletionCannotRebindAfterDrawerCloses() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.75f);
+			f.lab.updateDisplay();
+			assertEquals(1, f.queued.size());
+			when(f.session.isRobotLabOpen()).thenReturn(false);
+			f.lab.setRobotLabOpenState(false);
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			f.queued.removeFirst().run();
+			assertTrue(f.queued.isEmpty());
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			f.widget.setValue(AXIS, -0.5f);
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			f.assertNoMotion(f.secondBase);
+		});
+	}
+
+	@Test
+	void selectionDuringPendingRefreshSchedulesAnotherWorker() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.75f);
+			f.lab.updateDisplay();
+			f.select("second");
+			f.selectionChanged.get().run();
+			assertEquals(Optional.empty(), f.adapter.getMobileBase());
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			assertEquals(1, f.queued.size());
+			f.queued.removeFirst().run();
+			assertEquals(1, f.queued.size(), "Selection during refresh must schedule a follow-up worker");
+			f.queued.removeFirst().run();
+			assertTrue(f.queued.isEmpty());
+			verify(f.lab.getManager(), times(2)).update(f.secondBuilder);
+			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
+			f.tick();
+			f.assertNoMotion(f.firstBase);
+			f.assertNoMotion(f.secondBase);
+			f.widget.setValue(AXIS, 0.5f);
+			f.tick();
+			assertDrive(f.secondBase, -0.2);
+		});
+	}
+
+	@Test
+	void poseInputReachesSelectedBaseAndCancelClearsHeldModeAndAxes() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			HashMap<DHParameterKinematics, TransformNR> tips = new HashMap<>();
+			TransformNR imu = new TransformNR();
+			when(f.secondBase.getTipLocations()).thenReturn(tips);
+			when(f.secondBase.getIMUFromCentroid()).thenReturn(imu);
+			f.select("second");
+			f.refresh();
+			f.widget.setValue(AXIS, 0.5f);
+			f.widget.setValue("y-mode", 1);
+			f.tick();
+			ArgumentCaptor<TransformNR> pose = ArgumentCaptor.forClass(TransformNR.class);
+			verify(f.secondBase).pose(pose.capture(), same(imu), same(tips));
+			assertEquals(-5, pose.getValue().getZ(), 1e-6);
+			verify(f.secondBase).getTipLocations();
+			f.assertNoMotion(f.firstBase);
+			f.lab.onCancel();
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			assertEquals(0.0, f.widget.getValue("y-mode"));
+			f.tick();
+			verify(f.secondBase, times(1)).pose(any(TransformNR.class), same(imu), same(tips));
+			verify(f.secondBase, never()).DriveArc(any(TransformNR.class), anyDouble());
+			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
+			f.widget.setValue(AXIS, -0.25f);
+			f.tick();
+			assertDrive(f.secondBase, 0.1);
+		});
+	}
+
+	private static final class Fixture {
+		final SelectionSession session = mock(SelectionSession.class);
+		final ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
+		final List<Runnable> ticks = new ArrayList<>();
+		final List<ScheduledFuture<?>> scheduled = new ArrayList<>();
+		final MobileBaseJogController adapter;
+		final AtomicReference<Runnable> selectionChanged = new AtomicReference<>();
+		final Deque<Runnable> queued = new ArrayDeque<>();
+		final HashMap<String, MobileBaseBuilder> robots = new LinkedHashMap<>();
+		final MobileBaseBuilder firstBuilder = mock(MobileBaseBuilder.class);
+		final MobileBaseBuilder secondBuilder = mock(MobileBaseBuilder.class);
+		final MobileBase firstBase = mock(MobileBase.class);
+		final MobileBase secondBase = mock(MobileBase.class);
+		final Tab body = new Tab("Body", new VBox());
+		final Tab head = new Tab("Head", new VBox());
+		final Tab advanced = new Tab("Advanced");
+		final TabPane tabs = new TabPane(body, head, advanced);
+		final VBox root = new VBox(tabs);
+		final RobotLab lab;
+		final FxmlJogWidget widget;
+
+		Fixture() throws Exception {
+			ActiveProject project = mock(ActiveProject.class);
+			CaDoodleFile file = mock(CaDoodleFile.class);
+			when(project.get()).thenReturn(file);
+			when(project.isOpen()).thenReturn(true);
+			when(file.isInitialized()).thenReturn(true);
+			when(file.getRobots()).thenReturn(robots);
+			robots.put("first", firstBuilder);
+			robots.put("second", secondBuilder);
+			when(firstBuilder.getMobileBase()).thenReturn(firstBase);
+			when(secondBuilder.getMobileBase()).thenReturn(secondBase);
+			when(firstBuilder.getControllers()).thenReturn(new ArrayList<>());
+			when(secondBuilder.getControllers()).thenReturn(new ArrayList<>());
+			when(firstBase.isAvailable()).thenReturn(true);
+			when(secondBase.isAvailable()).thenReturn(true);
+			when(session.isRobotLabOpen()).thenReturn(true);
+			when(session.selectedSnapshot()).thenReturn(Collections.singletonList("selected-shape"));
+			when(session.getSelectedCSG(any())).thenReturn(Collections.emptyList());
+			doAnswer(call -> {
+				queued.addLast((Runnable) call.getArguments()[0]);
+				return null;
+			}).when(session).submit(any(Runnable.class));
+			doAnswer(call -> {
+				selectionChanged.set((Runnable) call.getArguments()[0]);
+				return null;
+			}).when(session).setUpdateRobotLab(any(Runnable.class));
+			doAnswer(call -> {
+				ticks.add((Runnable) call.getArguments()[0]);
+				ScheduledFuture<?> future = mock(ScheduledFuture.class);
+				scheduled.add(future);
+				return future;
+			}).when(executor).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
+			Constructor<MobileBaseJogController> constructor = MobileBaseJogController.class
+					.getDeclaredConstructor(ScheduledExecutorService.class);
+			constructor.setAccessible(true);
+			adapter = constructor.newInstance(executor);
+			BowlerStudio3dEngine engine = mock(BowlerStudio3dEngine.class);
+			VirtualCameraMobileBase camera = mock(VirtualCameraMobileBase.class);
+			when(camera.getCamera()).thenReturn(new PerspectiveCamera());
+			when(engine.getFlyingCamera()).thenReturn(camera);
+			when(engine.getOverlayPane()).thenReturn(new Pane());
+			lab = new RobotLab(session, project, new VBox(), new Button(), tabs, body, head, advanced, new GridPane(),
+					new GridPane(), new GridPane(), mock(WorkplaneManager.class), new VBox(), new GridPane(),
+					new VBox(), new VBox(), new GridPane(), new GridPane(), new GridPane(), engine,
+					mock(RulerManager.class), mock(ControlSprites.class));
+			assertEquals(1, queued.size(), "Constructor initialization must be captured, not executed");
+			((MobileBaseJogController) field("baseJog").get(lab)).close();
+			field("baseJog").set(lab, adapter);
+			widget = (FxmlJogWidget) field("jogController").get(lab);
+			lab.setManager(mock(LimbControlManager.class));
+			// Replace the captured catalog initialization with explicit selection/tab setup;
+			queued.clear();
+			field("updating").setBoolean(lab, false);
+			// Keep display workers local; catalog population is outside these controller tests;
+			field("controllersLoaded").setBoolean(lab, true);
+			field("limmbsLoaded").setBoolean(lab, true);
+			new Scene(root, 650, 500);
+			tabs.getSelectionModel().select(advanced);
+			root.applyCss();
+			root.layout();
+			assertNotNull(widget.getNode().getScene());
+		}
+
+		void tick() {
+			// Include cancelled tasks; stale callbacks must not drive a former target;
+			for (Runnable task : new ArrayList<>(ticks))
+				task.run();
+		}
+
+		void assertNoMotion(MobileBase base) throws Exception {
+			verify(base, never()).DriveArc(any(TransformNR.class), anyDouble());
+			verify(base, never()).pose(any(TransformNR.class), any(TransformNR.class),
+					org.mockito.Matchers.<HashMap<DHParameterKinematics, TransformNR>>any());
+		}
+
+		void select(String name) {
+			CSG shape = mock(CSG.class);
+			when(shape.getMobileBaseName()).thenReturn(Optional.of(name));
+			when(session.getSelectedCSG(any())).thenReturn(Collections.singletonList(shape));
+			when(session.numberSelected()).thenReturn(1);
+		}
+
+		void refresh() throws Exception {
+			invoke(lab, "searchForBuilder");
+			invoke(lab, "setupTabs");
+		}
+	}
+
+	private static void assertDrive(MobileBase base, double forward) {
+		ArgumentCaptor<TransformNR> command = ArgumentCaptor.forClass(TransformNR.class);
+		verify(base).DriveArc(command.capture(), eq(0.002));
+		assertEquals(forward, command.getValue().getX(), 1e-6);
+		assertEquals(0, command.getValue().getY(), 1e-6);
+		assertEquals(0, command.getValue().getZ(), 1e-6);
+	}
+
+	private static Field field(String name) throws Exception {
+		Field field = RobotLab.class.getDeclaredField(name);
+		field.setAccessible(true);
+		return field;
+	}
+
+	private static void invoke(RobotLab lab, String name) throws Exception {
+		Method method = RobotLab.class.getDeclaredMethod(name);
+		method.setAccessible(true);
+		method.invoke(lab);
+	}
+
+	private interface FxAction {
+		void run() throws Exception;
+	}
+
+	private static void onFx(FxAction action) throws Exception {
+		FutureTask<Void> task = new FutureTask<>(() -> {
+			action.run();
+			return null;
+		});
+		Platform.runLater(task);
+		task.get(30, TimeUnit.SECONDS);
+	}
+}
