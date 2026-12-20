@@ -1,0 +1,186 @@
+package com.commonwealthrobotics.controls;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.MoveCenter;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.RobotBodyTransforms;
+import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
+import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
+import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
+
+import eu.mihosoft.vrl.v3d.CSG;
+import eu.mihosoft.vrl.v3d.Cube;
+import javafx.application.Platform;
+import javafx.geometry.Point3D;
+import javafx.scene.shape.MeshView;
+import javafx.scene.transform.Affine;
+
+class RobotBodyMovePreviewTest {
+	@BeforeAll
+	static void startFx() {
+		com.sun.javafx.application.PlatformImpl.startup(() -> {
+		});
+		Platform.setImplicitExit(false);
+	}
+
+	@Test
+	void previewsMoveTheLiveBaseAndUnselectedControllerWithoutAccumulation() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			TransformNR start = f.base.getFiducialToGlobalTransform().copy();
+			TransformNR local = f.base.getRobotToFiducialTransform().copy();
+			MeshView bodyMesh = f.body.newMesh();
+			MeshView controllerMesh = f.controller.newMesh();
+			Point3D initialBody = bodyMesh.localToParent(0, 0, 0);
+			Point3D initialController = controllerMesh.localToParent(0, 0, 0);
+			Object root = f.body.getManipulator();
+			f.preview.select(f.file, Collections.singletonList("body"));
+			assertTrue(f.preview.handles(f.body));
+			assertTrue(f.preview.handles(f.controller));
+			for (double x : new double[]{5, 12, -3}) {
+				TransformNR delta = new TransformNR(x, 4, -2, new RotationNR(0, 20, 0));
+				f.preview.apply(delta);
+				assertPose(delta.times(start), f.base.getFiducialToGlobalTransform());
+				assertPose(local, f.base.getRobotToFiducialTransform());
+				assertPoint(delta, initialBody, bodyMesh.localToParent(0, 0, 0));
+				assertPoint(delta, initialController, controllerMesh.localToParent(0, 0, 0));
+				assertSame(root, f.base.getRootListener());
+			}
+			f.preview.clear();
+			assertPose(start, f.base.getFiducialToGlobalTransform());
+			assertEquals(initialBody, bodyMesh.localToParent(0, 0, 0));
+			assertEquals(initialController, controllerMesh.localToParent(0, 0, 0));
+		});
+	}
+
+	@Test
+	void restoreBeforeHistoryCommitAppliesWorldDeltaExactlyOnce() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			List<String> names = Arrays.asList("body", "controller");
+			TransformNR start = f.base.getFiducialToGlobalTransform().copy();
+			TransformNR workplane = new TransformNR(50, -20, 7, new RotationNR(10, 40, -15));
+			TransformNR delta = workplane.times(new TransformNR(7, -3, 11)).times(workplane.inverse());
+			f.preview.select(f.file, names);
+			f.preview.apply(delta);
+			TransformNR previewPose = f.base.getFiducialToGlobalTransform().copy();
+			f.preview.clear();
+			assertPose(start, f.base.getFiducialToGlobalTransform());
+			MoveCenter move = new MoveCenter().setLocation(delta).setNames(names, f.file);
+			move.setCaDoodleFile(f.file);
+			move.process(f.state);
+			assertPose(previewPose, f.base.getFiducialToGlobalTransform());
+			move.undo();
+			assertPose(start, f.base.getFiducialToGlobalTransform());
+			move.redo();
+			assertPose(previewPose, f.base.getFiducialToGlobalTransform());
+		});
+	}
+
+	@Test
+	void idleIdentityDoesNotCapturePoseBeforeGamepadMovement() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.preview.select(f.file, Collections.singletonList("body"));
+			f.preview.apply(new TransformNR());
+			TransformNR moved = new TransformNR(80, 9, 15, new RotationNR(0, 30, 0));
+			RobotBodyTransforms.setPose(f.base, moved);
+			TransformNR delta = new TransformNR(2, 3, 4);
+			f.preview.apply(delta);
+			assertPose(delta.times(moved), f.base.getFiducialToGlobalTransform());
+			f.preview.restore();
+			assertPose(moved, f.base.getFiducialToGlobalTransform());
+		});
+	}
+
+	@Test
+	void selectionChangeCancelsOldPreviewAndLimbOnlySelectionKeepsItsOwnManipulator() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			CSG limb = new Cube(2).toCSG().setName("limb");
+			Affine link = new Affine();
+			limb.setManipulator(link);
+			limb.setMobileBaseName("robot");
+			limb.setLimbName("leg");
+			f.state.add(limb);
+			CSG ordinary = new Cube(2).toCSG().setName("ordinary");
+			f.state.add(ordinary);
+			TransformNR start = f.base.getFiducialToGlobalTransform().copy();
+			f.preview.select(f.file, Collections.singletonList("body"));
+			assertTrue(f.preview.handles(limb));
+			assertFalse(f.preview.handles(ordinary));
+			f.preview.apply(new TransformNR(4, 0, 0));
+			f.preview.select(f.file, Collections.singletonList("limb"));
+			assertPose(start, f.base.getFiducialToGlobalTransform());
+			assertFalse(f.preview.handles(limb));
+			f.preview.apply(new TransformNR(40, 0, 0));
+			assertPose(start, f.base.getFiducialToGlobalTransform());
+			assertSame(link, limb.getManipulator());
+		});
+	}
+
+	private static final class Fixture {
+		final CaDoodleFile file = mock(CaDoodleFile.class);
+		final MobileBase base = new MobileBase();
+		final RobotBodyMovePreview preview = new RobotBodyMovePreview();
+		final List<CSG> state = new ArrayList<>();
+		final CSG body;
+		final CSG controller;
+
+		Fixture() {
+			when(file.getCsgDBinstance()).thenReturn(new CaDoodleFile().getCsgDBinstance());
+			when(file.getCurrentState()).thenReturn(state);
+			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
+			when(builder.getMobileBase()).thenReturn(base);
+			HashMap<String, MobileBaseBuilder> robots = new HashMap<>();
+			robots.put("robot", builder);
+			when(file.getRobots()).thenReturn(robots);
+			base.setRobotToFiducialTransform(new TransformNR(2, 3, 4, new RotationNR(0, -15, 0)));
+			RobotBodyTransforms.setPose(base, new TransformNR(10, 20, 30, new RotationNR(0, 35, 0)));
+			body = RobotBodyTransforms.attach(file, new Cube(4).toCSG().setName("body"), "robot", base);
+			controller = RobotBodyTransforms.attach(file, new Cube(2).toCSG().movex(12).setName("controller"), "robot", base);
+			state.add(body);
+			state.add(controller);
+		}
+	}
+
+	private static void assertPose(TransformNR expected, TransformNR actual) {
+		for (int row = 0; row < 4; row++)
+			for (int column = 0; column < 4; column++)
+				assertEquals(expected.getMatrixTransform().get(row, column),
+						actual.getMatrixTransform().get(row, column), 1e-8);
+	}
+
+	private static void assertPoint(TransformNR delta, Point3D before, Point3D after) {
+		TransformNR expected = delta.times(new TransformNR(before.getX(), before.getY(), before.getZ()));
+		assertEquals(expected.getX(), after.getX(), 1e-8);
+		assertEquals(expected.getY(), after.getY(), 1e-8);
+		assertEquals(expected.getZ(), after.getZ(), 1e-8);
+	}
+
+	private interface FxAction {
+		void run() throws Exception;
+	}
+	private static void onFx(FxAction action) throws Exception {
+		FutureTask<Void> task = new FutureTask<>(() -> {
+			action.run();
+			return null;
+		});
+		Platform.runLater(task);
+		task.get(30, TimeUnit.SECONDS);
+	}
+}

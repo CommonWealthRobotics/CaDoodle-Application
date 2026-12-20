@@ -208,8 +208,7 @@ public class ControlSprites {
 			com.neuronrobotics.sdk.common.Log.debug("Z Moved! " + globalPose.toSimpleString());
 			Thread t;
 			try {
-				t = ap.addOp(
-						new MoveCenter().setLocation(globalPose.copy()).setNames(session.selectedSnapshot(), ap.get()));
+				t = session.commitMove(globalPose.copy(), session.selectedSnapshot());
 				try {
 					t.join();
 				} catch (InterruptedException exx) {
@@ -418,7 +417,7 @@ public class ControlSprites {
 	private void setUpOperationManagers(SelectionSession session, ActiveProject ap, RulerManager ruler) {
 		rotationManager = new RotationSessionManager(selection, ap, session, workplaneOffset, ruler, (tf) -> {
 			try {
-				ap.addOp(new MoveCenter().setLocation(tf).setNames(session.selectedSnapshot(), ap.get()));
+				session.commitMove(tf, session.selectedSnapshot());
 			} catch (InvalidLocationMove e) {
 				return;
 			}

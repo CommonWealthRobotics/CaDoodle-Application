@@ -272,6 +272,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	// the move-commit thread or with onUpdate's manipulator reset.
 	private final Object moveGate = new Object();
 	private final ManipulatorBoundsTracker manipulatorBounds = new ManipulatorBoundsTracker();
+	private final RobotBodyMovePreview robotBodyPreview = new RobotBodyMovePreview();
 	private final LimbBoundsLifecycle limbBounds = new LimbBoundsLifecycle();
 	private Button renameBtn;
 	private Button filletButton;
@@ -323,7 +324,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			// globalPose.toSimpleString());
 			Thread t;
 			try {
-				t = ap.addOp(new MoveCenter().setLocation(globalPose).setNames(selectedSnapshot(), ap.get()));
+				t = commitMove(globalPose, selectedSnapshot());
 				try {
 					t.join();
 				} catch (InterruptedException ex) {
@@ -368,6 +369,14 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		});
 
 		manipulation.setFrameOfReference(() -> ap.get().getWorkplane());
+		javafx.event.EventHandler<javafx.scene.transform.TransformChangedEvent> preview = event -> {
+			if (!intitialization)
+				robotBodyPreview.apply(TransformFactory.affineToNr(getControls().getViewRotation())
+						.times(TransformFactory.affineToNr(selection)));
+		};
+		selection.addEventHandler(javafx.scene.transform.TransformChangedEvent.TRANSFORM_CHANGED, preview);
+		getControls().getViewRotation().addEventHandler(javafx.scene.transform.TransformChangedEvent.TRANSFORM_CHANGED,
+				preview);
 		ap.addListener(this);
 	}
 
@@ -1670,10 +1679,11 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				MeshHolder meshHolder = getMeshes().get(c);
 				if (meshHolder != null) {
 					MeshView meshView = meshHolder.getDisplay();
-					meshView.getTransforms().addAll(getControls().getViewRotation(), selection);
-
-					if (meshHolder.edges != null)
-						meshHolder.edges.getTransforms().addAll(getControls().getViewRotation(), selection);
+					if (!robotBodyPreview.handles(c)) {
+						meshView.getTransforms().addAll(getControls().getViewRotation(), selection);
+						if (meshHolder.edges != null)
+							meshHolder.edges.getTransforms().addAll(getControls().getViewRotation(), selection);
+					}
 
 					if (!c.isLock() && !c.isMotionLock() && !c.isInGroup())
 						meshView.addEventFilter(MouseEvent.ANY, mouseMover);
@@ -2467,6 +2477,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void fireSelectionChanged() {
+		if (ap.isOpen())
+			robotBodyPreview.select(ap.get(), selectedSnapshot());
+		else
+			robotBodyPreview.clear();
 		conversionButtonsAwaitSelection = false;
 		refreshBezierSelection();
 		if (getControls() != null)
@@ -2691,6 +2705,14 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			Log.error(e);
 		}
 		return new TransformNR();
+	}
+
+	/** Restore the drag baseline before the history operation applies its world delta. */
+	public Thread commitMove(TransformNR delta, List<String> names) throws InvalidLocationMove {
+		synchronized (moveGate) {
+			robotBodyPreview.clear();
+			return ap.addOp(new MoveCenter().setLocation(delta).setNames(names, ap.get()));
+		}
 	}
 
 	public Thread addOp(CaDoodleOperation h) {
@@ -3252,6 +3274,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void clearInternalSelection() {
+		robotBodyPreview.clear();
 		screenPositionOfLatestMeshClick = null;
 		getSelected().clear();
 	}
@@ -3625,8 +3648,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 									commitNames = selectedSnapshot();
 								}
 								try {
-									ap.addOp(new MoveCenter().setLocation(commitLocation).setNames(commitNames,
-											ap.get())).join();
+									commitMove(commitLocation, commitNames).join();
 									TickToc.tic("save");
 								} catch (InterruptedException e) {
 									com.neuronrobotics.sdk.common.Log.error(e);
@@ -3661,6 +3683,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private void resetManipulator() {
 		// Log.error(new Exception("Manipulation reset here"));
 		synchronized (moveGate) {
+			robotBodyPreview.restore();
 			manipulation.reset();
 		}
 	}
@@ -3891,6 +3914,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setActiveProject(ActiveProject ap, WorkplaneManager workplane) {
+		robotBodyPreview.clear();
 		bezierLoftPicking.cancel(this.workplane);
 		bezierSliceBindings.clear();
 		bezierSourceChanges.clear();

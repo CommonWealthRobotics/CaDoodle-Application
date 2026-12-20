@@ -1,0 +1,52 @@
+package com.commonwealthrobotics.controls;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.RobotBodyTransforms;
+import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
+import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
+
+import eu.mihosoft.vrl.v3d.CSG;
+
+/** Previews world-space body moves without baking them into selected mesh geometry. */
+final class RobotBodyMovePreview {
+	private final Map<String, MobileBase> targets = new LinkedHashMap<>();
+	private final Map<String, TransformNR> startingPoses = new LinkedHashMap<>();
+
+	synchronized void select(CaDoodleFile file, List<String> names) {
+		Map<String, MobileBase> selected = RobotBodyTransforms.selectedBases(file, names);
+		restore();
+		targets.clear();
+		targets.putAll(selected);
+	}
+
+	synchronized boolean handles(CSG part) {
+		return part.getMobileBaseName().filter(targets::containsKey).isPresent();
+	}
+
+	synchronized void apply(TransformNR worldDelta) {
+		if (startingPoses.isEmpty()
+				&& worldDelta.getMatrixTransform().minus(new TransformNR().getMatrixTransform()).normF() == 0)
+			return;
+		if (startingPoses.isEmpty()) {
+			for (Map.Entry<String, MobileBase> target : targets.entrySet())
+				startingPoses.put(target.getKey(), target.getValue().getFiducialToGlobalTransform().copy());
+		}
+		for (Map.Entry<String, MobileBase> target : targets.entrySet())
+			RobotBodyTransforms.setPose(target.getValue(), worldDelta.times(startingPoses.get(target.getKey())));
+	}
+
+	synchronized void restore() {
+		for (Map.Entry<String, TransformNR> start : startingPoses.entrySet())
+			RobotBodyTransforms.setPose(targets.get(start.getKey()), start.getValue());
+		startingPoses.clear();
+	}
+
+	synchronized void clear() {
+		restore();
+		targets.clear();
+	}
+}
