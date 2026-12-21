@@ -18,12 +18,21 @@ import groovy.lang.GroovyShell;
 import groovy.lang.Script;
 import groovy.lang.MetaMethod;
 
-/** Loads only the mapping factory; the script's standalone entry point is never run. */
+/**
+ * Loads only the mapping factory; the script's standalone entry point is never run.
+ * Profiles may expose public getControllerMode() returning "drive", "pose", or
+ * "unavailable" for their committed mode, and optional public getDriveModeButton()
+ * and getPoseModeButton() returning nonblank display labels. Legacy profiles need
+ * no extension and report unavailable; fields and input events are not inferred.
+ */
 public final class GroovyControllerMapping implements ControllerMapping {
 	private final Object delegate;
 	private final Method reset;
 	private final Method isMoving;
 	private final GroovyClassLoader loader;
+	private final Optional<Method> controllerMode;
+	private final Optional<Method> driveButton;
+	private final Optional<Method> poseButton;
 	private boolean closed;
 
 	private GroovyControllerMapping(Object delegate, Method reset, Method isMoving, GroovyClassLoader loader) {
@@ -31,6 +40,9 @@ public final class GroovyControllerMapping implements ControllerMapping {
 		this.reset = reset;
 		this.isMoving = isMoving;
 		this.loader = loader;
+		this.controllerMode = optionalMethod(delegate, "getControllerMode");
+		this.driveButton = optionalMethod(delegate, "getDriveModeButton");
+		this.poseButton = optionalMethod(delegate, "getPoseModeButton");
 	}
 
 	public static ControllerMapping load(File file, MobileBase base, CSGDatabaseInstance db) {
@@ -58,7 +70,10 @@ public final class GroovyControllerMapping implements ControllerMapping {
 			Method moving = candidate.getClass().getMethod("isMoving");
 			if (!(invoke(moving, candidate) instanceof Boolean))
 				throw new IllegalArgumentException("Mapping isMoving() must return boolean");
-			return new GroovyControllerMapping(candidate, reset, moving, shell.getClassLoader());
+			GroovyControllerMapping mapping = new GroovyControllerMapping(candidate, reset, moving,
+					shell.getClassLoader());
+			mapping.getModeStatus();
+			return mapping;
 		} catch (Exception | AssertionError failure) {
 			IllegalArgumentException error = new IllegalArgumentException(
 					"Invalid controller mapping (createControllerMapping) in " + file + ": " + failure.getMessage(),
@@ -77,6 +92,41 @@ public final class GroovyControllerMapping implements ControllerMapping {
 			}
 			throw error;
 		}
+	}
+
+	private static Optional<Method> optionalMethod(Object target, String name) {
+		try {
+			return Optional.of(target.getClass().getMethod(name));
+		} catch (NoSuchMethodException exception) {
+			return Optional.empty();
+		}
+	}
+
+	@Override
+	public synchronized ModeStatus getModeStatus() {
+		if (closed || !controllerMode.isPresent())
+			return ModeStatus.UNAVAILABLE;
+		Object value = invoke(controllerMode.get(), delegate);
+		Mode mode;
+		if ("drive".equals(value))
+			mode = Mode.DRIVE;
+		else if ("pose".equals(value))
+			mode = Mode.POSE;
+		else if ("unavailable".equals(value))
+			mode = Mode.UNAVAILABLE;
+		else
+			throw new IllegalArgumentException("Mapping getControllerMode() must return drive, pose, or unavailable");
+		return new ModeStatus(mode, buttonLabel(driveButton), buttonLabel(poseButton));
+	}
+
+	private Optional<String> buttonLabel(Optional<Method> getter) {
+		if (!getter.isPresent())
+			return Optional.empty();
+		Object value = invoke(getter.get(), delegate);
+		if (!(value instanceof String))
+			throw new IllegalArgumentException(
+					"Mapping " + getter.get().getName() + "() must return a nonblank String");
+		return Optional.of((String) value);
 	}
 
 	private static Object invoke(Method method, Object target, Object... args) {

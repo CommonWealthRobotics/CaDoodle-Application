@@ -238,3 +238,27 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/Oper
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult/tests/posePivot.groovy"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult/launch.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult/launch.groovy"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/SmallKat/Bowler"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/SmallKat/Bowler"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-208-Mirthful_Gravicycle"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-208-Mirthful_Gravicycle"
+read_only = true
+enabled = true

@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.io.File;
+
+import com.commonwealthrobotics.robot.gamecontroller.ControllerMapping.Mode;
+import com.commonwealthrobotics.robot.gamecontroller.ControllerMapping.ModeStatus;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -143,7 +146,7 @@ class MobileBaseJogControllerTest {
 	@Test
 	void forwardsArbitraryInputAndPollsMappingOnEventTickAndReset() {
 		MobileBase base = base();
-		ControllerMapping mapping = mock(ControllerMapping.class);
+		ControllerMapping mapping = mapping();
 		controller.bind(base, mapping);
 		when(mapping.isMoving()).thenReturn(true);
 		controller.onEvent("profile-specific-input", .7f);
@@ -161,8 +164,8 @@ class MobileBaseJogControllerTest {
 	@Test
 	void unbindAndRebindSameBaseRejectOldTasksAndCloseEachMappingOnce() {
 		MobileBase base = base();
-		ControllerMapping first = mock(ControllerMapping.class);
-		ControllerMapping second = mock(ControllerMapping.class);
+		ControllerMapping first = mapping();
+		ControllerMapping second = mapping();
 		controller.bind(base, first);
 		Runnable stale = ticks.get(0);
 		controller.unbind();
@@ -188,11 +191,11 @@ class MobileBaseJogControllerTest {
 
 	@Test
 	void closedAndInvalidBindsCleanCandidates() {
-		ControllerMapping invalid = mock(ControllerMapping.class);
+		ControllerMapping invalid = mapping();
 		assertThrows(NullPointerException.class, () -> controller.bind(null, invalid));
 		verify(invalid).close();
 		controller.close();
-		ControllerMapping late = mock(ControllerMapping.class);
+		ControllerMapping late = mapping();
 		assertThrows(IllegalStateException.class, () -> controller.bind(base(), late));
 		verify(late).close();
 		assertEquals(Optional.empty(), controller.getMobileBase());
@@ -200,8 +203,8 @@ class MobileBaseJogControllerTest {
 
 	@Test
 	void replacementInterruptedByCloseCallbackCleansUnscheduledCandidate() {
-		ControllerMapping previous = mock(ControllerMapping.class);
-		ControllerMapping candidate = mock(ControllerMapping.class);
+		ControllerMapping previous = mapping();
+		ControllerMapping candidate = mapping();
 		controller.bind(base(), previous);
 		doAnswer(invocation -> {
 			controller.close();
@@ -219,7 +222,7 @@ class MobileBaseJogControllerTest {
 	void schedulingFailureClosesCandidateAndLeavesNoBinding() {
 		doThrow(new IllegalStateException("rejected")).when(executor).scheduleWithFixedDelay(any(Runnable.class),
 				anyLong(), anyLong(), any(TimeUnit.class));
-		ControllerMapping candidate = mock(ControllerMapping.class);
+		ControllerMapping candidate = mapping();
 		controller.bind(base(), candidate);
 		verify(candidate).close();
 		assertFalse(controller.getMobileBase().isPresent());
@@ -229,7 +232,7 @@ class MobileBaseJogControllerTest {
 	void mappingErrorsAndDisconnectDetachCloseAndReleaseActivity() {
 		for (int failure = 0; failure < 6; failure++) {
 			MobileBase base = base();
-			ControllerMapping mapping = mock(ControllerMapping.class);
+			ControllerMapping mapping = mapping();
 			controller.bind(base, mapping);
 			when(mapping.isMoving()).thenReturn(true);
 			controller.onEvent("held", 1);
@@ -263,7 +266,7 @@ class MobileBaseJogControllerTest {
 
 	@Test
 	void listenerAndCleanupErrorsDoNotKeepBindingOrExecutorAlive() {
-		ControllerMapping mapping = mock(ControllerMapping.class);
+		ControllerMapping mapping = mapping();
 		controller.bind(base(), mapping);
 		controller.setMotionListener(() -> {
 			throw new IllegalStateException("listener");
@@ -297,7 +300,7 @@ class MobileBaseJogControllerTest {
 	@Test
 	void scriptAssertionsDetachTheMappingAndReleaseActivity() {
 		for (int failure = 0; failure < 4; failure++) {
-			ControllerMapping mapping = mock(ControllerMapping.class);
+			ControllerMapping mapping = mapping();
 			controller.bind(base(), mapping);
 			when(mapping.isMoving()).thenReturn(true);
 			controller.onEvent("held", 1);
@@ -320,6 +323,195 @@ class MobileBaseJogControllerTest {
 			assertFalse(controller.isMoving());
 			verify(mapping).close();
 		}
+	}
+
+	@Test
+	void committedModeChangesOnlyOnTickAndNotifiesWithoutMotion() {
+		List<ModeStatus> modes = new ArrayList<>();
+		controller.setModeListener(() -> modes.add(controller.getModeStatus()));
+		assertTrue(modes.isEmpty());
+		assertThrows(NullPointerException.class, () -> controller.setModeListener(null));
+		bindFixture();
+		ModeStatus drive = new ModeStatus(Mode.DRIVE, Optional.of("X"), Optional.of("Y"));
+		ModeStatus pose = new ModeStatus(Mode.POSE, Optional.of("X"), Optional.of("Y"));
+		assertEquals(drive, controller.getModeStatus());
+		controller.onEvent("y-mode", 1);
+		assertEquals(drive, controller.getModeStatus());
+		tick();
+		assertEquals(pose, controller.getModeStatus());
+		controller.onEvent("x-mode", 1);
+		assertEquals(pose, controller.getModeStatus());
+		tick();
+		assertEquals(drive, controller.getModeStatus());
+		controller.onEvent("y-mode", 1);
+		tick();
+		controller.reset();
+		assertEquals(drive, controller.getModeStatus());
+		tick();
+		controller.unbind();
+		controller.unbind();
+		assertEquals(Arrays.asList(drive, pose, drive, pose, drive, ModeStatus.UNAVAILABLE), modes);
+		assertTrue(activity.isEmpty());
+	}
+
+	@Test
+	void modePollingCoversEventsResetAndLabelOnlyTransitions() {
+		ControllerMapping mapping = mapping();
+		controller.bind(base(), mapping);
+		List<ModeStatus> modes = new ArrayList<>();
+		controller.setModeListener(() -> modes.add(controller.getModeStatus()));
+		ModeStatus drive = status(Mode.DRIVE);
+		ModeStatus labeled = new ModeStatus(Mode.DRIVE, Optional.of("A"), Optional.empty());
+		when(mapping.getModeStatus()).thenReturn(drive);
+		controller.onEvent("custom", 1);
+		controller.onEvent("custom", 1);
+		when(mapping.getModeStatus()).thenReturn(labeled);
+		controller.reset();
+		assertEquals(Arrays.asList(drive, labeled), modes);
+		assertFalse(controller.isMoving());
+	}
+
+	@Test
+	void failuresDisconnectAndCloseClearModeEvenWithoutMotion() {
+		for (int failure = 0; failure < 5; failure++) {
+			ControllerMapping mapping = mapping();
+			MobileBase base = base();
+			when(mapping.getModeStatus()).thenReturn(status(Mode.POSE));
+			controller.bind(base, mapping);
+			assertEquals(Mode.POSE, controller.getModeStatus().getMode());
+			if (failure == 0)
+				when(mapping.getModeStatus()).thenThrow(new IllegalStateException("getter failed"));
+			else if (failure == 1)
+				when(base.isAvailable()).thenReturn(false);
+			else if (failure == 2)
+				doThrow(new AssertionError("run failed")).when(mapping).run();
+			else if (failure == 3)
+				controller.setModeListener(() -> { throw new IllegalStateException("listener failed"); });
+			else
+				controller.close();
+			if (failure == 3) {
+				when(mapping.getModeStatus()).thenReturn(status(Mode.DRIVE));
+			}
+			tick();
+			assertEquals(ModeStatus.UNAVAILABLE, controller.getModeStatus());
+			assertFalse(controller.getMobileBase().isPresent());
+			verify(mapping).close();
+			controller.setModeListener(() -> { });
+		}
+	}
+
+	@Test
+	void staleGetterAndModeCallbacksCannotOverwriteReplacementBinding() {
+		for (boolean getter : new boolean[]{true, false}) {
+			ControllerMapping first = mapping();
+			ControllerMapping replacement = mapping();
+			when(replacement.getModeStatus()).thenReturn(status(Mode.DRIVE));
+			controller.bind(base(), first);
+			Runnable stale = ticks.get(ticks.size() - 1);
+			if (getter) {
+				doAnswer(invocation -> {
+					controller.bind(base(), replacement);
+					return status(Mode.POSE);
+				}).when(first).getModeStatus();
+			} else {
+				when(first.getModeStatus()).thenReturn(status(Mode.POSE));
+				controller.setModeListener(() -> {
+					if (controller.getModeStatus().getMode() == Mode.POSE)
+						controller.bind(base(), replacement);
+				});
+			}
+			controller.onEvent("custom", 1);
+			assertEquals(status(Mode.DRIVE), controller.getModeStatus());
+			stale.run();
+			verify(first, never()).run();
+			assertEquals(status(Mode.DRIVE), controller.getModeStatus());
+			controller.setModeListener(() -> {
+			});
+			controller.unbind();
+		}
+	}
+
+	@Test
+	void motionCallbackReplacementSkipsStaleModeGetter() {
+		ControllerMapping first = mapping();
+		ControllerMapping replacement = mapping();
+		when(replacement.getModeStatus()).thenReturn(status(Mode.POSE));
+		controller.bind(base(), first);
+		when(first.isMoving()).thenReturn(true);
+		controller.setMotionListener(() -> {
+			if (controller.isMoving())
+				controller.bind(base(), replacement);
+		});
+		controller.onEvent("held", 1);
+		verify(first, times(1)).getModeStatus();
+		assertEquals(status(Mode.POSE), controller.getModeStatus());
+	}
+
+	@Test
+	void unbindModeCallbackCanInstallReplacementWithoutBeingCleared() {
+		ControllerMapping first = mapping();
+		ControllerMapping replacement = mapping();
+		when(first.getModeStatus()).thenReturn(status(Mode.POSE));
+		when(replacement.getModeStatus()).thenReturn(status(Mode.DRIVE));
+		controller.bind(base(), first);
+		controller.setModeListener(() -> {
+			if (controller.getModeStatus().equals(ModeStatus.UNAVAILABLE))
+				controller.bind(base(), replacement);
+		});
+		controller.unbind();
+		assertEquals(status(Mode.DRIVE), controller.getModeStatus());
+		controller.setModeListener(() -> {
+		});
+	}
+
+	@Test
+	void initialModeGetterFailureClosesBindingAndLeavesUnavailable() {
+		ControllerMapping mapping = mapping();
+		when(mapping.getModeStatus()).thenThrow(new IllegalArgumentException("invalid mode"));
+		controller.bind(base(), mapping);
+		assertEquals(ModeStatus.UNAVAILABLE, controller.getModeStatus());
+		assertFalse(controller.getMobileBase().isPresent());
+		verify(mapping).close();
+	}
+
+	@Test
+	void failingStaleModeGetterDoesNotDetachNewBinding() {
+		ControllerMapping first = mapping();
+		ControllerMapping replacement = mapping();
+		when(replacement.getModeStatus()).thenReturn(status(Mode.POSE));
+		controller.bind(base(), first);
+		doAnswer(invocation -> {
+			controller.bind(base(), replacement);
+			throw new IllegalStateException("old getter failed");
+		}).when(first).getModeStatus();
+		controller.onEvent("custom", 1);
+		assertEquals(status(Mode.POSE), controller.getModeStatus());
+		assertTrue(controller.getMobileBase().isPresent());
+		verify(replacement, never()).close();
+	}
+
+	@Test
+	void throwingMotionCleanupListenerStillClearsMode() {
+		ControllerMapping mapping = mapping();
+		when(mapping.getModeStatus()).thenReturn(status(Mode.POSE));
+		when(mapping.isMoving()).thenReturn(true);
+		controller.bind(base(), mapping);
+		controller.setMotionListener(() -> {
+			throw new IllegalStateException("cleanup listener");
+		});
+		controller.unbind();
+		assertEquals(ModeStatus.UNAVAILABLE, controller.getModeStatus());
+		assertFalse(controller.isMoving());
+	}
+
+	private ControllerMapping mapping() {
+		ControllerMapping mapping = mock(ControllerMapping.class);
+		when(mapping.getModeStatus()).thenReturn(ModeStatus.UNAVAILABLE);
+		return mapping;
+	}
+
+	private ModeStatus status(Mode mode) {
+		return new ModeStatus(mode, Optional.empty(), Optional.empty());
 	}
 
 	private MobileBase base() {

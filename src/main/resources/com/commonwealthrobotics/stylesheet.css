@@ -1027,3 +1027,6 @@
 .virtual-game-controller .button:hover { -fx-opacity: 0.85; }
 .virtual-game-controller .button:armed { -fx-background-color: #e4ebf4; -fx-text-fill: #111c2c; }
 .virtual-game-controller .controller-help { -fx-text-fill: #475467; -fx-font-size: 13px; }
+
+.virtual-game-controller .controller-mode-indicator { -fx-text-fill: #475467; -fx-font-size: 13px; }
+.virtual-game-controller .controller-mode-indicator:disabled { -fx-opacity: 1; }

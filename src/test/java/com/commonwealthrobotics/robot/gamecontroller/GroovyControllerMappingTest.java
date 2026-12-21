@@ -8,6 +8,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
+
+import com.commonwealthrobotics.robot.gamecontroller.ControllerMapping.Mode;
+import com.commonwealthrobotics.robot.gamecontroller.ControllerMapping.ModeStatus;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -152,6 +156,120 @@ class GroovyControllerMappingTest {
 				() -> GroovyControllerMapping.load(file, base, database));
 		assertEquals(1, error.getSuppressed().length);
 		verify(base).stopDrive();
+	}
+
+	@Test
+	void modeStatusIsAnImmutableValidatedValue() {
+		ModeStatus status = new ModeStatus(Mode.DRIVE, Optional.of("X"), Optional.of("Y"));
+		ModeStatus equal = new ModeStatus(Mode.DRIVE, Optional.of("X"), Optional.of("Y"));
+		assertEquals(status, equal);
+		assertEquals(status.hashCode(), equal.hashCode());
+		assertNotEquals(status, ModeStatus.UNAVAILABLE);
+		assertNotEquals(status, new ModeStatus(Mode.DRIVE, Optional.of("A"), Optional.of("Y")));
+		assertEquals(Mode.DRIVE, status.getMode());
+		assertEquals(Optional.of("X"), status.getDriveButton());
+		assertEquals(Optional.of("Y"), status.getPoseButton());
+		assertFalse(ModeStatus.UNAVAILABLE.getDriveButton().isPresent());
+		assertFalse(ModeStatus.UNAVAILABLE.getPoseButton().isPresent());
+		assertThrows(NullPointerException.class, () -> new ModeStatus(null, Optional.empty(), Optional.empty()));
+		assertThrows(NullPointerException.class, () -> new ModeStatus(Mode.DRIVE, null, Optional.empty()));
+		assertThrows(NullPointerException.class, () -> new ModeStatus(Mode.DRIVE, Optional.empty(), null));
+		for (String blank : new String[]{"", " ", "\t\n", "\u2003"}) {
+			assertThrows(IllegalArgumentException.class,
+					() -> new ModeStatus(Mode.POSE, Optional.of(blank), Optional.empty()));
+			assertThrows(IllegalArgumentException.class,
+					() -> new ModeStatus(Mode.POSE, Optional.empty(), Optional.of(blank)));
+		}
+		ControllerMapping legacy = new ControllerMapping() {
+			public void onEvent(String name, float value) {
+			}
+
+			public void run() {
+			}
+
+			public void reset() {
+			}
+
+			public boolean isMoving() {
+				return false;
+			}
+
+			public void close() {
+			}
+		};
+		assertEquals(ModeStatus.UNAVAILABLE, legacy.getModeStatus());
+	}
+
+	@Test
+	void legacyAndPrivateModeStateAreNotInferred() throws Exception {
+		for (String extension : new String[]{"", "private boolean walkMode = true",
+				"private String getControllerMode() { 'drive' }"}) {
+			try (ControllerMapping mapping = GroovyControllerMapping.load(script(withMode(extension)),
+					mock(MobileBase.class), database)) {
+				mapping.onEvent("x-mode", 1);
+				assertEquals(ModeStatus.UNAVAILABLE, mapping.getModeStatus());
+			}
+		}
+	}
+
+	@Test
+	void publicModeGettersArePolledPerInstanceAndClosedStatusIsUnavailable() throws Exception {
+		File file = script(withMode("public String getControllerMode() { value == 0 ? 'drive' : 'pose' }\n"
+				+ "public String getDriveModeButton() { 'X' }\npublic String getPoseModeButton() { 'Y' }"));
+		try (ControllerMapping first = GroovyControllerMapping.load(file, mock(MobileBase.class), database);
+				ControllerMapping second = GroovyControllerMapping.load(file, mock(MobileBase.class), database)) {
+			assertEquals(new ModeStatus(Mode.DRIVE, Optional.of("X"), Optional.of("Y")), first.getModeStatus());
+			first.onEvent("custom", 1);
+			assertEquals(Mode.POSE, first.getModeStatus().getMode());
+			assertEquals(Mode.DRIVE, second.getModeStatus().getMode());
+			first.reset();
+			assertEquals(Mode.DRIVE, first.getModeStatus().getMode());
+			first.close();
+			assertEquals(ModeStatus.UNAVAILABLE, first.getModeStatus());
+		}
+	}
+
+	@Test
+	void modeLabelsAreOptionalAndUnavailableIsAValidIdentifier() throws Exception {
+		for (String mode : new String[]{"drive", "pose", "unavailable"}) {
+			try (ControllerMapping mapping = GroovyControllerMapping.load(
+					script(withMode("public String getControllerMode() { '" + mode + "' }")), mock(MobileBase.class),
+					database)) {
+				assertEquals(Mode.valueOf(mode.toUpperCase(java.util.Locale.ROOT)), mapping.getModeStatus().getMode());
+				assertFalse(mapping.getModeStatus().getDriveButton().isPresent());
+				assertFalse(mapping.getModeStatus().getPoseButton().isPresent());
+			}
+		}
+	}
+
+	@Test
+	void invalidDeclaredModeAndButtonGettersRejectAndCleanCandidate() throws Exception {
+		for (String extension : new String[]{"def getControllerMode() { null }", "def getControllerMode() { true }",
+				"def getControllerMode() { 'DRIVE' }", "def getControllerMode() { 'walk' }",
+				"def getControllerMode() { ' drive ' }",
+				"def getControllerMode() { 'drive' }; def getDriveModeButton() { '' }",
+				"def getControllerMode() { 'pose' }; def getPoseModeButton() { '   ' }",
+				"def getControllerMode() { 'drive' }; def getDriveModeButton() { 1 }",
+				"def getControllerMode() { 'pose' }; def getPoseModeButton() { null }"}) {
+			MobileBase base = mock(MobileBase.class);
+			File file = script(withMode(extension));
+			assertThrows(IllegalArgumentException.class, () -> GroovyControllerMapping.load(file, base, database));
+			verify(base).stopDrive();
+		}
+	}
+
+	@Test
+	void getterBecomingInvalidAfterLoadFailsTheNextPoll() throws Exception {
+		try (ControllerMapping mapping = GroovyControllerMapping.load(
+				script(withMode("def getControllerMode() { value == 0 ? 'drive' : 123 }")), mock(MobileBase.class),
+				database)) {
+			mapping.onEvent("custom", 1);
+			assertThrows(IllegalArgumentException.class, mapping::getModeStatus);
+		}
+	}
+
+	private String withMode(String extension) {
+		return profile(1).replace("  def base; float value = 0", extension + "\n  def base; float value = 0");
 	}
 
 	private File script(String source) throws IOException {

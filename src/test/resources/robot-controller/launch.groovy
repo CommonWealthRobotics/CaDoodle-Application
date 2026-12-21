@@ -121,6 +121,18 @@ class KatapultControllerMapping implements IGameControlEvent, Runnable, AutoClos
 		moving = activeInput()
 	}
 
+	public synchronized String getControllerMode() {
+		return walkMode ? 'drive' : 'pose'
+	}
+
+	public String getDriveModeButton() {
+		return 'X'
+	}
+
+	public String getPoseModeButton() {
+		return 'Y'
+	}
+
 	public synchronized boolean isMoving() {
 		return moving
 	}

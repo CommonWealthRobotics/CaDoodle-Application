@@ -1,46 +1,70 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.RadioButton?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
 <?import javafx.scene.layout.Pane?>
 <?import javafx.scene.shape.Circle?>
 <?import javafx.scene.shape.SVGPath?>
-<Pane fx:id="root" xmlns:fx="http://javafx.com/fxml/1" minWidth="300" minHeight="212" prefWidth="300" prefHeight="212" styleClass="virtual-game-controller">
+<VBox fx:id="root" xmlns:fx="http://javafx.com/fxml/1" minWidth="300" prefWidth="300" prefHeight="310" styleClass="virtual-game-controller">
+    <fx:define>
+        <ToggleGroup fx:id="controllerModes" />
+    </fx:define>
     <children>
-        <Pane fx:id="controllerBody" managed="false" prefWidth="540" prefHeight="380" minWidth="540" minHeight="380" maxWidth="540" maxHeight="380">
+        <Pane fx:id="controllerSurface" minHeight="212" prefHeight="212" VBox.vgrow="ALWAYS">
             <children>
-                <SVGPath styleClass="controller-shell" mouseTransparent="true" content="M 112 66 C 73 66 52 92 40 139 L 17 284 C 10 326 36 348 64 334 L 151 310 Q 270 270 389 310 L 476 334 C 504 348 530 326 523 284 L 500 139 C 488 92 467 66 428 66 Z" />
-                <SVGPath styleClass="controller-inset" mouseTransparent="true" content="M 116 80 Q 270 100 424 80 C 468 80 486 118 479 164 Q 465 220 411 224 Q 270 205 129 224 C 75 220 61 164 61 144 Q 61 80 116 80 Z" />
-                <Button fx:id="lt" text="LT" accessibleText="Left trigger" layoutX="88" layoutY="25" prefWidth="72" prefHeight="30" styleClass="shoulder" />
-                <Button fx:id="rt" text="RT" accessibleText="Right trigger" layoutX="380" layoutY="25" prefWidth="72" prefHeight="30" styleClass="shoulder" />
-                <Button fx:id="lb" text="LB" accessibleText="Left bumper" layoutX="65" layoutY="59" prefWidth="108" prefHeight="28" styleClass="shoulder" />
-                <Button fx:id="rb" text="RB" accessibleText="Right bumper" layoutX="367" layoutY="59" prefWidth="108" prefHeight="28" styleClass="shoulder" />
-                <Pane fx:id="leftStick" layoutX="67" layoutY="101" prefWidth="112" prefHeight="112" pickOnBounds="false" accessibleText="Left joystick">
+                <Pane fx:id="controllerBody" managed="false" prefWidth="540" prefHeight="380" minWidth="540" minHeight="380" maxWidth="540" maxHeight="380">
                     <children>
-                        <Circle centerX="56" centerY="56" radius="54" styleClass="stick-rim" />
-                        <Circle centerX="56" centerY="56" radius="23" styleClass="stick-knob" mouseTransparent="true" />
+                        <SVGPath styleClass="controller-shell" mouseTransparent="true" content="M 112 66 C 73 66 52 92 40 139 L 17 284 C 10 326 36 348 64 334 L 151 310 Q 270 270 389 310 L 476 334 C 504 348 530 326 523 284 L 500 139 C 488 92 467 66 428 66 Z" />
+                        <SVGPath styleClass="controller-inset" mouseTransparent="true" content="M 116 80 Q 270 100 424 80 C 468 80 486 118 479 164 Q 465 220 411 224 Q 270 205 129 224 C 75 220 61 164 61 144 Q 61 80 116 80 Z" />
+                        <Button fx:id="lt" text="LT" accessibleText="Left trigger" layoutX="88" layoutY="25" prefWidth="72" prefHeight="30" styleClass="shoulder" />
+                        <Button fx:id="rt" text="RT" accessibleText="Right trigger" layoutX="380" layoutY="25" prefWidth="72" prefHeight="30" styleClass="shoulder" />
+                        <Button fx:id="lb" text="LB" accessibleText="Left bumper" layoutX="65" layoutY="59" prefWidth="108" prefHeight="28" styleClass="shoulder" />
+                        <Button fx:id="rb" text="RB" accessibleText="Right bumper" layoutX="367" layoutY="59" prefWidth="108" prefHeight="28" styleClass="shoulder" />
+                        <Pane fx:id="leftStick" layoutX="67" layoutY="101" prefWidth="112" prefHeight="112" pickOnBounds="false" accessibleText="Left joystick">
+                            <children>
+                                <Circle centerX="56" centerY="56" radius="54" styleClass="stick-rim" />
+                                <Circle centerX="56" centerY="56" radius="23" styleClass="stick-knob" mouseTransparent="true" />
+                            </children>
+                        </Pane>
+                        <Pane fx:id="rightStick" layoutX="309" layoutY="190" prefWidth="112" prefHeight="112" pickOnBounds="false" accessibleText="Right joystick">
+                            <children>
+                                <Circle centerX="56" centerY="56" radius="54" styleClass="stick-rim" />
+                                <Circle centerX="56" centerY="56" radius="23" styleClass="stick-knob" mouseTransparent="true" />
+                            </children>
+                        </Pane>
+                        <Circle centerX="181" centerY="246" radius="53" styleClass="pad-well" mouseTransparent="true" />
+                        <Button fx:id="up" text="▲" accessibleText="D-pad up" layoutX="164" layoutY="195" prefWidth="34" prefHeight="34" styleClass="direction" />
+                        <Button fx:id="down" text="▼" accessibleText="D-pad down" layoutX="164" layoutY="263" prefWidth="34" prefHeight="34" styleClass="direction" />
+                        <Button fx:id="left" text="◀" accessibleText="D-pad left" layoutX="130" layoutY="229" prefWidth="34" prefHeight="34" styleClass="direction" />
+                        <Button fx:id="right" text="▶" accessibleText="D-pad right" layoutX="198" layoutY="229" prefWidth="34" prefHeight="34" styleClass="direction" />
+                        <Circle centerX="181" centerY="246" radius="10" styleClass="pad-center" mouseTransparent="true" />
+                        <Circle centerX="420" centerY="151" radius="58" styleClass="pad-well" mouseTransparent="true" />
+                        <Button fx:id="y" text="Y" accessibleText="Y button" layoutX="402" layoutY="94" prefWidth="36" prefHeight="36" styleClass="face, face-y" />
+                        <Button fx:id="x" text="X" accessibleText="X button" layoutX="363" layoutY="133" prefWidth="36" prefHeight="36" styleClass="face, face-x" />
+                        <Button fx:id="b" text="B" accessibleText="B button" layoutX="441" layoutY="133" prefWidth="36" prefHeight="36" styleClass="face, face-b" />
+                        <Button fx:id="a" text="A" accessibleText="A button" layoutX="402" layoutY="172" prefWidth="36" prefHeight="36" styleClass="face, face-a" />
+                        <Button fx:id="select" text="SELECT" layoutX="203" layoutY="153" prefWidth="59" prefHeight="25" styleClass="menu-button" />
+                        <Button fx:id="start" text="START" layoutX="278" layoutY="153" prefWidth="59" prefHeight="25" styleClass="menu-button" />
                     </children>
                 </Pane>
-                <Pane fx:id="rightStick" layoutX="309" layoutY="190" prefWidth="112" prefHeight="112" pickOnBounds="false" accessibleText="Right joystick">
-                    <children>
-                        <Circle centerX="56" centerY="56" radius="54" styleClass="stick-rim" />
-                        <Circle centerX="56" centerY="56" radius="23" styleClass="stick-knob" mouseTransparent="true" />
-                    </children>
-                </Pane>
-                <Circle centerX="181" centerY="246" radius="53" styleClass="pad-well" mouseTransparent="true" />
-                <Button fx:id="up" text="▲" accessibleText="D-pad up" layoutX="164" layoutY="195" prefWidth="34" prefHeight="34" styleClass="direction" />
-                <Button fx:id="down" text="▼" accessibleText="D-pad down" layoutX="164" layoutY="263" prefWidth="34" prefHeight="34" styleClass="direction" />
-                <Button fx:id="left" text="◀" accessibleText="D-pad left" layoutX="130" layoutY="229" prefWidth="34" prefHeight="34" styleClass="direction" />
-                <Button fx:id="right" text="▶" accessibleText="D-pad right" layoutX="198" layoutY="229" prefWidth="34" prefHeight="34" styleClass="direction" />
-                <Circle centerX="181" centerY="246" radius="10" styleClass="pad-center" mouseTransparent="true" />
-                <Circle centerX="420" centerY="151" radius="58" styleClass="pad-well" mouseTransparent="true" />
-                <Button fx:id="y" text="Y" accessibleText="Y button" layoutX="402" layoutY="94" prefWidth="36" prefHeight="36" styleClass="face, face-y" />
-                <Button fx:id="x" text="X" accessibleText="X button" layoutX="363" layoutY="133" prefWidth="36" prefHeight="36" styleClass="face, face-x" />
-                <Button fx:id="b" text="B" accessibleText="B button" layoutX="441" layoutY="133" prefWidth="36" prefHeight="36" styleClass="face, face-b" />
-                <Button fx:id="a" text="A" accessibleText="A button" layoutX="402" layoutY="172" prefWidth="36" prefHeight="36" styleClass="face, face-a" />
-                <Button fx:id="select" text="SELECT" layoutX="203" layoutY="153" prefWidth="59" prefHeight="25" styleClass="menu-button" />
-                <Button fx:id="start" text="START" layoutX="278" layoutY="153" prefWidth="59" prefHeight="25" styleClass="menu-button" />
-                <Label text="Drag sticks · Hold buttons" layoutX="160" layoutY="350" prefWidth="220" alignment="CENTER" styleClass="controller-help" mouseTransparent="true" />
             </children>
         </Pane>
+        <VBox alignment="CENTER" spacing="6">
+            <padding><Insets top="6" right="12" bottom="10" left="12" /></padding>
+            <children>
+                <HBox alignment="CENTER" spacing="16">
+                    <children>
+                        <RadioButton fx:id="poseMode" text="%robot.controller.mode.pose" toggleGroup="$controllerModes" disable="true" focusTraversable="false" wrapText="true" minWidth="0" maxWidth="Infinity" HBox.hgrow="ALWAYS" styleClass="controller-mode-indicator" />
+                        <RadioButton fx:id="driveMode" text="%robot.controller.mode.drive" toggleGroup="$controllerModes" disable="true" focusTraversable="false" wrapText="true" minWidth="0" maxWidth="Infinity" HBox.hgrow="ALWAYS" styleClass="controller-mode-indicator" />
+                    </children>
+                </HBox>
+                <Label fx:id="modeInstructions" text="%robot.controller.mode.unavailable" wrapText="true" maxWidth="Infinity" alignment="CENTER" textAlignment="CENTER" styleClass="controller-help" />
+                <Label text="%robot.controller.inputHelp" wrapText="true" maxWidth="Infinity" alignment="CENTER" textAlignment="CENTER" styleClass="controller-help" mouseTransparent="true" />
+            </children>
+        </VBox>
     </children>
-</Pane>
+</VBox>

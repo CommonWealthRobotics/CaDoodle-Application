@@ -19,6 +19,9 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 	private Optional<ScheduledFuture<?>> task = Optional.empty();
 	private boolean closed;
 	private boolean moving;
+	private ControllerMapping.ModeStatus modeStatus = ControllerMapping.ModeStatus.UNAVAILABLE;
+	private Runnable modeListener = () -> {
+	};
 	private long binding;
 	private Runnable motionListener = () -> {
 	};
@@ -46,6 +49,15 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 	/** Called synchronously on transitions only; registration does not notify. */
 	public synchronized void setMotionListener(Runnable listener) {
 		motionListener = Objects.requireNonNull(listener, "listener");
+	}
+
+	public synchronized ControllerMapping.ModeStatus getModeStatus() {
+		return modeStatus;
+	}
+
+	/** Called synchronously on transitions only; registration does not notify. */
+	public synchronized void setModeListener(Runnable listener) {
+		modeListener = Objects.requireNonNull(listener, "listener");
 	}
 
 	public synchronized boolean isClosed() {
@@ -107,6 +119,12 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		} catch (Exception | AssertionError exception) {
 			Log.error(exception);
 		}
+		try {
+			if (generation == binding)
+				setModeStatus(ControllerMapping.ModeStatus.UNAVAILABLE);
+		} catch (Exception | AssertionError exception) {
+			Log.error(exception);
+		}
 	}
 
 	public synchronized void reset() {
@@ -151,6 +169,18 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		boolean active = profile.isMoving();
 		if (generation == binding)
 			setMoving(active);
+		if (generation != binding)
+			return;
+		ControllerMapping.ModeStatus status = profile.getModeStatus();
+		if (generation == binding)
+			setModeStatus(Objects.requireNonNull(status, "modeStatus"));
+	}
+
+	private void setModeStatus(ControllerMapping.ModeStatus status) {
+		if (!modeStatus.equals(status)) {
+			modeStatus = status;
+			modeListener.run();
+		}
 	}
 
 	private void setMoving(boolean active) {

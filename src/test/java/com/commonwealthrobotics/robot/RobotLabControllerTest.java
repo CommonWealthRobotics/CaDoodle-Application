@@ -56,6 +56,7 @@ import javafx.application.Platform;
 import javafx.scene.PerspectiveCamera;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.RadioButton;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.layout.GridPane;
@@ -702,6 +703,58 @@ class RobotLabControllerTest {
 			assertTrue(((MobileBaseJogController) field("baseJog").get(f.lab)).isMoving());
 			f.tick();
 			assertDrive(f.firstBase, .1);
+		});
+	}
+
+	@Test
+	void modeDisplayFollowsCommittedProfileStateResetAndDetach() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			f.select("first");
+			f.refresh();
+			RadioButton drive = (RadioButton) f.widget.getNode().lookup("#driveMode");
+			RadioButton pose = (RadioButton) f.widget.getNode().lookup("#poseMode");
+			assertTrue(drive.isSelected() && !pose.isSelected());
+			f.widget.setValue("y-mode", 1);
+			assertTrue(drive.isSelected(), "Requested mode is not committed until the profile tick");
+			f.tick();
+			assertTrue(pose.isSelected() && !drive.isSelected());
+			assertFalse(f.adapter.isMoving());
+			f.lab.onCancel();
+			assertTrue(drive.isSelected() && !pose.isSelected());
+			f.widget.setValue("y-mode", 1);
+			f.tick();
+			assertTrue(pose.isSelected());
+			f.scriptWatches.get(0).changed.run();
+			assertTrue(drive.isSelected() && !pose.isSelected(), "Reload must display the new profile's mode");
+			f.tabs.getSelectionModel().select(f.body);
+			assertTrue(!drive.isSelected() && !pose.isSelected());
+		});
+	}
+
+	@Test
+	void delayedModeNotificationReadsTheCurrentRobotBinding() throws Exception {
+		AtomicReference<Fixture> fixture = new AtomicReference<>();
+		onFx(() -> {
+			Fixture f = fixture();
+			fixture.set(f);
+			f.select("first");
+			f.refresh();
+			f.widget.setValue("y-mode", 1);
+			FutureTask<Void> tick = new FutureTask<>(() -> {
+				f.tick();
+				return null;
+			});
+			new Thread(tick).start();
+			tick.get(15, TimeUnit.SECONDS);
+			f.select("second");
+			f.refresh();
+		});
+		onFx(() -> {
+			Fixture f = fixture.get();
+			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
+			assertTrue(((RadioButton) f.widget.getNode().lookup("#driveMode")).isSelected());
+			assertFalse(((RadioButton) f.widget.getNode().lookup("#poseMode")).isSelected());
 		});
 	}
 

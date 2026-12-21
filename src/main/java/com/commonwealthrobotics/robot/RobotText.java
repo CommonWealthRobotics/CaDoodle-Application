@@ -11,14 +11,14 @@ import java.util.ResourceBundle;
 import com.commonwealthrobotics.ActiveProject;
 import com.neuronrobotics.bowlerstudio.creature.LimbType;
 
-final class RobotText {
+public final class RobotText {
 	private static final Map<String, String> CONTROLLER_TYPES = Collections.singletonMap("Micro:BIT ElecFreak",
 			"robot.controller.microbitElecfreak");
 
 	private RobotText() {
 	}
 
-	static ResourceBundle bundle() {
+	public static ResourceBundle bundle() {
 		Locale locale = ActiveProject.getCurrentLocale();
 		try {
 			return ResourceBundle.getBundle("lang.Messages", locale == null ? Locale.getDefault() : locale);

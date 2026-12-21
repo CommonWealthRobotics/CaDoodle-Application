@@ -89,6 +89,7 @@ public class RobotLab {
 		this.headTab = headTab;
 		this.advancedTab = advancedTab;
 		jogController = new FxmlJogWidget(this::onControllerEvent);
+		baseJog.setModeListener(this::onControllerMode);
 		controllerScript = scriptFactory.apply(baseJog);
 		session.addRobotBodyMoveListener(this::stopController);
 		session.addOperationStartListener(this::stopController);
@@ -284,6 +285,7 @@ public class RobotLab {
 
 	private synchronized void updateJogTarget() {
 		baseJog.setMotionListener(this::onJoystickMotion);
+		baseJog.setModeListener(this::onControllerMode);
 		Optional<MobileBase> target = selectedJogBase();
 		if (!target.isPresent()) {
 			controllerScript.deactivate();
@@ -333,7 +335,12 @@ public class RobotLab {
 	private MobileBaseJogController newJogController() {
 		MobileBaseJogController controller = jogFactory.get();
 		controller.setMotionListener(this::onJoystickMotion);
+		controller.setModeListener(this::onControllerMode);
 		return controller;
+	}
+
+	private void onControllerMode() {
+		BowlerStudio.runLater(() -> jogController.setModeStatus(baseJog.getModeStatus()));
 	}
 
 	private void onJoystickMotion() {

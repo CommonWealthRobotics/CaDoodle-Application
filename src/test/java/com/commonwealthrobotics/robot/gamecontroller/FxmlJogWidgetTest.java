@@ -8,6 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.ResourceBundle;
+import com.commonwealthrobotics.robot.RobotText;
+import com.commonwealthrobotics.robot.gamecontroller.ControllerMapping.Mode;
+import com.commonwealthrobotics.robot.gamecontroller.ControllerMapping.ModeStatus;
+import javafx.scene.control.RadioButton;
+import javafx.scene.control.Label;
 import java.util.UUID;
 import java.util.function.DoubleSupplier;
 
@@ -388,12 +395,13 @@ class FxmlJogWidgetTest {
 			assertTrue(FxmlJogWidget.class.getResource("FxmlJogWidget.fxml") != null);
 			java.net.URL css = FxmlJogWidget.class.getResource("/com/commonwealthrobotics/stylesheet.css");
 			assertTrue(css != null);
-			StackPane host = attach(324, 228);
+			StackPane host = attach(324, 340);
 			Pane root = (Pane) controller.getNode();
 			assertTrue(root.getStylesheets().isEmpty());
 			assertTrue(host.getStylesheets().contains(css.toExternalForm()));
 			Pane body = (Pane) root.lookup("#controllerBody");
-			assertEquals(0.6, body.getScaleX(), 0.00001);
+			Pane viewport = (Pane) root.lookup("#controllerSurface");
+			assertEquals(Math.min(viewport.getWidth() / 540, viewport.getHeight() / 380), body.getScaleX(), 0.00001);
 			assertEquals(body.getScaleX(), body.getScaleY(), 0.00001);
 			for (String id : Arrays.asList("leftStick", "rightStick")) {
 				Pane surface = stick(id);
@@ -405,6 +413,7 @@ class FxmlJogWidgetTest {
 				mouse(surface, MouseEvent.MOUSE_RELEASED, 3, 4);
 				assertStick(prefix, surface, 0, 0);
 			}
+			controller.setModeStatus(new ModeStatus(Mode.DRIVE, Optional.of("X"), Optional.of("Y")));
 			host.resize(540, 380);
 			host.layout();
 			javafx.scene.image.WritableImage image = host.snapshot(null, null);
@@ -505,6 +514,55 @@ class FxmlJogWidgetTest {
 		} finally {
 			java.nio.file.Files.deleteIfExists(theme);
 		}
+	}
+
+	@Test
+	void modeIndicatorsAreReadOnlyAndUseReportedModeAndButtons() throws Exception {
+		onFx(() -> {
+			attach(540, 430);
+			RadioButton pose = (RadioButton) controller.getNode().lookup("#poseMode");
+			RadioButton drive = (RadioButton) controller.getNode().lookup("#driveMode");
+			Label instructions = (Label) controller.getNode().lookup("#modeInstructions");
+			ResourceBundle bundle = RobotText.bundle();
+			assertTrue(pose.isVisible() && drive.isVisible());
+			assertTrue(pose.isDisabled() && drive.isDisabled());
+			assertTrue(!pose.isFocusTraversable() && !drive.isFocusTraversable());
+			assertTrue(!pose.isSelected() && !drive.isSelected());
+			assertEquals(bundle.getString("robot.controller.mode.pose"), pose.getText());
+			assertEquals(bundle.getString("robot.controller.mode.drive"), drive.getText());
+			assertEquals(bundle.getString("robot.controller.mode.unavailable"), instructions.getText());
+			List<String> events = new ArrayList<>();
+			controller.addListeners((name, value) -> events.add(name));
+
+			controller.setModeStatus(new ModeStatus(Mode.DRIVE, Optional.of("X"), Optional.of("Y")));
+			assertTrue(drive.isSelected() && !pose.isSelected());
+			assertTrue(instructions.getText().contains("X") && instructions.getText().contains("Y"));
+			pose.fire();
+			drive.fire();
+			assertTrue(drive.isSelected() && !pose.isSelected());
+			assertTrue(events.isEmpty());
+
+			controller.setModeStatus(new ModeStatus(Mode.POSE, Optional.of("LB"), Optional.of("RB")));
+			assertTrue(pose.isSelected() && !drive.isSelected());
+			assertTrue(instructions.getText().contains("LB") && instructions.getText().contains("RB"));
+			controller.reset();
+			assertTrue(pose.isSelected(), "Input reset must not infer a profile's mode");
+			assertTrue(events.isEmpty());
+			controller.setModeStatus(ModeStatus.UNAVAILABLE);
+			assertTrue(!pose.isSelected() && !drive.isSelected());
+			assertEquals(bundle.getString("robot.controller.mode.unavailable"), instructions.getText());
+		});
+	}
+
+	@Test
+	void knownModeWithoutButtonMetadataUsesLocalizedProfileInstructions() throws Exception {
+		onFx(() -> {
+			controller.setModeStatus(new ModeStatus(Mode.POSE, Optional.empty(), Optional.empty()));
+			Label instructions = (Label) controller.getNode().lookup("#modeInstructions");
+			assertEquals(RobotText.bundle().getString("robot.controller.mode.profileHint"), instructions.getText());
+			controller.setModeStatus(new ModeStatus(Mode.DRIVE, Optional.of("X"), Optional.empty()));
+			assertEquals(RobotText.bundle().getString("robot.controller.mode.profileHint"), instructions.getText());
+		});
 	}
 
 	private StackPane attach(double width, double height) {

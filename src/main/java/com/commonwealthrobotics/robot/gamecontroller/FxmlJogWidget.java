@@ -4,13 +4,18 @@ import com.neuronrobotics.bowlerstudio.creature.AbstractGameController;
 import com.neuronrobotics.bowlerstudio.creature.IGameControllerUpdateListener;
 import com.neuronrobotics.sdk.addons.gamepad.IGameControlEvent;
 import com.neuronrobotics.sdk.addons.gamepad.PersistantControllerMap;
+import com.commonwealthrobotics.robot.RobotText;
+import com.commonwealthrobotics.robot.gamecontroller.ControllerMapping.Mode;
+import com.commonwealthrobotics.robot.gamecontroller.ControllerMapping.ModeStatus;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.ResourceBundle;
 import javafx.beans.value.ChangeListener;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -18,6 +23,8 @@ import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.RadioButton;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.Pane;
 import javafx.scene.shape.Circle;
@@ -37,10 +44,19 @@ public final class FxmlJogWidget extends AbstractGameController {
 	@FXML
 	private Pane controllerBody;
 	@FXML
+	private Pane controllerSurface;
+	@FXML
+	private RadioButton poseMode;
+	@FXML
+	private RadioButton driveMode;
+	@FXML
+	private Label modeInstructions;
+	@FXML
 	private Pane leftStick;
 	@FXML
 	private Pane rightStick;
 	private final String controllerName;
+	private final ResourceBundle resources;
 	private boolean resetting;
 	private final Map<String, Float> values = new LinkedHashMap<>();
 	private final List<IGameControlEvent> listeners = new ArrayList<>();
@@ -61,7 +77,8 @@ public final class FxmlJogWidget extends AbstractGameController {
 	public FxmlJogWidget(String controllerName, IGameControlEvent output) {
 		this.controllerName = Objects.requireNonNull(controllerName, "controllerName");
 		Objects.requireNonNull(output, "output");
-		FXMLLoader loader = new FXMLLoader(FxmlJogWidget.class.getResource("FxmlJogWidget.fxml"));
+		resources = RobotText.bundle();
+		FXMLLoader loader = new FXMLLoader(FxmlJogWidget.class.getResource("FxmlJogWidget.fxml"), resources);
 		loader.setController(this);
 		try {
 			loader.load();
@@ -83,8 +100,8 @@ public final class FxmlJogWidget extends AbstractGameController {
 		bindPair(loader, "up", "down", "arrow-up-down");
 		bindPair(loader, "left", "right", "arrow-left-right");
 		bindPair(loader, "lt", "rt", "analog-trig");
-		root.widthProperty().addListener(observable -> layout());
-		root.heightProperty().addListener(observable -> layout());
+		controllerSurface.widthProperty().addListener(observable -> layout());
+		controllerSurface.heightProperty().addListener(observable -> layout());
 		root.disabledProperty().addListener((observable, wasDisabled, disabled) -> {
 			if (disabled)
 				reset();
@@ -98,6 +115,22 @@ public final class FxmlJogWidget extends AbstractGameController {
 
 	public Node getNode() {
 		return root;
+	}
+
+	/** Displays profile state only; the indicators never produce controller input. */
+	public void setModeStatus(ModeStatus status) {
+		Objects.requireNonNull(status, "status");
+		poseMode.setSelected(status.getMode() == Mode.POSE);
+		driveMode.setSelected(status.getMode() == Mode.DRIVE);
+		if (status.getMode() == Mode.UNAVAILABLE) {
+			modeInstructions.setText(resources.getString("robot.controller.mode.unavailable"));
+		} else if (status.getDriveButton().isPresent() && status.getPoseButton().isPresent()) {
+			modeInstructions
+					.setText(new MessageFormat(resources.getString("robot.controller.mode.hint"), resources.getLocale())
+							.format(new Object[]{status.getDriveButton().get(), status.getPoseButton().get()}));
+		} else {
+			modeInstructions.setText(resources.getString("robot.controller.mode.profileHint"));
+		}
 	}
 
 	/** Release held controls when the host tab or drawer is hidden. */
@@ -132,10 +165,10 @@ public final class FxmlJogWidget extends AbstractGameController {
 	}
 
 	private void layout() {
-		double scale = Math.min(root.getWidth() / 540, root.getHeight() / 380);
+		double scale = Math.min(controllerSurface.getWidth() / 540, controllerSurface.getHeight() / 380);
 		controllerBody.setScaleX(scale);
 		controllerBody.setScaleY(scale);
-		controllerBody.relocate((root.getWidth() - 540) / 2, (root.getHeight() - 380) / 2);
+		controllerBody.relocate((controllerSurface.getWidth() - 540) / 2, (controllerSurface.getHeight() - 380) / 2);
 	}
 
 	private void watchScene(Scene oldScene, Scene newScene) {

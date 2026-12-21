@@ -74,6 +74,7 @@ class RobotControllerScriptSessionTest {
 			if (invalid)
 				throw new IllegalArgumentException("Invalid mapping");
 			ControllerMapping mapping = mock(ControllerMapping.class);
+			when(mapping.getModeStatus()).thenReturn(ControllerMapping.ModeStatus.UNAVAILABLE);
 			mappings.add(mapping);
 			loadAction.run();
 			return mapping;
