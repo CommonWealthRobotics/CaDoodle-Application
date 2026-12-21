@@ -193,9 +193,12 @@ public class LimbControlManager {
 			throw new RuntimeException("Limb has no parts");
 		selectedCSG = session.selectedSnapshot();
 		mod = new ModifyLimb().setLimb(limb).setNames(session.selectedSnapshot());
+		long controlsRevision = session.editingControlsRevision();
 		// The handle visibility/transform changes below touch the scene graph, so run
 		// them on the UI thread (mirrors hide()). Model setup above stays on this thread.
 		BowlerStudio.runLater(() -> {
+			if (controlsRevision != session.editingControlsRevision())
+				return;
 			if (session.isEditingControlsSuppressed()) {
 				hideEditingControls();
 				return;
@@ -218,7 +221,10 @@ public class LimbControlManager {
 	public void hide() {
 		if (session.isLimbMoveActive())
 			session.finishLimbMove();
+		long controlsRevision = session.editingControlsRevision();
 		BowlerStudio.runLater(() -> {
+			if (controlsRevision != session.editingControlsRevision())
+				return;
 			baseManipulator.hide();
 			tipManipulator.hide();
 			rotationManager.hide();

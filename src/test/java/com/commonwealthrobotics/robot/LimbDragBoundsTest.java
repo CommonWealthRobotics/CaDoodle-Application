@@ -136,6 +136,27 @@ class LimbDragBoundsTest {
 		});
 	}
 
+	@Test
+	void aLimbShowQueuedBeforeJoystickMotionCannotReappearAfterMotionStops() throws Exception {
+		java.util.concurrent.atomic.AtomicReference<Fixture> fixture = new java.util.concurrent.atomic.AtomicReference<>();
+		onFx(() -> {
+			Fixture f = new Fixture();
+			fixture.set(f);
+			java.util.concurrent.atomic.AtomicLong revision = new java.util.concurrent.atomic.AtomicLong();
+			when(f.session.editingControlsRevision()).thenAnswer(call -> revision.get());
+			when(f.session.getBounds(f.limb)).thenReturn(new eu.mihosoft.vrl.v3d.Cube(10).toCSG().getBounds());
+			FutureTask<Void> show = new FutureTask<>(() -> {
+				f.manager.show(f.limb);
+				return null;
+			});
+			new Thread(show).start();
+			show.get(15, TimeUnit.SECONDS);
+			revision.addAndGet(2);
+			f.manager.hideEditingControls();
+		});
+		onFx(() -> assertTrue(fixture.get().manager.handles.stream().noneMatch(javafx.scene.Node::isVisible)));
+	}
+
 	private static final class Fixture {
 		final SelectionSession session = mock(SelectionSession.class);
 		final ActiveProject project = mock(ActiveProject.class);

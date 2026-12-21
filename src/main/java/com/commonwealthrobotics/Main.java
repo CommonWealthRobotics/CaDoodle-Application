@@ -266,7 +266,7 @@ public class Main extends Application {
 		SplashManager.renderSplashFrame(1, "Extract Examples...");
 		checkRendering();
 
-		// String currentVersionString = StudioBuildInfo.getVersion();
+		String currentVersionString = StudioBuildInfo.getVersion();
 		String bindir = System.getProperty("user.home") + delim() + "bin" + delim() + "CaDoodle-ApplicationInstall"
 				+ delim();
 		String myVersionFileString = bindir + "currentversion.txt";
@@ -280,7 +280,7 @@ public class Main extends Application {
 				String currentVersionDir = bindir + myVersionString + delim();
 				String zipGitCache = currentVersionDir + "gitcache.zip";
 				File file2 = new File(zipGitCache);
-				if (file2.exists()) {
+				if (file2.exists() && !currentVersionString.contentEquals("source")) {
 					Log.debug("Git Cache zip exists " + zipGitCache);
 					File workingDir = ScriptingEngine.getWorkspace();
 					String cachedir = "gitcache";

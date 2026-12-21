@@ -864,8 +864,9 @@ public class ControlSprites {
 			return;
 		}
 
+		long controlsRevision = session.editingControlsRevision();
 		BowlerStudio.runLater(() -> {
-			if (suppressLimbBounds())
+			if (suppressLimbBounds() || controlsRevision != session.editingControlsRevision())
 				return;
 			if (getMode() == SpriteDisplayMode.Align) {
 				align.show();

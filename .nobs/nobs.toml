@@ -220,3 +220,21 @@ source = "/run/user/1000/.mutter-Xwaylandauth.RLRD03"
 dest = "/run/user/1000/.mutter-Xwaylandauth.RLRD03"
 read_only = true
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult/launch.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult/launch.groovy"
+read_only = false
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult/tests/posePivot.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult/tests/posePivot.groovy"
+read_only = false
+enabled = true

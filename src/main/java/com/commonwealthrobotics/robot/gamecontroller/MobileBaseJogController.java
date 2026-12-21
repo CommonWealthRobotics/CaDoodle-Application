@@ -1,6 +1,5 @@
 package com.commonwealthrobotics.robot.gamecontroller;
 
-import java.util.HashMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -9,36 +8,20 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import com.neuronrobotics.sdk.addons.gamepad.IGameControlEvent;
-import com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics;
 import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
-import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
-import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import com.neuronrobotics.sdk.common.Log;
 
-/**
- * Physical gamepad mapping from OperationSmallKat/Katapult launch.groovy;
- * uses MobileBase drive/pose commands without its device discovery or script UI.
- *
- * @see <a href="https://github.com/OperationSmallKat/Katapult/blob/a9d6cda09000929d01a72483b6e1714de74ede97/launch.groovy#L71-L136">Physical controller profile</a>
- */
+/** Schedules a loaded controller profile without imposing motion policy. */
 public final class MobileBaseJogController implements IGameControlEvent, AutoCloseable {
-	private enum Mode {
-		WALK, POSE
-	}
 	private final ScheduledExecutorService executor;
 	private Optional<MobileBase> mobileBase = Optional.empty();
+	private Optional<ControllerMapping> mapping = Optional.empty();
 	private Optional<ScheduledFuture<?>> task = Optional.empty();
-	private Mode requestedMode = Mode.WALK;
-	private Mode mode = Mode.WALK;
-	private boolean capturePose;
 	private boolean closed;
 	private boolean moving;
+	private long binding;
 	private Runnable motionListener = () -> {
 	};
-	private long binding;
-	private double forward, strafe, turn, pitch;
-	private TransformNR poseOrigin = new TransformNR();
-	private HashMap<DHParameterKinematics, TransformNR> tips = new HashMap<>();
 
 	public MobileBaseJogController() {
 		this(Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -56,7 +39,6 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		return mobileBase;
 	}
 
-	/** Includes pending neutral input until its final drive tick completes. */
 	public synchronized boolean isMoving() {
 		return moving;
 	}
@@ -66,143 +48,140 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		motionListener = Objects.requireNonNull(listener, "listener");
 	}
 
-	private void setMoving(boolean active) {
-		if (moving == active)
-			return;
-		moving = active;
-		motionListener.run();
-	}
-
-	private boolean hasActiveInput() {
-		return Math.abs(forward) > .001 || Math.abs(strafe) > .001 || Math.abs(turn) > .001 || Math.abs(pitch) > .001;
-	}
-
-	/** Changing targets clears held controls; binding never connects hardware. */
-	public synchronized void setMobileBase(Optional<MobileBase> target) {
-		Objects.requireNonNull(target, "target");
-		if (closed && target.isPresent())
-			throw new IllegalStateException("Controller is closed");
-		if (mobileBase.equals(target))
-			return;
-		long generation = ++binding;
-		task.ifPresent(scheduled -> scheduled.cancel(false));
-		task = Optional.empty();
-		Optional<MobileBase> previous = mobileBase;
-		mobileBase = Optional.empty();
-		try {
-			previous.ifPresent(MobileBase::stopDrive);
-		} finally {
-			clearInput();
-		}
-		mobileBase = target;
-		target.ifPresent(base -> task = Optional
-				.of(executor.scheduleWithFixedDelay(() -> drive(base, generation), 30, 30, TimeUnit.MILLISECONDS)));
-	}
-
 	public synchronized boolean isClosed() {
 		return closed;
 	}
 
-	public synchronized void reset() {
+	/** Takes ownership of the candidate, including rejected or failed bindings. */
+	public synchronized void bind(MobileBase base, ControllerMapping candidate) {
+		Objects.requireNonNull(candidate, "candidate");
+		if (base == null || closed) {
+			closeMapping(candidate);
+			if (base == null)
+				throw new NullPointerException("base");
+			throw new IllegalStateException("Controller is closed");
+		}
+		if (mapping.isPresent() && mapping.get() == candidate) {
+			if (mobileBase.get() != base)
+				throw new IllegalArgumentException("Mapping already belongs to another base");
+			return;
+		}
+		long generation = binding + 1;
+		unbind();
+		// Cleanup callbacks can replace or close this binding reentrantly;
+		if (closed || binding != generation) {
+			closeMapping(candidate);
+			return;
+		}
+		mobileBase = Optional.of(base);
+		mapping = Optional.of(candidate);
 		try {
-			mobileBase.ifPresent(MobileBase::stopDrive);
-		} finally {
-			clearInput();
+			ScheduledFuture<?> scheduled = executor.scheduleWithFixedDelay(() -> tick(generation), 30, 30,
+					TimeUnit.MILLISECONDS);
+			if (binding == generation)
+				task = Optional.of(scheduled);
+			else
+				scheduled.cancel(false);
+			poll(candidate, generation);
+		} catch (Exception | AssertionError exception) {
+			failed(generation, exception);
 		}
 	}
 
-	private void clearInput() {
-		forward = strafe = turn = pitch = 0;
-		mode = requestedMode = Mode.WALK;
-		capturePose = false;
-		poseOrigin = new TransformNR();
-		tips = new HashMap<>();
-		setMoving(false);
-	}
-
-	@Override
-	public synchronized void onEvent(String name, float value) {
-		if (!mobileBase.isPresent())
-			return;
-		switch (name) {
-			case "r-joy-up-down" :
-				forward = -value;
-				break;
-			case "l-joy-left-right" :
-				strafe = -value;
-				break;
-			case "r-joy-left-right" :
-				turn = -value;
-				break;
-			case "l-joy-up-down" :
-				pitch = value;
-				break;
-			case "x-mode" :
-				if (value > 0) {
-					requestedMode = Mode.WALK;
-					capturePose = false;
-				}
-				break;
-			case "y-mode" :
-				if (value > 0) {
-					requestedMode = Mode.POSE;
-					capturePose = true;
-				}
-				break;
-			default :
-				break;
-		}
-		if (hasActiveInput())
-			setMoving(true);
-	}
-
-	private synchronized void drive(MobileBase base, long generation) {
-		// A cancelled task must never deliver its input to a replacement robot;
-		if (generation != binding || !mobileBase.isPresent() || mobileBase.get() != base)
-			return;
+	public synchronized void unbind() {
+		long generation = ++binding;
+		Optional<ControllerMapping> previous = mapping;
+		Optional<ScheduledFuture<?>> previousTask = task;
+		mapping = Optional.empty();
+		mobileBase = Optional.empty();
+		task = Optional.empty();
 		try {
-			if (!base.isAvailable()) {
-				setMobileBase(Optional.empty());
-				return;
-			}
-			if (mode != requestedMode && requestedMode == Mode.POSE)
-				base.stopDrive();
-			if (capturePose) {
-				tips = new HashMap<>();
-				for (DHParameterKinematics leg : base.getLegs())
-					tips.put(leg, leg.getCurrentTaskSpaceTransform());
-				poseOrigin = base.getFiducialToGlobalTransform().copy();
-				capturePose = false;
-			}
-			if (mode == Mode.POSE && requestedMode == Mode.WALK)
-				pose(base, new TransformNR());
-			mode = requestedMode;
-			if (mode == Mode.POSE) {
-				pose(base, new TransformNR(0, -10 * turn, 10 * forward, new RotationNR(0, 10 * strafe, 5 * pitch)));
-			} else if (hasActiveInput()) {
-				base.DriveArc(new TransformNR(forward * .4, strafe * .2, 0, new RotationNR(0, turn * .2, 0)), .002);
-			}
-			// Release only after the final neutral pose has reached the robot;
+			previousTask.ifPresent(scheduled -> scheduled.cancel(false));
+		} catch (Exception | AssertionError exception) {
+			Log.error(exception);
+		}
+		previous.ifPresent(this::closeMapping);
+		try {
 			if (generation == binding)
-				setMoving(hasActiveInput());
-		} catch (Exception exception) {
-			setMobileBase(Optional.empty());
+				setMoving(false);
+		} catch (Exception | AssertionError exception) {
 			Log.error(exception);
 		}
 	}
 
-	private void pose(MobileBase base, TransformNR delta) throws Exception {
-		TransformNR around = base.getIMUFromCentroid();
-		// MobileBase.pose conjugates by the IMU frame; retain the placed body's origin;
-		base.pose(around.inverse().times(poseOrigin).times(around).times(delta), around, tips);
+	public synchronized void reset() {
+		invoke(ControllerMapping::reset);
+	}
+
+	@Override
+	public synchronized void onEvent(String name, float value) {
+		invoke(profile -> profile.onEvent(name, value));
+	}
+
+	private void invoke(java.util.function.Consumer<ControllerMapping> operation) {
+		if (!mapping.isPresent())
+			return;
+		long generation = binding;
+		ControllerMapping profile = mapping.get();
+		try {
+			operation.accept(profile);
+			poll(profile, generation);
+		} catch (Exception | AssertionError exception) {
+			failed(generation, exception);
+		}
+	}
+
+	private synchronized void tick(long generation) {
+		if (generation != binding || !mapping.isPresent())
+			return;
+		try {
+			if (!mobileBase.get().isAvailable()) {
+				unbind();
+				return;
+			}
+			invoke(ControllerMapping::run);
+		} catch (Exception | AssertionError exception) {
+			failed(generation, exception);
+		}
+	}
+
+	private void poll(ControllerMapping profile, long generation) {
+		if (generation != binding)
+			return;
+		boolean active = profile.isMoving();
+		if (generation == binding)
+			setMoving(active);
+	}
+
+	private void setMoving(boolean active) {
+		if (moving != active) {
+			moving = active;
+			motionListener.run();
+		}
+	}
+
+	private void failed(long generation, Throwable exception) {
+		if (generation == binding)
+			unbind();
+		Log.error(exception);
+	}
+
+	private void closeMapping(ControllerMapping profile) {
+		try {
+			profile.close();
+		} catch (Exception | AssertionError exception) {
+			Log.error(exception);
+		}
 	}
 
 	@Override
 	public synchronized void close() {
+		if (closed)
+			return;
+		closed = true;
 		try {
-			setMobileBase(Optional.empty());
+			unbind();
 		} finally {
-			closed = true;
 			executor.shutdown();
 		}
 	}

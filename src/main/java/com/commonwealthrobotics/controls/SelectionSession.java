@@ -3863,6 +3863,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		if (editingControlsVisibility.accepts(controlsRevision))
 			return true;
 		if (finalRefresh) {
+			// Finish the limb transaction even when joystick motion invalidates its queued layout;
 			BowlerStudio.runLater(() -> {
 				if (limbBounds.complete(limbRevision)) {
 					getControls().setMode(SpriteDisplayMode.Default);

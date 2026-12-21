@@ -3,6 +3,10 @@ package com.commonwealthrobotics.robot;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -20,8 +24,11 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -34,6 +41,8 @@ import com.commonwealthrobotics.controls.ControlSprites;
 import com.commonwealthrobotics.controls.SelectionSession;
 import com.commonwealthrobotics.robot.gamecontroller.FxmlJogWidget;
 import com.commonwealthrobotics.robot.gamecontroller.MobileBaseJogController;
+import com.commonwealthrobotics.robot.gamecontroller.RobotControllerScriptSession;
+import com.commonwealthrobotics.robot.gamecontroller.GroovyControllerMapping;
 import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
@@ -55,6 +64,25 @@ import javafx.scene.layout.VBox;
 
 class RobotLabControllerTest {
 	private static final String AXIS = "r-joy-up-down";
+	@TempDir
+	Path directory;
+	private final List<Fixture> fixtures = new ArrayList<>();
+
+	private Fixture fixture() throws Exception {
+		Fixture result = new Fixture();
+		fixtures.add(result);
+		return result;
+	}
+
+	@AfterEach
+	void closeMappings() throws Exception {
+		onFx(() -> {
+			for (Fixture fixture : fixtures) {
+				((RobotControllerScriptSession) field("controllerScript").get(fixture.lab)).close();
+				((MobileBaseJogController) field("baseJog").get(fixture.lab)).close();
+			}
+		});
+	}
 
 	@BeforeAll
 	static void startFx() {
@@ -66,7 +94,7 @@ class RobotLabControllerTest {
 	@Test
 	void bindsTheSelectedRobotsExactBaseRatherThanTheFirstRobot() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			assertSame(f.firstBuilder, f.robots.values().iterator().next());
 			f.select("second");
 			f.refresh();
@@ -86,7 +114,7 @@ class RobotLabControllerTest {
 	void selectionCallbackDetachesImmediatelyThenQueuesRefreshAndClearsHeldAxes() throws Exception {
 		AtomicReference<Fixture> fixture = new AtomicReference<>();
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			fixture.set(f);
 			f.select("first");
 			f.refresh();
@@ -130,7 +158,7 @@ class RobotLabControllerTest {
 			"disabled-widget", "disabled-parent", "hidden-widget", "unavailable", "missing-base"})
 	void inactiveContextsDetachAndRejectFurtherInput(String context) throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.select("first");
 			f.refresh();
 			f.widget.setValue(AXIS, 0.75f);
@@ -187,7 +215,7 @@ class RobotLabControllerTest {
 	@Test
 	void changedSelectionCannotUseThePreviouslyResolvedBuilder() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.select("first");
 			f.refresh();
 			f.select("second");
@@ -208,7 +236,7 @@ class RobotLabControllerTest {
 	@Test
 	void replacementBaseOnTheSameBuilderRequiresFreshBindingAndClearsHeldInput() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.select("first");
 			f.refresh();
 			f.widget.setValue(AXIS, 0.75f);
@@ -236,7 +264,7 @@ class RobotLabControllerTest {
 	@Test
 	void staleBackgroundCompletionCannotRebindAfterDrawerCloses() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.select("first");
 			f.refresh();
 			f.widget.setValue(AXIS, 0.75f);
@@ -261,7 +289,7 @@ class RobotLabControllerTest {
 	@Test
 	void selectionDuringPendingRefreshSchedulesAnotherWorker() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.select("first");
 			f.refresh();
 			f.widget.setValue(AXIS, 0.75f);
@@ -290,7 +318,7 @@ class RobotLabControllerTest {
 	@Test
 	void poseInputReachesSelectedBaseAndCancelClearsHeldModeAndAxes() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			HashMap<DHParameterKinematics, TransformNR> tips = new HashMap<>();
 			TransformNR imu = new TransformNR();
 			when(f.secondBase.getLegs()).thenReturn(new ArrayList<DHParameterKinematics>());
@@ -301,7 +329,7 @@ class RobotLabControllerTest {
 			f.widget.setValue("y-mode", 1);
 			f.tick();
 			ArgumentCaptor<TransformNR> pose = ArgumentCaptor.forClass(TransformNR.class);
-			verify(f.secondBase).pose(pose.capture(), same(imu), eq(tips));
+			verify(f.secondBase).pose(pose.capture(), any(TransformNR.class), eq(tips));
 			assertEquals(-5, pose.getValue().getZ(), 1e-6);
 			verify(f.secondBase).getLegs();
 			f.assertNoMotion(f.firstBase);
@@ -309,7 +337,7 @@ class RobotLabControllerTest {
 			assertEquals(0.0, f.widget.getValue(AXIS));
 			assertEquals(0.0, f.widget.getValue("y-mode"));
 			f.tick();
-			verify(f.secondBase, times(1)).pose(any(TransformNR.class), same(imu), eq(tips));
+			verify(f.secondBase, times(1)).pose(any(TransformNR.class), any(TransformNR.class), eq(tips));
 			verify(f.secondBase, never()).DriveArc(any(TransformNR.class), anyDouble());
 			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
 			f.widget.setValue(AXIS, -0.25f);
@@ -321,7 +349,7 @@ class RobotLabControllerTest {
 	@Test
 	void operationStartClosesHeldSenderBeforeOperationAndCancelledTicksCannotMove() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.select("first");
 			f.refresh();
 			f.widget.setValue(AXIS, 0.75f);
@@ -333,7 +361,7 @@ class RobotLabControllerTest {
 			assertEquals(Optional.empty(), f.adapter.getMobileBase());
 			verify(f.executor).shutdown();
 			verify(f.scheduled.get(0)).cancel(false);
-			verify(f.firstBase).stopDrive();
+			verify(f.firstBase, atLeastOnce()).stopDrive();
 			assertEquals(0.0, f.widget.getValue(AXIS));
 			when(f.file.isOperationRunning()).thenReturn(true);
 			f.tick();
@@ -349,7 +377,7 @@ class RobotLabControllerTest {
 	@Test
 	void runningFileOperationRejectsFreshInputAndDisplayRebinding() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.select("first");
 			f.refresh();
 			f.widget.setValue(AXIS, 0.75f);
@@ -371,7 +399,7 @@ class RobotLabControllerTest {
 	@Test
 	void freshInputAfterOperationCreatesNewSenderWithoutHeldAxesOrMode() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.select("second");
 			f.refresh();
 			f.widget.setValue(AXIS, 0.75f);
@@ -395,6 +423,9 @@ class RobotLabControllerTest {
 			assertEquals(Optional.of(f.secondBase), replacement.getMobileBase());
 			assertEquals(2, f.executors.size());
 			verify(f.executors.get(1), never()).shutdown();
+			assertFalse(replacement.isMoving());
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			f.widget.setValue(AXIS, -0.25f);
 			f.tick();
 			assertDrive(f.secondBase, 0.1);
 			verify(f.secondBase, never()).pose(any(TransformNR.class), any(TransformNR.class),
@@ -406,7 +437,7 @@ class RobotLabControllerTest {
 	@Test
 	void bodyDragStopsSenderAndPreventsRebindingWithoutDisconnectingOtherBase() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.select("first");
 			f.refresh();
 			f.widget.setValue(AXIS, 0.75f);
@@ -414,7 +445,7 @@ class RobotLabControllerTest {
 			assertTrue(f.adapter.isClosed());
 			verify(f.executor).shutdown();
 			verify(f.scheduled.get(0)).cancel(false);
-			verify(f.firstBase).stopDrive();
+			verify(f.firstBase, atLeastOnce()).stopDrive();
 			assertEquals(0.0, f.widget.getValue(AXIS));
 			when(f.session.isRobotBodyMoveActive()).thenReturn(true);
 			f.widget.setValue(AXIS, -0.5f);
@@ -435,7 +466,7 @@ class RobotLabControllerTest {
 	@Test
 	void joystickActivitySuppressesEditingUntilEveryHeldAxisHasStopped() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.trackEditingSuppression();
 			f.select("first");
 			f.refresh();
@@ -469,7 +500,7 @@ class RobotLabControllerTest {
 	@ValueSource(strings = {"selection", "cancel", "operation", "unavailable", "drive-error"})
 	void stoppingJoystickActivityRestoresEditingForTheCurrentSelection(String stop) throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.trackEditingSuppression();
 			f.select("first");
 			f.refresh();
@@ -517,7 +548,7 @@ class RobotLabControllerTest {
 	@ValueSource(strings = {"project", "lab"})
 	void stoppingAfterClosureHidesControlsInsteadOfRestoringTheBuilder(String closed) throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.trackEditingSuppression();
 			f.select("first");
 			f.refresh();
@@ -539,7 +570,7 @@ class RobotLabControllerTest {
 	@Test
 	void recreatedControllerReportsBothActivityTransitions() throws Exception {
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			f.trackEditingSuppression();
 			f.select("second");
 			f.refresh();
@@ -552,6 +583,9 @@ class RobotLabControllerTest {
 			f.widget.setValue(AXIS, -0.25f);
 			MobileBaseJogController replacement = (MobileBaseJogController) field("baseJog").get(f.lab);
 			assertNotSame(f.adapter, replacement);
+			assertFalse(replacement.isMoving());
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			f.widget.setValue(AXIS, -0.25f);
 			assertTrue(replacement.isMoving());
 			assertTrue(f.editingSuppressed);
 			assertEquals(Collections.singletonList(true), f.suppressionRequests);
@@ -569,7 +603,7 @@ class RobotLabControllerTest {
 	void delayedOldControllerStopCannotUnsuppressANewerMovingController() throws Exception {
 		AtomicReference<Fixture> fixture = new AtomicReference<>();
 		onFx(() -> {
-			Fixture f = new Fixture();
+			Fixture f = fixture();
 			fixture.set(f);
 			f.trackEditingSuppression();
 			f.select("first");
@@ -586,6 +620,9 @@ class RobotLabControllerTest {
 			f.widget.setValue(AXIS, -0.25f);
 			MobileBaseJogController replacement = (MobileBaseJogController) field("baseJog").get(f.lab);
 			assertNotSame(f.adapter, replacement);
+			assertFalse(replacement.isMoving());
+			assertEquals(0.0, f.widget.getValue(AXIS));
+			f.widget.setValue(AXIS, -0.25f);
 			assertTrue(replacement.isMoving());
 			f.suppressionRequests.clear();
 			reset(f.lab.getManager());
@@ -600,6 +637,74 @@ class RobotLabControllerTest {
 		});
 	}
 
+	@Test
+	void projectScriptEditsChangeTheMappingResetHeldInputAndWatchOnlyTheActiveTab() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			File local = directory.resolve("first-launch.groovy").toFile();
+			Files.copy(new File("src/test/resources/robot-controller/launch.groovy").toPath(), local.toPath());
+			when(f.firstBuilder.getControllerScript(f.file)).thenReturn(local);
+			f.select("first");
+			f.refresh();
+			assertEquals(local, f.scriptWatches.get(0).file);
+			f.widget.setValue(AXIS, .5f);
+			f.tick();
+			assertDrive(f.firstBase, -.2);
+			String script = new String(Files.readAllBytes(local.toPath()), StandardCharsets.UTF_8);
+			Files.write(local.toPath(),
+					script.replace("forward * 0.4", "forward * 0.8").getBytes(StandardCharsets.UTF_8));
+			f.scriptWatches.get(0).changed.run();
+			assertEquals(0, f.widget.getValue(AXIS));
+			assertFalse(f.adapter.isMoving());
+			f.tick();
+			verify(f.firstBase, times(1)).DriveArc(any(TransformNR.class), anyDouble());
+			f.widget.setValue(AXIS, .5f);
+			f.tick();
+			ArgumentCaptor<TransformNR> commands = ArgumentCaptor.forClass(TransformNR.class);
+			verify(f.firstBase, times(2)).DriveArc(commands.capture(), anyDouble());
+			assertEquals(-.4, commands.getValue().getX(), 1e-8);
+			verify(f.firstBuilder).getControllerScript(f.file);
+			f.tabs.getSelectionModel().select(f.body);
+			assertTrue(f.scriptWatches.get(0).closed);
+			assertFalse(f.adapter.getMobileBase().isPresent());
+			f.scriptWatches.get(0).changed.run();
+			assertEquals(1, f.scriptWatches.size());
+			f.tabs.getSelectionModel().select(f.advanced);
+			assertEquals(2, f.scriptWatches.size());
+			assertFalse(f.scriptWatches.get(1).closed);
+			f.lab.setRobotLabOpenState(false);
+			assertTrue(f.scriptWatches.get(1).closed);
+		});
+	}
+
+	@Test
+	void queuedOperationStopCannotResetInputForAReplacementController() throws Exception {
+		AtomicReference<Fixture> fixture = new AtomicReference<>();
+		onFx(() -> {
+			Fixture f = fixture();
+			fixture.set(f);
+			f.select("first");
+			f.refresh();
+			f.widget.setValue(AXIS, .5f);
+			FutureTask<Void> stop = new FutureTask<>(() -> {
+				f.operationStarted.get().run();
+				return null;
+			});
+			new Thread(stop).start();
+			stop.get(15, TimeUnit.SECONDS);
+			f.widget.setValue(AXIS, -.25f);
+			f.widget.setValue(AXIS, -.25f);
+			assertTrue(((MobileBaseJogController) field("baseJog").get(f.lab)).isMoving());
+		});
+		onFx(() -> {
+			Fixture f = fixture.get();
+			assertEquals(-.25, f.widget.getValue(AXIS), 1e-8);
+			assertTrue(((MobileBaseJogController) field("baseJog").get(f.lab)).isMoving());
+			f.tick();
+			assertDrive(f.firstBase, .1);
+		});
+	}
+
 	private static final class Fixture {
 		final SelectionSession session = mock(SelectionSession.class);
 		final ActiveProject project = mock(ActiveProject.class);
@@ -607,6 +712,7 @@ class RobotLabControllerTest {
 		final List<Boolean> suppressionRequests = new ArrayList<>();
 		final ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
 		final List<ScheduledExecutorService> executors = new ArrayList<>();
+		final List<ScriptWatch> scriptWatches = new ArrayList<>();
 		final CaDoodleFile file = mock(CaDoodleFile.class);
 		final List<Runnable> ticks = new ArrayList<>();
 		final List<ScheduledFuture<?>> scheduled = new ArrayList<>();
@@ -632,6 +738,11 @@ class RobotLabControllerTest {
 			when(project.get()).thenReturn(file);
 			when(project.isOpen()).thenReturn(true);
 			when(file.isInitialized()).thenReturn(true);
+			when(file.getSelf()).thenReturn(new File("temp/robot-lab-controller.doodle").getAbsoluteFile());
+			when(file.getCsgDBinstance()).thenReturn(new CaDoodleFile().getCsgDBinstance());
+			File source = new File("src/test/resources/robot-controller/launch.groovy").getAbsoluteFile();
+			when(firstBuilder.getControllerScript(file)).thenReturn(source);
+			when(secondBuilder.getControllerScript(file)).thenReturn(source);
 			when(file.getRobots()).thenReturn(robots);
 			robots.put("first", firstBuilder);
 			robots.put("second", secondBuilder);
@@ -643,6 +754,12 @@ class RobotLabControllerTest {
 			when(secondBase.isAvailable()).thenReturn(true);
 			when(firstBase.getFiducialToGlobalTransform()).thenReturn(new TransformNR());
 			when(secondBase.getFiducialToGlobalTransform()).thenReturn(new TransformNR());
+			for (MobileBase base : new MobileBase[]{firstBase, secondBase}) {
+				when(base.getRobotToFiducialTransform()).thenReturn(new TransformNR());
+				when(base.getIMUFromCentroid()).thenReturn(new TransformNR());
+				when(base.getAllDHChains()).thenReturn(new ArrayList<DHParameterKinematics>());
+				when(base.getLegs()).thenReturn(new ArrayList<DHParameterKinematics>());
+			}
 			when(session.isRobotLabOpen()).thenReturn(true);
 			when(session.selectedSnapshot()).thenReturn(Collections.singletonList("selected-shape"));
 			when(session.getSelectedCSG(any())).thenReturn(Collections.emptyList());
@@ -675,6 +792,9 @@ class RobotLabControllerTest {
 			assertEquals(1, queued.size(), "Constructor initialization must be captured, not executed");
 			((MobileBaseJogController) field("baseJog").get(lab)).close();
 			field("baseJog").set(lab, adapter);
+			field("scriptFactory").set(lab,
+					(Function<MobileBaseJogController, RobotControllerScriptSession>) this::scriptSession);
+			field("controllerScript").set(lab, scriptSession(adapter));
 			field("jogFactory").set(lab, (Supplier<MobileBaseJogController>) () -> {
 				try {
 					return newAdapter(mock(ScheduledExecutorService.class));
@@ -719,6 +839,16 @@ class RobotLabControllerTest {
 			assertEquals(Optional.of(base), current.getMobileBase());
 		}
 
+		private RobotControllerScriptSession scriptSession(MobileBaseJogController runtime) {
+			return new RobotControllerScriptSession(runtime, Runnable::run,
+					com.neuronrobotics.bowlerstudio.BowlerStudio::runLater, () -> lab.resetControllerInput(runtime),
+					GroovyControllerMapping::load, (source, changed) -> {
+						ScriptWatch watch = new ScriptWatch(source, changed);
+						scriptWatches.add(watch);
+						return watch;
+					});
+		}
+
 		private MobileBaseJogController newAdapter(ScheduledExecutorService senderExecutor)
 				throws ReflectiveOperationException {
 			executors.add(senderExecutor);
@@ -757,6 +887,22 @@ class RobotLabControllerTest {
 		void refresh() throws Exception {
 			invoke(lab, "searchForBuilder");
 			invoke(lab, "setupTabs");
+		}
+	}
+
+	private static final class ScriptWatch implements AutoCloseable {
+		final File file;
+		final Runnable changed;
+		boolean closed;
+
+		ScriptWatch(File file, Runnable changed) {
+			this.file = file;
+			this.changed = changed;
+		}
+
+		@Override
+		public void close() {
+			closed = true;
 		}
 	}
 
