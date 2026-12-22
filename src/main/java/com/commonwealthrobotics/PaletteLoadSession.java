@@ -21,11 +21,9 @@ final class PaletteLoadSession {
 	}
 
 	synchronized Load start(Runnable clear, Work work) {
-		if (current != null)
-			current.worker.interrupt();
 		Load load = new Load();
 		current = load;
-		load.worker = new Thread(() -> {
+		Thread worker = new Thread(() -> {
 			try (SplashManager.SilentScope ignored = SplashManager.suppressForCurrentThread()) {
 				try {
 					if (load.isCurrent())
@@ -38,15 +36,13 @@ final class PaletteLoadSession {
 				}
 			}
 		}, "palette-load");
-		load.worker.setDaemon(true);
+		worker.setDaemon(true);
 		load.publish(clear);
-		load.worker.start();
+		worker.start();
 		return load;
 	}
 
 	final class Load {
-		private Thread worker;
-
 		boolean isCurrent() {
 			synchronized (PaletteLoadSession.this) {
 				return current == this;

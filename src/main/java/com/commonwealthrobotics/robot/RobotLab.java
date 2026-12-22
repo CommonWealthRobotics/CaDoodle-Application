@@ -424,14 +424,18 @@ public class RobotLab {
 
 	private void onJoystickMotion() {
 		MobileBaseJogController controller = baseJog;
-		CaDoodleFile file = ap.get();
 		MobileBaseBuilder selected = builder;
-		java.util.function.BooleanSupplier current = restoration.validity();
-		java.util.function.BooleanSupplier valid = () -> current.getAsBoolean() && canRestore(file)
-				&& builder == selected && baseJog == controller && restorationTarget.isPresent()
-				&& restorationTarget.equals(controller.getMobileBase()) && !controller.isClosed();
-		restoration.motion(controller.isMoving(), valid,
-				() -> restoreBuilders(file, java.util.Collections.singletonList(selected), controller, true, valid));
+		if (ap.isOpen() && selected != null) {
+			CaDoodleFile file = ap.get();
+			java.util.function.BooleanSupplier current = restoration.validity();
+			java.util.function.BooleanSupplier valid = () -> current.getAsBoolean() && canRestore(file)
+					&& builder == selected && baseJog == controller && restorationTarget.isPresent()
+					&& restorationTarget.equals(controller.getMobileBase()) && !controller.isClosed();
+			restoration.motion(controller.isMoving(), valid, () -> restoreBuilders(file,
+					java.util.Collections.singletonList(selected), controller, true, valid));
+		} else {
+			restoration.cancel();
+		}
 		BowlerStudio.runLater(() -> {
 			boolean moving = baseJog.isMoving();
 			if (session.setEditingControlsSuppressed(moving) && !moving) {

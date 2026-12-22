@@ -198,7 +198,7 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		if (restoring)
 			return;
 		invoke(profile -> profile.onEvent(name, value));
-		if (moving)
+		if (moving || value != 0)
 			parked = false;
 	}
 

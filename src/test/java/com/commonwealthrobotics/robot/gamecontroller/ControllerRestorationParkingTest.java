@@ -43,10 +43,13 @@ class ControllerRestorationParkingTest {
 			verify(mapping, times(1)).run();
 			assertSame(base, controller.getMobileBase().get());
 			verify(mapping, never()).close();
+			controller.onEvent("y-mode", 1);
+			ticks.get(0).run();
+			verify(mapping, times(2)).run();
 			when(mapping.isMoving()).thenReturn(true);
 			controller.onEvent("axis", 1);
 			ticks.get(0).run();
-			verify(mapping, times(2)).run();
+			verify(mapping, times(3)).run();
 			assertFalse(controller.beginRestoration(true));
 			assertTrue(controller.beginRestoration(false));
 		} finally {

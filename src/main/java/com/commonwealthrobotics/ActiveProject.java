@@ -289,6 +289,8 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 
 	private Thread regenerateFrom(OperationExecution.Scope scope, CaDoodleFile file, CaDoodleOperation source)
 			throws FailedToApplyOperation {
+		if (source == null)
+			throw new FailedToApplyOperation("Regeneration requires a source operation");
 		Thread worker = file.regenerateFrom(source);
 		return scope.monitor(worker,
 				() -> OPERATIONS.render((int) (file.getPercentInitialized() * 100), " Re-Generating"));

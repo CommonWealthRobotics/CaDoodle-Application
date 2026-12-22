@@ -127,6 +127,27 @@ class OperationExecutionTest {
 	}
 
 	@Test
+	void aQueuedRequestDoesNotRestartTheSplashDelayForWorkAlreadyOverOneSecond() {
+		AtomicInteger leases = new AtomicInteger();
+		AtomicLong clock = new AtomicLong();
+		Display display = new Display();
+		OperationExecution execution = execution(leases, display, clock, Thread::join, Thread::start);
+		try (OperationExecution.Scope first = execution.begin()) {
+			clock.set(TimeUnit.SECONDS.toNanos(1) + 1);
+			try (OperationExecution.Scope second = execution.begin()) {
+				assertFalse(display.isOpeningPrevented());
+				execution.render(50, "ongoing work");
+				assertEquals(1, display.renders.get());
+				first.close();
+				assertFalse(display.isOpeningPrevented());
+				assertEquals(1, leases.get());
+			}
+		}
+		assertEquals(0, leases.get());
+		assertEquals(1, display.closes.get());
+	}
+
+	@Test
 	void fastFailedWorkerDoesNotWaitForSplashDeadline() throws Exception {
 		AtomicInteger leases = new AtomicInteger();
 		Display display = new Display();

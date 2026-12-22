@@ -101,7 +101,7 @@ class ActiveProjectOperationLockoutTest {
 		});
 		assertNull(project.regenerateFrom(operation));
 		assertFalse(MainController.isSuppressionMode());
-		when(file.regenerateFrom(operation)).thenThrow(new FailedToApplyOperation("regeneration rejected"));
+		doThrow(new FailedToApplyOperation("regeneration rejected")).when(file).regenerateFrom(operation);
 		assertThrows(FailedToApplyOperation.class, () -> project.regenerateFrom(operation));
 		assertFalse(MainController.isSuppressionMode());
 		when(file.getOperations()).thenReturn(new ArrayList<>(Collections.singletonList(operation)));
@@ -125,6 +125,16 @@ class ActiveProjectOperationLockoutTest {
 		worker.setUncaughtExceptionHandler((thread, failure) -> {
 		});
 		return worker;
+	}
+
+	@Test
+	void missingRegenerationSourceFailsBeforeEnteringTheNativeWaitLoop() throws Exception {
+		ActiveProject project = mock(ActiveProject.class, CALLS_REAL_METHODS);
+		CaDoodleFile file = mock(CaDoodleFile.class);
+		doReturn(file).when(project).get();
+		assertThrows(FailedToApplyOperation.class, () -> project.regenerateFrom(null));
+		assertFalse(MainController.isSuppressionMode());
+		verify(file, never()).regenerateFrom(any());
 	}
 
 	private static void join(Thread worker) throws InterruptedException {

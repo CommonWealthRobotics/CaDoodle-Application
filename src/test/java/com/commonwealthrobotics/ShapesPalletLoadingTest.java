@@ -24,18 +24,20 @@ import com.neuronrobotics.bowlerstudio.assets.ConfigurationDatabase;
 import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.TextField;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.VBox;
 
 class ShapesPalletLoadingTest extends JavaFxTest {
 	private static final String A = "palette-test-A";
 	private static final String B = "palette-test-B";
 
 	@Test
-	void newerCategoryPublishesWhileOldResourceIgnoresInterrupt() throws Exception {
+	void newerCategoryPublishesWhileOldResourceFinishesWithoutInterruption() throws Exception {
 		BlockedResource blocked = new BlockedResource();
 		List<String> calls = Collections.synchronizedList(new ArrayList<>());
 		AtomicBoolean workerSilent = new AtomicBoolean();
@@ -234,6 +236,9 @@ class ShapesPalletLoadingTest extends JavaFxTest {
 			ConfigurationDatabase.put("ShapesPallet", "selected", "BasicShapes");
 			CountDownLatch ready = new CountDownLatch(1);
 			palette = onFx(() -> {
+				VBox root = new VBox(combo, grid, search);
+				new Scene(root);
+				root.applyCss();
 				ShapesPallet result = new ShapesPallet(combo, grid, null, active, null, resources, catalogs);
 				combo.setOnAction(event -> result.onSetCategory());
 				combo.getItems().addListener((ListChangeListener<String>) change -> ready.countDown());
@@ -291,6 +296,7 @@ class ShapesPalletLoadingTest extends JavaFxTest {
 		final CountDownLatch started = new CountDownLatch(1);
 		final CountDownLatch release = new CountDownLatch(1);
 		final AtomicReference<Thread> worker = new AtomicReference<>();
+		final AtomicBoolean interrupted = new AtomicBoolean();
 
 		void awaitRelease() throws Exception {
 			worker.set(Thread.currentThread());
@@ -301,8 +307,9 @@ class ShapesPalletLoadingTest extends JavaFxTest {
 					if (!release.await(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS))
 						throw new IllegalStateException("Blocked test resource was not released");
 					return;
-				} catch (InterruptedException ignored) {
-					// Resource APIs may ignore cancellation; retain the bounded deadline
+				} catch (InterruptedException failure) {
+					interrupted.set(true);
+					throw failure;
 				}
 			}
 		}
@@ -313,6 +320,7 @@ class ShapesPalletLoadingTest extends JavaFxTest {
 			if (thread != null) {
 				thread.join(15000);
 				assertFalse(thread.isAlive(), "Canceled palette worker should finish");
+				assertFalse(interrupted.get(), "Switching palettes must not interrupt an in-flight resource");
 			}
 		}
 	}

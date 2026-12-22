@@ -40,6 +40,7 @@ final class OperationExecution {
 	private final Waiter waiter;
 	private final Starter starter;
 	private int active;
+	private long busySince;
 	private boolean ownsSplash;
 	private int rendering;
 	private boolean closing;
@@ -62,8 +63,15 @@ final class OperationExecution {
 		long received = clock.getAsLong();
 		Release lease = acquire.get();
 		try {
-			Release hold = feedback.preventOpening(() -> clock.getAsLong() - received <= DELAY_NANOS);
+			Release hold = feedback.preventOpening(() -> {
+				synchronized (OperationExecution.this) {
+					long start = active == 0 ? received : busySince;
+					return clock.getAsLong() - start <= DELAY_NANOS;
+				}
+			});
 			synchronized (this) {
+				if (active == 0)
+					busySince = received;
 				active++;
 			}
 			return new Scope(received, lease, hold);

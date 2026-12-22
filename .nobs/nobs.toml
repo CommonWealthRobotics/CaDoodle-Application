@@ -298,3 +298,15 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/"
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/*"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/*"
+read_only = false
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult"
+read_only = false
+enabled = true
