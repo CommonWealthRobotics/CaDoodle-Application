@@ -16,6 +16,9 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import javafx.scene.Node;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -99,6 +102,9 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	private ShapesPallet pallet;
 	private ActiveProject ap = new ActiveProject();
 	private SelectionBox selectionBox = null;
+	private final Map<Node, Boolean> physicsEditorVisibility = new IdentityHashMap<>();
+	@FXML
+	private Button newDoodle;
 	private RulerManager ruler = new RulerManager(ap);
 	private TimelineManager timelineManager = new TimelineManager(ap);
 	private CaDoodleOperation source;
@@ -1571,6 +1577,8 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 		});
 		// Handle drag over event
 		engine.setOnDragOver(event -> {
+			if (session.isPhysicsActive())
+				return;
 			if (!engine.isSubScene(event.getGestureSource()) && event.getDragboard().hasFiles()) {
 				event.acceptTransferModes(TransferMode.COPY);
 			}
@@ -1579,6 +1587,8 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 
 		// Handle drag dropped event
 		engine.setOnDragDropped(event -> {
+			if (session.isPhysicsActive())
+				return;
 			Dragboard db = event.getDragboard();
 			if (db.hasFiles()) {
 				List<File> files = db.getFiles();
@@ -1695,6 +1705,8 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	}
 
 	private void handleMovement(KeyEvent event) {
+		if (session.isPhysicsActive())
+			return;
 		double dist = 1;
 		if (event.isShiftDown())
 			dist = 3;
@@ -1748,9 +1760,30 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 			session.moveInCameraFrame(new TransformNR(x, y, z));
 	}
 
+	private void updatePhysicsEditorVisibility() {
+		if (session.isPhysicsActive()) {
+			heldKeys.clear();
+			for (Node editor : new Node[]{controlBar, buttonGrid, drawerArea, timelineHolder, componentTreeHolder,
+					AdvancedBooleanOpsMenuHolder, fileNameBox, newDoodle}) {
+				if (editor != null && !physicsEditorVisibility.containsKey(editor)) {
+					physicsEditorVisibility.put(editor, editor.isVisible());
+					editor.setVisible(false);
+				}
+			}
+		} else {
+			for (Map.Entry<Node, Boolean> entry : physicsEditorVisibility.entrySet())
+				entry.getKey().setVisible(entry.getValue());
+			physicsEditorVisibility.clear();
+		}
+	}
+
 	private void setupEngineControls() {
+		session.addPhysicsModeListener(this::updatePhysicsEditorVisibility);
+
 
 		selectionBox.setPressEvent(event -> {
+			if (session.isPhysicsActive())
+				return;
 			resetArmed = true;
 			timeOfClick = System.currentTimeMillis();
 			// A press that reaches the selection plane is a background click: the plane
@@ -1772,258 +1805,280 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 		engine.addKeyFilter(KeyEvent.KEY_RELEASED, event -> {
 			heldKeys.remove(event.getCode());
 		});
-		engine.addKeyFilter(KeyEvent.KEY_PRESSED, event -> {
-			if (session.isFocused() || robotLab.isFocused()) {
-				return;
+		engine.addKeyFilter(KeyEvent.KEY_PRESSED, this::handleEditorKeyPressed);
+		engine.addKeyFilter(KeyEvent.KEY_TYPED, this::handleEditorKeyTyped);
+	}
+
+	void handleEditorKeyPressed(KeyEvent event) {
+		if (session.isPhysicsActive())
+			return;
+		if (session.isFocused() || robotLab.isFocused()) {
+			return;
+		}
+		heldKeys.add(event.getCode());
+		if (event.getCode() == KeyCode.ESCAPE) {
+			session.workplane.cancel();
+			BowlerStudio.runLater(() -> {
+				if (session.isPhysicsActive())
+					return;
+				session.setKeyBindingFocus();
+				robotLab.onCancel();
+				onChange(engine.getFlyingCamera());
+			});
+			return;
+		}
+		if (SplashManager.isVisibleSplash() || ap.get().isOperationRunning()) {
+			event.consume();
+			Log.error("Rejecting keypress " + event + " spash: " + SplashManager.isVisibleSplash()
+					+ " operation running status " + ap.get().isOperationRunning());
+			return;
+		}
+		if (session.workplane.isActive()) {
+			event.consume();
+			return;
+		}
+
+		if (ap.get().isOperationRunning())
+			return;
+		if ((event.getCode() == KeyCode.UP) || (event.getCode() == KeyCode.DOWN) || (event.getCode() == KeyCode.LEFT)
+				|| (event.getCode() == KeyCode.RIGHT) || (event.getCode() == KeyCode.TAB)) {
+			switch (event.getCode()) {
+				case UP :
+				case DOWN :
+				case LEFT :
+				case RIGHT :
+					handleMovement(event);
+				default :
+					break;
 			}
-			heldKeys.add(event.getCode());
-			if (event.getCode() == KeyCode.ESCAPE) {
-				session.workplane.cancel();
-				BowlerStudio.runLater(() -> {
-					session.setKeyBindingFocus();
-					robotLab.onCancel();
-					onChange(engine.getFlyingCamera());
-				});
-				return;
-			}
-			if (SplashManager.isVisibleSplash() || ap.get().isOperationRunning()) {
-				event.consume();
-				Log.error("Rejecting keypress " + event + " spash: " + SplashManager.isVisibleSplash()
-						+ " operation running status " + ap.get().isOperationRunning());
-				return;
-			}
+			// com.neuronrobotics.sdk.common.Log.error("Arrows " + event.getCode());
+			// Consume the event to prevent default focus traversal
+			event.consume();
+		}
+		if ((event.getCode() == KeyCode.BACK_SPACE) || (event.getCode() == KeyCode.DELETE)) {
+			session.onDelete();
+			// Handle the backspace or delete key press
+			event.consume(); // Prevents the event from being processed further
+		}
+	}
+
+	void handleEditorKeyTyped(KeyEvent event) {
+		if (session.isPhysicsActive())
+			return;
+		if (session.isFocused() || robotLab.isFocused()) {
+			return;
+		}
+		if (!Manipulation.isControlOrCommandPressed(event) && "l".equalsIgnoreCase(event.getCharacter())) {
+			session.onAlign();
+			event.consume();
+			return;
+		}
+
+		if (event.getCode() != KeyCode.ESCAPE) {
 			if (session.workplane.isActive()) {
 				event.consume();
 				return;
 			}
+		}
+		if (SplashManager.isVisibleSplash() || ap.get().isOperationRunning()) {
+			event.consume();
+			Log.error("Rejecting keypress " + event + " spash: " + SplashManager.isVisibleSplash()
+					+ " operation running status " + ap.get().isOperationRunning());
+			return;
+		}
 
-			if (ap.get().isOperationRunning())
-				return;
-			if ((event.getCode() == KeyCode.UP) || (event.getCode() == KeyCode.DOWN)
-					|| (event.getCode() == KeyCode.LEFT) || (event.getCode() == KeyCode.RIGHT)
-					|| (event.getCode() == KeyCode.TAB)) {
-				switch (event.getCode()) {
-					case UP :
-					case DOWN :
-					case LEFT :
-					case RIGHT :
-						handleMovement(event);
-					default :
-						break;
-				}
-				// com.neuronrobotics.sdk.common.Log.error("Arrows " + event.getCode());
-				// Consume the event to prevent default focus traversal
-				event.consume();
-			}
-			if ((event.getCode() == KeyCode.BACK_SPACE) || (event.getCode() == KeyCode.DELETE)) {
-				session.onDelete();
-				// Handle the backspace or delete key press
-				event.consume(); // Prevents the event from being processed further
-			}
-		});
-		engine.addKeyFilter(KeyEvent.KEY_TYPED, event -> {
-			if (session.isFocused() || robotLab.isFocused()) {
-				return;
-			}
-			if (!Manipulation.isControlOrCommandPressed(event) && "l".equalsIgnoreCase(event.getCharacter())) {
-				session.onAlign();
-				event.consume();
-				return;
-			}
+		String character = event.getCharacter();
+		if (character.isEmpty())
+			return;
 
-			if (event.getCode() != KeyCode.ESCAPE) {
-				if (session.workplane.isActive()) {
-					event.consume();
-					return;
-				}
-			}
-			if (SplashManager.isVisibleSplash() || ap.get().isOperationRunning()) {
-				event.consume();
-				Log.error("Rejecting keypress " + event + " spash: " + SplashManager.isVisibleSplash()
-						+ " operation running status " + ap.get().isOperationRunning());
-				return;
-			}
+		boolean ctrl = Manipulation.isControlOrCommandPressed(event);
+		boolean shift = event.isShiftDown();
 
-			String character = event.getCharacter();
-			if (character.isEmpty())
-				return;
-
-			boolean ctrl = Manipulation.isControlOrCommandPressed(event);
-			boolean shift = event.isShiftDown();
-
-			int raw = character.charAt(0);
-			char key = (ctrl && raw < 32) ? (char) (raw + 64) : Character.toUpperCase((char) raw);
-			com.neuronrobotics.sdk.common.Log
-					.debug("Got " + key + " " + (ctrl ? "ctrl" : "") + " " + (shift ? "shift" : ""));
-			if (ctrl) {
-				switch (key) {
-					case 'Z' : // Ctrl+Z / Ctrl+Shift+Z - Undo
-						com.neuronrobotics.sdk.common.Log.debug("Undo");
-						session.workplane.cancel();
-						session.submit(() -> ap.get().back());
-
-						break;
-					case 'Y' : // Ctrl+Y - Redo
-						com.neuronrobotics.sdk.common.Log.debug("Redo");
-						session.submit(() -> ap.get().forward());
-						break;
-					case 'G' :
-						if (shift) { // Ctrl+Shift+G - Ungroup
-							com.neuronrobotics.sdk.common.Log.debug("Un-Group");
-							session.onUngroup();
-						} else { // Ctrl+G - Group
-							onGroup(null);
-						}
-						break;
-					case 'A' : // Ctrl+A - Select All
-						com.neuronrobotics.sdk.common.Log.debug("Select All");
-						session.selectAll();
-						break;
-					case 'C' : // Ctrl+C - Copy
-						session.setCopyListToCurrentSelected();
-						break;
-					case 'V' : // Ctrl+V - Paste
-						session.onPaste();
-						break;
-					case 'D' : // Ctrl+D - Duplicate
-						session.Duplicate();
-						break;
-					case 'H' :
-						if (shift) { // Ctrl+Shift+H - Show All
-							session.showAll();
-						} else { // Ctrl+H - Hide/Show Toggle
-							session.onHideShowOperation();
-						}
-						break;
-					case 'L' : // Ctrl+L - Lock Toggle
-						session.lockToggle();
-						break;
-					case 'W' : // Ctrl+L - Lock Toggle
-						session.wireMeshModeToggle();
-						break;
-					default :
-						com.neuronrobotics.sdk.common.Log.error("CTRL+" + key + " unhandled (raw: " + raw + ")");
-						break;
-				}
-			} else {
-				session.submit(() -> {
-					// this can cause the bounds to be recomputed
-					TransformNR scale = session.getFocusCenter();
-					BowlerStudio.runLater(() -> {
-						switch (key) {
-							case 'P' :
-								engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 15, -45)),
-										new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
-										engine.getFlyingCamera().getZoomDepth());
-								com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Ortho");
-								new TransformNR(0, 0, 0, new RotationNR(0, 0, -90));
-								break;
-
-							case '1' :
-								engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 0, 0)),
-										new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
-										engine.getFlyingCamera().getZoomDepth());
-								com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Front");
-								break;
-							case '2' :
-								engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 90, 0)),
-										new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
-										engine.getFlyingCamera().getZoomDepth());
-								com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Left");
-								break;
-							case '3' :
-								engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 180, 0)),
-										new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
-										engine.getFlyingCamera().getZoomDepth());
-								com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Back");
-								break;
-							case '4' :
-								engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, -90, 0)),
-										new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
-										engine.getFlyingCamera().getZoomDepth());
-								com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Right");
-								break;
-							case '5' :
-								engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 0, 90)),
-										new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
-										engine.getFlyingCamera().getZoomDepth());
-								com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Bottom");
-								break;
-							case '6' :
-								engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 0, -90)),
-										new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
-										engine.getFlyingCamera().getZoomDepth());
-								com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Top");
-								break;
-
-							case 'W' : // W - Workplane
-								com.neuronrobotics.sdk.common.Log.debug("Workplane");
-								onWorkplane(null);
-								break;
-							case '-' : // - - Zoom Out
-								com.neuronrobotics.sdk.common.Log.debug("Zoom out");
-								onZoomOut(null);
-								break;
-							case '+' : // + - Zoom In
-								com.neuronrobotics.sdk.common.Log.debug("Zoom in");
-								onZoomIn(null);
-								break;
-							case 'F' : // F - Fit View
-								com.neuronrobotics.sdk.common.Log.debug("Fit view");
-								onFitView(null);
-								break;
-							case 'O' : // F - Fit View
-								com.neuronrobotics.sdk.common.Log.debug("Orent view");
-								onOrentAndFocusView(null);
-								break;
-							case 'H' : // H - Set Hole
-								com.neuronrobotics.sdk.common.Log.debug("Set to Hole");
-								session.setToHole();
-								break;
-							case 'S' : // S - Set Solid
-								com.neuronrobotics.sdk.common.Log.debug("Set to solid");
-								session.setToSolid();
-								break;
-							case 'D' : // D - Drop
-								com.neuronrobotics.sdk.common.Log.debug("Drop");
-								session.onDrop();
-								break;
-							case 'E' : // E - Object Workplane Toggle
-								com.neuronrobotics.sdk.common.Log.debug("Call Object WP toggle");
-								session.objectWorkplane();
-								break;
-							case 'C' : // C - Cruise
-								com.neuronrobotics.sdk.common.Log.debug("Cruse");
-								session.onCruise();
-								break;
-							case 'T' : // T - Toggle Transparent
-								com.neuronrobotics.sdk.common.Log.debug("Transparent toggle");
-								session.toggleTransparent();
-								break;
-							case 'M' : // M - Mirror
-								com.neuronrobotics.sdk.common.Log.debug("Mirror");
-								session.onMirror();
-								break;
-							case 'R' :
-								com.neuronrobotics.sdk.common.Log.debug("Ruler");
-								onRuler(null);
-								break;
-							default :
-								com.neuronrobotics.sdk.common.Log
-										.error("Unhandled key: " + key + " (raw: " + raw + ")");
-								break;
-						}
+		int raw = character.charAt(0);
+		char key = (ctrl && raw < 32) ? (char) (raw + 64) : Character.toUpperCase((char) raw);
+		com.neuronrobotics.sdk.common.Log
+				.debug("Got " + key + " " + (ctrl ? "ctrl" : "") + " " + (shift ? "shift" : ""));
+		if (ctrl) {
+			switch (key) {
+				case 'Z' : // Ctrl+Z / Ctrl+Shift+Z - Undo
+					com.neuronrobotics.sdk.common.Log.debug("Undo");
+					session.workplane.cancel();
+					session.submit(() -> {
+						if (!session.isPhysicsActive())
+							ap.get().back();
 					});
-				});
+
+					break;
+				case 'Y' : // Ctrl+Y - Redo
+					com.neuronrobotics.sdk.common.Log.debug("Redo");
+					session.submit(() -> {
+						if (!session.isPhysicsActive())
+							ap.get().forward();
+					});
+					break;
+				case 'G' :
+					if (shift) { // Ctrl+Shift+G - Ungroup
+						com.neuronrobotics.sdk.common.Log.debug("Un-Group");
+						session.onUngroup();
+					} else { // Ctrl+G - Group
+						onGroup(null);
+					}
+					break;
+				case 'A' : // Ctrl+A - Select All
+					com.neuronrobotics.sdk.common.Log.debug("Select All");
+					session.selectAll();
+					break;
+				case 'C' : // Ctrl+C - Copy
+					session.setCopyListToCurrentSelected();
+					break;
+				case 'V' : // Ctrl+V - Paste
+					session.onPaste();
+					break;
+				case 'D' : // Ctrl+D - Duplicate
+					session.Duplicate();
+					break;
+				case 'H' :
+					if (shift) { // Ctrl+Shift+H - Show All
+						session.showAll();
+					} else { // Ctrl+H - Hide/Show Toggle
+						session.onHideShowOperation();
+					}
+					break;
+				case 'L' : // Ctrl+L - Lock Toggle
+					session.lockToggle();
+					break;
+				case 'W' : // Ctrl+L - Lock Toggle
+					session.wireMeshModeToggle();
+					break;
+				default :
+					com.neuronrobotics.sdk.common.Log.error("CTRL+" + key + " unhandled (raw: " + raw + ")");
+					break;
 			}
-		});
+		} else {
+			session.submit(() -> {
+				if (session.isPhysicsActive())
+					return;
+				// this can cause the bounds to be recomputed
+				TransformNR scale = session.getFocusCenter();
+				BowlerStudio.runLater(() -> {
+					if (session.isPhysicsActive())
+						return;
+					switch (key) {
+						case 'P' :
+							engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 15, -45)),
+									new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
+									engine.getFlyingCamera().getZoomDepth());
+							com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Ortho");
+							new TransformNR(0, 0, 0, new RotationNR(0, 0, -90));
+							break;
+
+						case '1' :
+							engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 0, 0)),
+									new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
+									engine.getFlyingCamera().getZoomDepth());
+							com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Front");
+							break;
+						case '2' :
+							engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 90, 0)),
+									new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
+									engine.getFlyingCamera().getZoomDepth());
+							com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Left");
+							break;
+						case '3' :
+							engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 180, 0)),
+									new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
+									engine.getFlyingCamera().getZoomDepth());
+							com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Back");
+							break;
+						case '4' :
+							engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, -90, 0)),
+									new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
+									engine.getFlyingCamera().getZoomDepth());
+							com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Right");
+							break;
+						case '5' :
+							engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 0, 90)),
+									new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
+									engine.getFlyingCamera().getZoomDepth());
+							com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Bottom");
+							break;
+						case '6' :
+							engine.focusOrientation(new TransformNR(0, 0, 0, new RotationNR(0, 0, -90)),
+									new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
+									engine.getFlyingCamera().getZoomDepth());
+							com.neuronrobotics.sdk.common.Log.debug("Event NavigationCube: Top");
+							break;
+
+						case 'W' : // W - Workplane
+							com.neuronrobotics.sdk.common.Log.debug("Workplane");
+							onWorkplane(null);
+							break;
+						case '-' : // - - Zoom Out
+							com.neuronrobotics.sdk.common.Log.debug("Zoom out");
+							onZoomOut(null);
+							break;
+						case '+' : // + - Zoom In
+							com.neuronrobotics.sdk.common.Log.debug("Zoom in");
+							onZoomIn(null);
+							break;
+						case 'F' : // F - Fit View
+							com.neuronrobotics.sdk.common.Log.debug("Fit view");
+							onFitView(null);
+							break;
+						case 'O' : // F - Fit View
+							com.neuronrobotics.sdk.common.Log.debug("Orent view");
+							onOrentAndFocusView(null);
+							break;
+						case 'H' : // H - Set Hole
+							com.neuronrobotics.sdk.common.Log.debug("Set to Hole");
+							session.setToHole();
+							break;
+						case 'S' : // S - Set Solid
+							com.neuronrobotics.sdk.common.Log.debug("Set to solid");
+							session.setToSolid();
+							break;
+						case 'D' : // D - Drop
+							com.neuronrobotics.sdk.common.Log.debug("Drop");
+							session.onDrop();
+							break;
+						case 'E' : // E - Object Workplane Toggle
+							com.neuronrobotics.sdk.common.Log.debug("Call Object WP toggle");
+							session.objectWorkplane();
+							break;
+						case 'C' : // C - Cruise
+							com.neuronrobotics.sdk.common.Log.debug("Cruse");
+							session.onCruise();
+							break;
+						case 'T' : // T - Toggle Transparent
+							com.neuronrobotics.sdk.common.Log.debug("Transparent toggle");
+							session.toggleTransparent();
+							break;
+						case 'M' : // M - Mirror
+							com.neuronrobotics.sdk.common.Log.debug("Mirror");
+							session.onMirror();
+							break;
+						case 'R' :
+							com.neuronrobotics.sdk.common.Log.debug("Ruler");
+							onRuler(null);
+							break;
+						default :
+							com.neuronrobotics.sdk.common.Log.error("Unhandled key: " + key + " (raw: " + raw + ")");
+							break;
+					}
+				});
+			});
+		}
 	}
 
 	private void cancel() {
+		if (session.isPhysicsActive())
+			return;
 		com.neuronrobotics.sdk.common.Log.debug("MainController:Cancel event");
 		if (session.timeoutMoveThread != null)
 			return;
 		session.submit(() -> {
+			if (session.isPhysicsActive())
+				return;
 			try {
 				session.setMode(SpriteDisplayMode.Default);
 				if (session.workplane.isTemporaryPlane()) {
@@ -2036,6 +2091,8 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 			}
 			session.clearSelection();
 			BowlerStudio.runLater(() -> {
+				if (session.isPhysicsActive())
+					return;
 				session.setKeyBindingFocus();
 				robotLab.onCancel();
 				onChange(engine.getFlyingCamera());
@@ -2066,6 +2123,8 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 
 	@Override
 	public void onChange(VirtualCameraMobileBase camera) {
+		if (session.isPhysicsActive())
+			return;
 		double zoom = camera.getZoomDepth();
 		double az = camera.getPanAngle();
 		double el = camera.getTiltAngle();

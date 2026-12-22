@@ -62,6 +62,10 @@ public class SelectionBox {
 	public SelectionBox(SelectionSession session, AnchorPane view3d, BowlerStudio3dEngine engine, ActiveProject ap,
 			Pane paneOverlay2D) {
 		this.session = session;
+		session.addPhysicsModeListener(() -> {
+			if (session.isPhysicsActive())
+				resetDrag();
+		});
 		this.view3d = view3d;
 		this.engine = engine;
 		this.ap = ap;
@@ -98,6 +102,14 @@ public class SelectionBox {
 		engine.addUserNode(getSelectionPlane());
 	}
 
+	private void resetDrag() {
+		start = false;
+		active = false;
+		overlayPane2D.getChildren().removeAll(rect1, rect2);
+		for (MeshHolder holder : session.getMeshes().values())
+			holder.getDisplay().setMouseTransparent(false);
+	}
+
 	public void cancle() {
 		// engine.removeUserNode(selectionPlane);
 	}
@@ -108,14 +120,20 @@ public class SelectionBox {
 
 	public void onCameraChange(double screenW, double screenH, double zoom, double az, double el, double x, double y,
 			double z) {
+		if (session.isPhysicsActive())
+			return;
 		// Scene-graph transforms must be written on the FX thread
 		BowlerStudio.runLater(() -> {
+			if (session.isPhysicsActive())
+				return;
 			TransformFactory.nrToAffine(getCameraFrame(), wpPickPlacement);
 			TransformFactory.nrToAffine(getBoxFrame(), dottedLine);
 		});
 	}
 
 	public void dragged(MouseEvent event) {
+		if (session.isPhysicsActive())
+			return;
 
 		if (!start || !event.isPrimaryButtonDown() || event.isControlDown() || event.isShiftDown()
 				|| (event.getSource() != getSelectionPlane()))
@@ -204,6 +222,8 @@ public class SelectionBox {
 	}
 
 	public void released(MouseEvent event) {
+		if (session.isPhysicsActive())
+			return;
 		// rect.setVisible(false);
 		// view3d.getChildren().remove(rect);
 		// engine.removeUserNode(rect);
@@ -217,6 +237,8 @@ public class SelectionBox {
 			meshes.get(key).getDisplay().setMouseTransparent(false);
 
 		new Thread(() -> {
+			if (session.isPhysicsActive())
+				return;
 			double width = Math.abs(event.getX() - xStart2);
 			double height = Math.abs(event.getY() - yStart2);
 
@@ -289,6 +311,8 @@ public class SelectionBox {
 
 	public List<String> checkOverlap(CSG selection2) {
 		List<String> overlapping = new ArrayList<>();
+		if (session.isPhysicsActive())
+			return overlapping;
 		if (selection2.getNumberOfTriangles() < 5)
 			return overlapping;
 		ArrayList<CSG> visible = session.getSelectable();
@@ -328,7 +352,7 @@ public class SelectionBox {
 
 	public void setPressEvent(EventHandler<MouseEvent> value) {
 		getSelectionPlane().addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-			if (event.getSource() != getSelectionPlane())
+			if (session.isPhysicsActive() || event.getSource() != getSelectionPlane())
 				return;
 			com.neuronrobotics.sdk.common.Log.debug("Selection Box Background Click ");
 			start = true;

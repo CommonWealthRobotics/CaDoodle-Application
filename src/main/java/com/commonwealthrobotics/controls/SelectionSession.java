@@ -154,6 +154,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	public class MeshHolder {
 		private MeshView display;
 		private MeshView halo;
+		private Optional<Affine> physicsTransform = Optional.empty();
 		public javafx.scene.Group edges = new javafx.scene.Group();
 		public Bounds bouds;
 		Scale haloScale = new Scale();
@@ -175,7 +176,9 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		}
 
 		public void setHalo(MeshView halo) {
+			removePhysicsTransform(this.halo);
 			this.halo = halo;
+			applyPhysicsTransform(halo);
 		}
 
 		public MeshView getDisplay() {
@@ -183,7 +186,38 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		}
 
 		public void setDisplay(MeshView display) {
+			removePhysicsTransform(this.display);
 			this.display = display;
+			applyPhysicsTransform(display);
+		}
+
+		public void setPhysicsTransform(Affine pose) {
+			java.util.Objects.requireNonNull(pose, "pose");
+			if (physicsTransform.isPresent() && physicsTransform.get() != pose)
+				clearPhysicsTransform(physicsTransform.get());
+			physicsTransform = Optional.of(pose);
+			applyPhysicsTransform(display);
+			applyPhysicsTransform(halo);
+			applyPhysicsTransform(edges);
+		}
+
+		public void clearPhysicsTransform(Affine pose) {
+			if (!physicsTransform.isPresent() || physicsTransform.get() != pose)
+				return;
+			removePhysicsTransform(display);
+			removePhysicsTransform(halo);
+			removePhysicsTransform(edges);
+			physicsTransform = Optional.empty();
+		}
+
+		private void applyPhysicsTransform(Node node) {
+			if (node != null && physicsTransform.isPresent() && !node.getTransforms().contains(physicsTransform.get()))
+				node.getTransforms().add(0, physicsTransform.get());
+		}
+
+		private void removePhysicsTransform(Node node) {
+			if (node != null && physicsTransform.isPresent())
+				node.getTransforms().remove(physicsTransform.get());
 		}
 	}
 
@@ -221,7 +255,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private Manipulation manipulation = new Manipulation(selection, new Vector3d(1, 1, 0), new TransformNR(),
 			this::sendNewWorldPosition, false, false);
 	private Point3D startingPosition3D;
-	private EventHandler<MouseEvent> mouseMover = manipulation.getMouseEvents();
+	private EventHandler<MouseEvent> mouseMover = event -> {
+		if (!isPhysicsActive())
+			manipulation.getMouseEvents().handle(event);
+	};
 
 	public WorkplaneManager workplane;
 	boolean intitialization = false;
@@ -278,6 +315,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private final RobotBodyMovePreview robotBodyPreview = new RobotBodyMovePreview();
 	private final LimbBoundsLifecycle limbBounds = new LimbBoundsLifecycle();
 	private final EditingControlsVisibility editingControlsVisibility = new EditingControlsVisibility();
+	private volatile boolean physicsActive;
+	private volatile boolean physicsDisplayRefreshPending;
+	private boolean editingSuppressionRequested;
+	private final List<Runnable> physicsModeListeners = new CopyOnWriteArrayList<>();
 	private Button renameBtn;
 	private Button filletButton;
 	private Button extrudeButton;
@@ -320,7 +361,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		setActiveProject(ap, workplane);
 		manipulation.addSaveListener(() -> {
 
-			if (intitialization)
+			if (isPhysicsActive() || intitialization)
 				return;
 
 			TransformNR globalPose = manipulation.getGlobalPoseInReferenceFrame();
@@ -344,7 +385,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		});
 
 		manipulation.addEventListener(ev -> {
-			if (intitialization)
+			if (isPhysicsActive() || intitialization)
 				return;
 
 			getControls().setMode(SpriteDisplayMode.MoveXY);
@@ -374,7 +415,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		manipulation.setFrameOfReference(() -> ap.get().getWorkplane());
 		javafx.event.EventHandler<javafx.scene.transform.TransformChangedEvent> preview = event -> {
-			if (intitialization || !robotBodyPreview.hasTargets())
+			if (isPhysicsActive() || intitialization || !robotBodyPreview.hasTargets())
 				return;
 			if (!robotBodyPreview.bounds().isPresent()) {
 				if (selection.isIdentity() && getControls().getViewRotation().isIdentity())
@@ -438,6 +479,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	@Override
 	public void onUpdate(List<CSG> currentState, CaDoodleOperation source, CaDoodleFile f) {
 		this.source = source;
+		if (isPhysicsActive()) {
+			physicsDisplayRefreshPending = true;
+			return;
+		}
 		// TickToc.setEnabled(true);
 		TickToc.tic("Start On Update In Selected Session");
 
@@ -461,7 +506,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		// if (value > 0.5 && value < 0.75) { }
 	}
 
-	private static class LockableHandler implements EventHandler<MouseEvent> {
+	private class LockableHandler implements EventHandler<MouseEvent> {
 		private final EventHandler<MouseEvent> delegate;
 		private volatile boolean enabled = true;
 
@@ -475,7 +520,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		@Override
 		public void handle(MouseEvent event) {
-			if (enabled)
+			if (enabled && !isPhysicsActive())
 				delegate.handle(event);
 		}
 	}
@@ -865,7 +910,11 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void refreshBezierSelection() {
+		if (isEditingControlsSuppressed())
+			return;
 		BowlerStudio.runLater(() -> {
+			if (isEditingControlsSuppressed())
+				return;
 			if (!ap.isOpen()) {
 				bezierHandleControllers.clear();
 				return;
@@ -885,6 +934,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 
 	private void displayCurrent(CaDoodleOperation source) {
+		if (isPhysicsActive()) {
+			physicsDisplayRefreshPending = true;
+			return;
+		}
 
 		@SuppressWarnings("unchecked")
 		List<CSG> process = (List<CSG>) CaDoodleLoader.filterForDisplay(ap.get(), true);
@@ -908,6 +961,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			}
 			Bounds b = (getSelected().size() > 0) ? getSellectedBounds() : null;
 			OperationCompletion.onUiAndWait(() -> {
+				if (isPhysicsActive()) {
+					physicsDisplayRefreshPending = true;
+					return;
+				}
 				if (isAlignActive() && Align.class.isInstance(source))
 					getControls().setMode(SpriteDisplayMode.Align);
 				else if (isMirrorActive() && Mirror.class.isInstance(source)) {
@@ -1240,7 +1297,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 					if (engine.isMoving((long) delayMs)) {
 						requestCameraSettleUpdate();
 					} else {
-						BowlerStudio.runLater(() -> bezierHandleControllers.updateControls());
+						BowlerStudio.runLater(() -> {
+							if (!isEditingControlsSuppressed())
+								bezierHandleControllers.updateControls();
+						});
 						refreshFeatureEdgeWidths();
 					}
 				});
@@ -1394,6 +1454,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			holder.haloScale.setPivotZ(cz);
 
 			halo.getTransforms().setAll(holder.haloScale, manip);
+			holder.applyPhysicsTransform(halo);
 			halo.setMouseTransparent(true);
 			PhongMaterial haloMat = (PhongMaterial) halo.getMaterial();
 
@@ -1446,9 +1507,11 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		if (c.hasManipulator()) {
 			CaDoodleFile file = ap.get();
 			manipulatorBounds.track(manip, () -> {
+				if (isPhysicsActive())
+					return;
 				final OptionalLong revision = limbBounds.preview();
 				submit(() -> {
-					if (!ap.isOpen() || ap.get() != file || getMeshes().get(c) != holder)
+					if (isPhysicsActive() || !ap.isOpen() || ap.get() != file || getMeshes().get(c) != holder)
 						return;
 					file.getBoundsCache().remove(c.getName());
 					if (revision.isPresent() && limbBounds.accepts(revision.getAsLong(), false))
@@ -1492,6 +1555,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			}
 		}
 		halo.getTransforms().setAll(holder.haloScale, manip);
+		holder.applyPhysicsTransform(halo);
 		halo.setMouseTransparent(true);
 		PhongMaterial haloMat = (PhongMaterial) halo.getMaterial();
 		Color value = new Color(0, 0.95, 0.95, 0.45);
@@ -1512,6 +1576,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			throw new RuntimeException("Name can not be null");
 
 		meshView.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+			if (isPhysicsActive())
+				return;
 			screenPositionOfLatestMeshClick = null;
 			if (workplane.isActive()) {
 				workplane.doClickEvent(event);
@@ -1560,9 +1626,11 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				if (!heightSelection.isEmpty())
 					submit(() -> {
 						try {
+							if (isPhysicsActive())
+								return;
 							double height = getSellectedBounds(heightSelection).getTotalZ();
 							BowlerStudio.runLater(() -> {
-								if (heightSelection.equals(getCurrentStateSelected()))
+								if (!isPhysicsActive() && heightSelection.equals(getCurrentStateSelected()))
 									getControls().setObjectHeight(height);
 							});
 						} catch (BoundsComputFailure ex) {
@@ -1575,6 +1643,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void addToSelected(CSG name) {
+		if (isPhysicsActive())
+			return;
 		if (name.isInGroup()) {
 			Log.error(new Exception("Selected an object in a group"));
 			return;
@@ -1600,6 +1670,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void removeSelected(CSG target) {
+		if (isPhysicsActive())
+			return;
 		if (target == null)
 			return;
 		Iterator<CSG> iterator = getSelected().iterator();
@@ -1616,6 +1688,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void updateControlsDisplayOfSelected() {
+		if (isEditingControlsSuppressed())
+			return;
 		// submit(() -> {
 		List<CSG> cs = getCurrentState();
 		BowlerStudio.runLater(() -> UpdateUIControls(cs));
@@ -1623,6 +1697,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void UpdateUIControls(List<CSG> cs) {
+		if (isEditingControlsSuppressed())
+			return;
 		hideHalos();
 		restyleAllEdges();
 		resetSelectedCSGsFromCurrentState(cs);
@@ -2517,6 +2593,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void fireSelectionChanged() {
+		if (isPhysicsActive())
+			return;
 		refreshRobotBodyPreview();
 		conversionButtonsAwaitSelection = false;
 		refreshBezierSelection();
@@ -2527,6 +2605,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void clearSelection() {
+		if (isPhysicsActive())
+			return;
 		cancelOperationModes();
 		clearInternalSelection();
 
@@ -2537,6 +2617,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void selectAll(Iterable<String> names) {
+		if (isPhysicsActive())
+			return;
 		// Log.error(new Exception("selectAll"));
 		submit(() -> {
 			selectAllFromCurrentState(names);
@@ -2545,6 +2627,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void selectAllFromCurrentState(Iterable<String> names) {
+		if (isPhysicsActive())
+			return;
 		clearInternalSelection();
 		for (CSG c : getCurrentState()) {
 
@@ -2575,7 +2659,11 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void selectAll() {
+		if (isPhysicsActive())
+			return;
 		submit(() -> {
+			if (isPhysicsActive())
+				return;
 			clearInternalSelection();
 
 			for (CSG c : getCurrentState()) {
@@ -2611,6 +2699,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setToHole() {
+		if (isPhysicsActive())
+			return;
 		submit(() -> {
 			LinkedHashSet<CSG> selected2 = getSelected();
 			if (selected2.size() == 0)
@@ -2637,6 +2727,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setToSolid() {
+		if (isPhysicsActive())
+			return;
 
 		submit(() -> {
 
@@ -2668,6 +2760,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void toggleTransparent() {
+		if (isPhysicsActive())
+			return;
 		submit(() -> {
 			com.neuronrobotics.sdk.common.Log.debug("Toggel transparent");
 			ArrayList<ToSolid> toChange = new ArrayList<>();
@@ -2723,6 +2817,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setColor(Color value) {
+		if (isPhysicsActive())
+			return;
 		ToSolid solid = new ToSolid().setNames(selectedSnapshot()).setColor(value);
 		addOp(solid);
 	}
@@ -2885,6 +2981,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void onDelete() {
+		if (isPhysicsActive())
+			return;
 
 		if (ap.get().isOperationRunning()) {
 			com.neuronrobotics.sdk.common.Log.error("Ignoring operation because previous had not finished!");
@@ -2896,11 +2994,15 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setCopyListToCurrentSelected() {
+		if (isPhysicsActive())
+			return;
 		com.neuronrobotics.sdk.common.Log.debug("Copy Called");
 		copySetinternal = selectedSnapshot();
 	}
 
 	public void Duplicate() {
+		if (isPhysicsActive())
+			return;
 		Paste paste = new Paste().setNames(selectedSnapshot());
 		paste.setLocation(new TransformNR(0, 0, 0));
 		com.neuronrobotics.sdk.common.Log.debug("Duplicate called ");
@@ -2908,6 +3010,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void onPaste() {
+		if (isPhysicsActive())
+			return;
 		Paste paste = new Paste().setNames(copySetinternal);
 		paste.setLocation(new TransformNR(20, 0, 0));
 		com.neuronrobotics.sdk.common.Log.debug("Paste called");
@@ -2915,18 +3019,24 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void runBoltHole() {
+		if (isPhysicsActive())
+			return;
 		RadialDistribution dist = new RadialDistribution().setWorkplane(getWorkplane()).setNames(selectedSnapshot());
 
 		submit(() -> performPaste(dist));
 	}
 
 	public void runHexDistribute() {
+		if (isPhysicsActive())
+			return;
 		LinearDistribution dist = new LinearDistribution().setWorkplane(getWorkplane()).setNames(selectedSnapshot());
 
 		submit(() -> performPaste(dist));
 	}
 
 	public void runBreakUp() {
+		if (isPhysicsActive())
+			return;
 		disableConversionButtons();
 		List<String> names = selectedSnapshot();
 		if (names.isEmpty())
@@ -2944,6 +3054,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void runSimplify() {
+		if (isPhysicsActive())
+			return;
 		disableConversionButtons();
 		List<String> names = selectedSnapshot();
 		if (names.isEmpty())
@@ -2961,12 +3073,16 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void runConvertToBlender() {
+		if (isPhysicsActive())
+			return;
 		disableConversionButtons();
 		ConvertToBlender op = new ConvertToBlender().setNames(selectedSnapshot());
 		performConvert(op);
 	}
 
 	public void runConvertToFreeCAD() {
+		if (isPhysicsActive())
+			return;
 		disableConversionButtons();
 
 		ConvertToFreeCAD op = new ConvertToFreeCAD().setNames(selectedSnapshot());
@@ -2974,6 +3090,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void runConvertToOpenSCAD() {
+		if (isPhysicsActive())
+			return;
 		disableConversionButtons();
 		ConvertToOpenSCAD op = new ConvertToOpenSCAD().setNames(selectedSnapshot());
 		performConvert(op);
@@ -3034,6 +3152,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void onCruise() {
+		if (isPhysicsActive())
+			return;
 		TransformNR wp = ap.get().getWorkplane();
 		List<String> selectedSnapshot = selectedSnapshot();
 		if (selectedSnapshot.size() == 0) {
@@ -3107,6 +3227,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void lockToggle() {
+		if (isPhysicsActive())
+			return;
 		if (ap.get().isOperationRunning()) {
 			com.neuronrobotics.sdk.common.Log.error("Ignoring operation because previous had not finished!");
 			return;
@@ -3121,6 +3243,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void wireMeshModeToggle() {
+		if (isPhysicsActive())
+			return;
 		if (ap.get().isOperationRunning()) {
 			com.neuronrobotics.sdk.common.Log.error("Ignoring operation because previous had not finished!");
 			return;
@@ -3155,6 +3279,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void showAll() {
+		if (isPhysicsActive())
+			return;
 		if (ap.get().isOperationRunning()) {
 			com.neuronrobotics.sdk.common.Log.error("Ignoring operation because previous had not finished!");
 			return;
@@ -3171,6 +3297,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void onXor() {
+		if (isPhysicsActive())
+			return;
 		if (ap.get().isOperationRunning()) {
 			com.neuronrobotics.sdk.common.Log.error("Ignoring operation because previous had not finished!");
 			return;
@@ -3208,6 +3336,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void onGroup(boolean hull, boolean intersect) {
+		if (isPhysicsActive())
+			return;
 		if (ap.get().isOperationRunning()) {
 			com.neuronrobotics.sdk.common.Log.error("Ignoring operation because previous has not finished!");
 			return;
@@ -3254,6 +3384,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void onUngroup() {
+		if (isPhysicsActive())
+			return;
 		if (ap.get().isOperationRunning()) {
 			com.neuronrobotics.sdk.common.Log.error("Ignoring operation because previous has not finished!");
 			return;
@@ -3311,12 +3443,16 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void clearInternalSelection() {
+		if (isPhysicsActive())
+			return;
 		robotBodyPreview.clear();
 		screenPositionOfLatestMeshClick = null;
 		getSelected().clear();
 	}
 
 	public void onHideShowOperation() {
+		if (isPhysicsActive())
+			return;
 		if (ap.get().isOperationRunning()) {
 			com.neuronrobotics.sdk.common.Log.error("Ignoring operation because previous had not finished!");
 			return;
@@ -3393,6 +3529,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void onAlign() {
+		if (isPhysicsActive())
+			return;
 		if (getControls() == null)
 			return;
 
@@ -3416,6 +3554,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void onMirror() {
+		if (isPhysicsActive())
+			return;
 		if (getControls() == null)
 			return;
 
@@ -3444,6 +3584,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void cancelOperationModes() {
+		if (isPhysicsActive())
+			return;
 		BowlerStudio.runLater(bezierHandleControllers::cancelDrag);
 		bezierLoftPicking.cancel(workplane);
 		if (getControls() == null)
@@ -3501,7 +3643,11 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void objectWorkplane() {
+		if (isPhysicsActive())
+			return;
 		submit(() -> {
+			if (isPhysicsActive())
+				return;
 			if ((getSelected().size() != 1) && !isObjectWorkplane)
 				return;
 
@@ -3531,6 +3677,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void onDrop() {
+		if (isPhysicsActive())
+			return;
 		com.neuronrobotics.sdk.common.Log.debug("Drop to Workplane");
 		submit(() -> {
 			List<CSG> sel = ap.get().getSelect(selectedSnapshot());
@@ -3560,12 +3708,16 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void updateHandleOrientations(TransformNR cameraFrame) {
+		if (isEditingControlsSuppressed())
+			return;
 		if (controls != null)
 			controls.updateHandleOrientations(cameraFrame);
 
 	}
 
 	public void moveInCameraFrame(TransformNR stateUnitVectorTmp) {
+		if (isPhysicsActive())
+			return;
 
 		TickToc.tic("Start Move Request");
 		if (getSelected().size() == 0)
@@ -3573,6 +3725,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		if (applyingMoveOperation)
 			return;
 		submit(() -> {
+			if (isPhysicsActive())
+				return;
 			try {
 				// The manipulator, the session deltas and the pending-apply
 				// bookkeeping are shared with the move-commit thread and with
@@ -3759,15 +3913,51 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public boolean isEditingControlsSuppressed() {
-		return editingControlsVisibility.isSuppressed();
+		return physicsActive || editingControlsVisibility.isSuppressed();
 	}
 
 	public long editingControlsRevision() {
 		return editingControlsVisibility.revision();
 	}
 
+	public boolean isPhysicsActive() {
+		return physicsActive;
+	}
+
+	/** Publish input gating immediately; change scene-graph visibility on FX. */
+	public void setPhysicsActive(boolean active) {
+		physicsActive = active;
+		Runnable refresh = () -> {
+			applyEditingControlsSuppression();
+			for (Runnable listener : physicsModeListeners)
+				listener.run();
+			if (!physicsActive && physicsDisplayRefreshPending) {
+				physicsDisplayRefreshPending = false;
+				submit(() -> {
+					if (ap.isOpen())
+						onUpdate(getCurrentState(), source, ap.get());
+				});
+			}
+		};
+		if (Platform.isFxApplicationThread())
+			refresh.run();
+		else
+			Platform.runLater(refresh);
+	}
+
+	/** Listeners run on FX and read the current state rather than a queued snapshot. */
+	public void addPhysicsModeListener(Runnable listener) {
+		physicsModeListeners.add(listener);
+	}
+
 	/** Called on FX; preserve the current selection and editing mode. */
 	public boolean setEditingControlsSuppressed(boolean suppressed) {
+		editingSuppressionRequested = suppressed;
+		return applyEditingControlsSuppression();
+	}
+
+	private boolean applyEditingControlsSuppression() {
+		boolean suppressed = physicsActive || editingSuppressionRequested;
 		if (!editingControlsVisibility.setSuppressed(suppressed))
 			return false;
 		if (suppressed || !ap.isOpen() || getSelected().isEmpty()) {
@@ -3775,7 +3965,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				getControls().hideEditingControls();
 			if (getLimbs() != null)
 				getLimbs().hideEditingControls();
-			if (suppressed)
+			if (suppressed && !physicsActive)
 				bezierHandleControllers.updateControls();
 			else
 				bezierHandleControllers.hide();
@@ -3792,6 +3982,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void beginLimbMove() {
+		if (isPhysicsActive())
+			return;
 		limbBounds.begin();
 		if (getControls() != null)
 			getControls().hideForLimbMove();
@@ -3806,6 +3998,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void finishLimbMove() {
+		if (isPhysicsActive())
+			return;
 		OptionalLong refresh = limbBounds.finish();
 		if (!refresh.isPresent())
 			return;
@@ -3826,10 +4020,14 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void updateControls() {
+		if (isEditingControlsSuppressed())
+			return;
 		onCameraChange(engine.getFlyingCamera());
 	}
 
 	public void onCameraChange(VirtualCameraMobileBase camera) {
+		if (isEditingControlsSuppressed())
+			return;
 		double zoom = camera.getZoomDepth();
 		double az = camera.getPanAngle();
 		double el = camera.getTiltAngle();
@@ -3849,7 +4047,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		OptionalLong preview = limbBounds.preview();
 		if (!preview.isPresent()) {
 			BowlerStudio.runLater(() -> {
-				if (ap.isOpen() && getControls() != null && editingControlsVisibility.accepts(controlsRevision))
+				if (!isPhysicsActive() && ap.isOpen() && getControls() != null
+						&& editingControlsVisibility.accepts(controlsRevision))
 					getControls().updateLimbCamera(screenW, screenH, zoom);
 			});
 			return;
@@ -3858,6 +4057,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private boolean acceptsControlRefresh(long controlsRevision, long limbRevision, boolean finalRefresh) {
+		if (isPhysicsActive())
+			return false;
 		if (!limbBounds.accepts(limbRevision, finalRefresh))
 			return false;
 		if (editingControlsVisibility.accepts(controlsRevision))
@@ -4078,6 +4279,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setMode(SpriteDisplayMode placing) {
+		if (isPhysicsActive())
+			return;
 		getControls().setMode(placing);
 	}
 
@@ -4099,6 +4302,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public ArrayList<CSG> getSelectable() {
+		if (isPhysicsActive())
+			return new ArrayList<>();
 		ArrayList<CSG> back = new ArrayList<CSG>();
 
 		for (CSG c : getCurrentState()) {
@@ -4113,6 +4318,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	@Override
 	public void onWorkplaneChange(TransformNR newWP) {
+		if (isPhysicsActive())
+			return;
 		if (Platform.isFxApplicationThread()) {
 			Log.error(new Exception("SetWorking plane recaluclates baounds and can not be in ui thread"));
 		}
@@ -4249,15 +4456,21 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setSelected(LinkedHashSet<CSG> selected) {
+		if (isPhysicsActive())
+			return;
 		this.selected = selected;
 	}
 
 	public void runFillet() {
+		if (isPhysicsActive())
+			return;
 		com.neuronrobotics.sdk.common.Log.debug("on Fillet");
 		filletTool.run(selected, ap, this, workplane, ruler);
 	}
 
 	public void runBezierLoft() {
+		if (isPhysicsActive())
+			return;
 		BezierLoftDiagnostics.log("runBezierLoft requested");
 		BowlerKernel.runLater(() -> {
 			if (!ap.isOpen() || ap.get().isOperationRunning()) {
@@ -4270,6 +4483,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void runExtrude(boolean sweep) {
+		if (isPhysicsActive())
+			return;
 		if (selected.size() == 0)
 			return;
 		com.neuronrobotics.sdk.common.Log.debug("on Extrude");
@@ -4277,6 +4492,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setUserDefinedName(String newText) {
+		if (isPhysicsActive())
+			return;
 		if (ap.get().isOperationRunning())
 			return;
 		List<CSG> currentStateSelected = getCurrentStateSelected();

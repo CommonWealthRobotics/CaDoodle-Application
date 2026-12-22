@@ -75,6 +75,8 @@ public class LimbControlManager {
 			updateControls();
 		};
 		tipManipulator = new ArmPointManipulator(r, ev -> {
+			if (session.isPhysicsActive())
+				return;
 			session.beginLimbMove();
 			TransformNR base2 = mod.getTipTF().copy();
 			// com.neuronrobotics.sdk.common.Log.debug("from "+base2.toSimpleString());
@@ -94,6 +96,8 @@ public class LimbControlManager {
 		}, ap, engine, workplaneOffset, onSelect, onReset, workplane, controlSprites);
 
 		baseManipulator = new ArmPointManipulator(r, ev -> {
+			if (session.isPhysicsActive())
+				return;
 			session.beginLimbMove();
 			TransformNR baseAtStaartTF = mod.getBase().copy();
 			// com.neuronrobotics.sdk.common.Log.debug("from "+base2.toSimpleString());
@@ -113,6 +117,8 @@ public class LimbControlManager {
 			r.run();
 		});
 		rotationManager.setMoving(toUpdate -> {
+			if (session.isPhysicsActive())
+				return;
 			try {
 
 				session.beginLimbMove();
@@ -152,6 +158,8 @@ public class LimbControlManager {
 	}
 
 	private void saveChanges() {
+		if (session.isPhysicsActive())
+			return;
 		ModifyLimb completed = mod;
 		try {
 			completed.setUndo(false);
@@ -171,6 +179,8 @@ public class LimbControlManager {
 	}
 
 	private void onReset() {
+		if (session.isPhysicsActive())
+			return;
 		com.neuronrobotics.sdk.common.Log.debug("Reset Limb Controller");
 
 		baseManipulator.onReset();
@@ -182,6 +192,8 @@ public class LimbControlManager {
 	}
 
 	public void show(DHParameterKinematics limb) {
+		if (session.isPhysicsActive())
+			return;
 		this.limb = limb;
 		try {
 			b = session.getBounds(limb);
@@ -232,6 +244,8 @@ public class LimbControlManager {
 	}
 
 	private void updateControls() {
+		if (session.isPhysicsActive())
+			return;
 		double zoom = camera.getZoomDepth();
 		double screenW = engine.getWidth();
 		double screenH = engine.getHeight();
@@ -242,6 +256,8 @@ public class LimbControlManager {
 
 	public void threeDTarget(double screenW, double screenH, double zoom, TransformNR cf, boolean locked,
 			double cameraFieldOfView) {
+		if (session.isPhysicsActive())
+			return;
 		if (session.isEditingControlsSuppressed()) {
 			hideEditingControls();
 			return;
@@ -265,12 +281,16 @@ public class LimbControlManager {
 		rotationManager.updateControls(screenW, screenH, zoom, az, el, x, y, z, selectedCSG, b, cf, cameraFieldOfView,
 				1.0 / camera.getZoomScale());
 		BowlerStudio.runLater(() -> {
+			if (session.isPhysicsActive())
+				return;
 			TransformFactory.nrToAffine(workplane, workplaneOffset);
 		});
 
 	}
 
 	public void update(MobileBaseBuilder builder) {
+		if (session.isPhysicsActive())
+			return;
 		this.builder = builder;
 		if (builder != null)
 			for (CSG c : session.getCurrentStateSelected()) {

@@ -60,8 +60,8 @@ public class RobotLab {
 	private GridPane wheelOptionGrid;
 	private GridPane legsOptionGrid;
 	private GridPane armsOptionGrid;
-	private boolean controllersLoaded = false;
-	private boolean limmbsLoaded;
+	private volatile boolean controllersLoaded = false;
+	private volatile boolean limmbsLoaded;
 	private LimbControlManager manager;
 	private boolean updating;
 	private boolean updatePending;
@@ -74,6 +74,9 @@ public class RobotLab {
 	private volatile MobileBaseJogController baseJog = jogFactory.get();
 	private final java.util.function.Function<MobileBaseJogController, RobotControllerScriptSession> scriptFactory = this::newScriptSession;
 	private volatile RobotControllerScriptSession controllerScript;
+	private boolean physicsUiActive;
+	private boolean bodyDisabledBeforePhysics;
+	private boolean headDisabledBeforePhysics;
 
 	public RobotLab(SelectionSession session, ActiveProject ap, VBox baseRobotBox, Button makeRobotButton,
 			TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab advancedTab, GridPane robotBasePanel,
@@ -97,7 +100,7 @@ public class RobotLab {
 		controllerScript = scriptFactory.apply(baseJog);
 		session.addRobotBodyMoveListener(this::stopController);
 		session.addOperationStartListener(this::stopController);
-		physicsPanel = new RobotPhysicsPanel(ap);
+		physicsPanel = new RobotPhysicsPanel(ap, session);
 		advancedTab.setContent(new VBox(8, physicsPanel, jogController.getNode()));
 		advancedTab.getContent().sceneProperty().addListener((observable, oldScene, newScene) -> {
 			if (oldScene != null && newScene == null)
@@ -119,6 +122,8 @@ public class RobotLab {
 		this.legsOptionGrid = legsOptionGrid;
 		this.armsOptionGrid = armsOptionGrid;
 		session.setUpdateRobotLab(() -> {
+			if (session.isPhysicsActive())
+				return;
 			synchronized (RobotLab.this) {
 				controllerScript.deactivate();
 				builder = null;
@@ -126,7 +131,29 @@ public class RobotLab {
 			}
 		});
 		setManager(new LimbControlManager(engine, session, ap, ruler, workplane, controlSprites));
+		session.addPhysicsModeListener(this::updatePhysicsMode);
 		updateDisplay();
+	}
+
+	private void updatePhysicsMode() {
+		boolean active = session.isPhysicsActive();
+		if (physicsUiActive == active)
+			return;
+		physicsUiActive = active;
+		if (active) {
+			bodyDisabledBeforePhysics = bodyTab.isDisable();
+			headDisabledBeforePhysics = headTab.isDisable();
+			bodyTab.setDisable(true);
+			headTab.setDisable(true);
+			advancedTab.setDisable(false);
+			robotLabTabPane.setDisable(false);
+			robotLabTabPane.getSelectionModel().select(advancedTab);
+			getManager().hideEditingControls();
+		} else {
+			bodyTab.setDisable(bodyDisabledBeforePhysics);
+			headTab.setDisable(headDisabledBeforePhysics);
+			updateDisplay();
+		}
 	}
 
 	public void setRobotLabOpenState(boolean isOpen) {
@@ -168,6 +195,8 @@ public class RobotLab {
 	}
 
 	public void onCancel() {
+		if (session.isPhysicsActive())
+			return;
 		baseJog.reset();
 		jogController.reset();
 		placement.cancel();
@@ -175,6 +204,8 @@ public class RobotLab {
 	}
 
 	public synchronized void updateDisplay() {
+		if (session.isPhysicsActive())
+			return;
 		if (updating) {
 			updatePending = true;
 			return;
@@ -182,12 +213,20 @@ public class RobotLab {
 		updating = true;
 		session.submit(() -> {
 			try {
+				if (session.isPhysicsActive())
+					return;
 				while (!ap.isOpen()) {
+					if (session.isPhysicsActive())
+						return;
 					Thread.sleep(100);
 				}
 				while (!ap.get().isInitialized()) {
+					if (session.isPhysicsActive())
+						return;
 					Thread.sleep(100);
 				}
+				if (session.isPhysicsActive())
+					return;
 				searchForBuilder();
 				setupMainPanel();
 				setupControllersPanel();
@@ -211,6 +250,8 @@ public class RobotLab {
 
 	private void setupMainPanel() {
 		BowlerStudio.runLater(() -> {
+			if (session.isPhysicsActive())
+				return;
 			controllersVBox.getChildren().clear();
 			robotFeaturesComparison.getChildren().clear();
 			robotFeaturesComparison.setVisible(false);
@@ -252,6 +293,8 @@ public class RobotLab {
 	}
 
 	private void refreshOptions() {
+		if (session.isPhysicsActive())
+			return;
 		for (RobotOptionTile tile : optionTiles)
 			tile.refresh();
 		optionPreview.refresh();
@@ -384,6 +427,8 @@ public class RobotLab {
 
 	private void setupTabs() {
 		BowlerStudio.runLater(() -> {
+			if (session.isPhysicsActive())
+				return;
 			boolean value = session.numberSelected() == 0;
 			robotLabTabPane.setDisable(!ap.isOpen());
 			bodyTab.setDisable(value);
@@ -414,6 +459,8 @@ public class RobotLab {
 	}
 
 	private void setupLimbsPanel() {
+		if (session.isPhysicsActive())
+			return;
 		if (limmbsLoaded)
 			return;
 		limmbsLoaded = true;
@@ -451,8 +498,16 @@ public class RobotLab {
 	}
 
 	private void setupLimbOption(ArrayList<LimbOption> arms, GridPane armsOptionGrid2) {
+		if (session.isPhysicsActive()) {
+			limmbsLoaded = false;
+			return;
+		}
 
 		BowlerStudio.runLater(() -> {
+			if (session.isPhysicsActive()) {
+				limmbsLoaded = false;
+				return;
+			}
 			armsOptionGrid2.getChildren().clear();
 		});
 
@@ -466,13 +521,21 @@ public class RobotLab {
 	}
 
 	private void setupControllersPanel() {
+		if (session.isPhysicsActive())
+			return;
 		if (controllersLoaded)
 			return;
 		controllersLoaded = true;
 		try {
 			if (controllers == null)
 				controllers = ControllerOption.getOptions();
-			BowlerStudio.runLater(() -> controllerGrid.getChildren().clear());
+			BowlerStudio.runLater(() -> {
+				if (session.isPhysicsActive()) {
+					controllersLoaded = false;
+					return;
+				}
+				controllerGrid.getChildren().clear();
+			});
 			for (int i = 0; i < controllers.size(); i++) {
 				ControllerOption o = controllers.get(i);
 				int col = i % 3;
@@ -487,12 +550,20 @@ public class RobotLab {
 	}
 
 	private void setupAddLimbButton(LimbOption option, int row, int col, GridPane grid) {
+		if (session.isPhysicsActive()) {
+			limmbsLoaded = false;
+			return;
+		}
 		try {
 			option.build(ap.get());
 		} catch (IOException failure) {
 			Log.error(failure);
 		}
 		BowlerStudio.runLater(() -> {
+			if (session.isPhysicsActive()) {
+				limmbsLoaded = false;
+				return;
+			}
 			RobotOptionTile tile = new RobotOptionTile(option.getName(), RobotText.limbType(option.getType()),
 					option.getImage(), option.getProvides(), option.getConsumes(), this::availableFeatures,
 					optionPreview,
@@ -511,8 +582,16 @@ public class RobotLab {
 	}
 
 	private void setupAddControllerButton(ControllerOption option, int row, int col) {
+		if (session.isPhysicsActive()) {
+			controllersLoaded = false;
+			return;
+		}
 		option.build(ap.get());
 		BowlerStudio.runLater(() -> {
+			if (session.isPhysicsActive()) {
+				controllersLoaded = false;
+				return;
+			}
 			RobotOptionTile tile = new RobotOptionTile(RobotText.controllerType(option.getType()),
 					RobotText.text("robot.type.controller"), option.getImage(), option.getProvides(),
 					option.getConsumes(), () -> availableForController(option), optionPreview,
@@ -530,7 +609,11 @@ public class RobotLab {
 	}
 
 	public void makeRobot() {
+		if (session.isPhysicsActive())
+			return;
 		session.submit(() -> {
+			if (session.isPhysicsActive())
+				return;
 			MakeRobot mr = new MakeRobot();
 			mr.setNames(session.selectedSnapshot());
 

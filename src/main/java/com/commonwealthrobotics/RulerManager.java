@@ -28,6 +28,25 @@ public class RulerManager {
 	private CSG csg2 = new Cylinder(2, 2, 10, 20).toCSG().movez(10);
 	private CSG union = csg.union(csg2);
 	private SelectionSession session;
+	private boolean physicsVisibilityHidden;
+	private boolean cancelVisibleBeforePhysics;
+
+	private boolean isPhysicsActive() {
+		return session != null && session.isPhysicsActive();
+	}
+
+	private void updatePhysicsVisibility() {
+		if (isPhysicsActive()) {
+			if (!physicsVisibilityHidden) {
+				cancelVisibleBeforePhysics = cancel.isVisible();
+				physicsVisibilityHidden = true;
+			}
+			cancel.setVisible(false);
+		} else if (physicsVisibilityHidden) {
+			physicsVisibilityHidden = false;
+			cancel.setVisible(cancelVisibleBeforePhysics);
+		}
+	}
 
 	public RulerManager(ActiveProject ap) {
 		this.ap = ap;
@@ -59,7 +78,10 @@ public class RulerManager {
 		rulerGroup.getChildren().add(cancel);
 		cancel.getTransforms().addAll(wp, ro);
 		BowlerStudio.runLater(() -> cancel.setVisible(false));
+		session.addPhysicsModeListener(this::updatePhysicsVisibility);
 		cancel.setOnAction(ev -> {
+			if (isPhysicsActive())
+				return;
 			disableRulerMode();
 			session.updateControls();
 		});
@@ -78,6 +100,8 @@ public class RulerManager {
 	}
 
 	public void setWP(TransformNR n) {
+		if (isPhysicsActive())
+			return;
 		if (n == null)
 			return;
 
@@ -86,7 +110,10 @@ public class RulerManager {
 		// newWP.setY(0);
 		// newWP.setZ(0);
 		if (isActive())
-			BowlerStudio.runLater(() -> TransformFactory.nrToAffine(newWP, wp));
+			BowlerStudio.runLater(() -> {
+				if (!isPhysicsActive())
+					TransformFactory.nrToAffine(newWP, wp);
+			});
 	}
 
 	public boolean isActive() {
@@ -94,6 +121,8 @@ public class RulerManager {
 	}
 
 	public void setActive(boolean active) {
+		if (isPhysicsActive())
+			return;
 		com.neuronrobotics.sdk.common.Log.debug("Setting ruler active to: " + active);
 		this.active = active;
 		if (!active) {
@@ -104,25 +133,38 @@ public class RulerManager {
 		} else
 			setWP(newWP);
 
-		BowlerStudio.runLater(() -> cancel.setVisible(active));
+		BowlerStudio.runLater(() -> cancel.setVisible(!isPhysicsActive() && this.active));
 	}
 
 	public void startPick(Runnable onFinish) {
+		if (isPhysicsActive())
+			return;
 		com.neuronrobotics.sdk.common.Log.debug("Start Pick for Ruler");
 
 		workplane.setIndicator(union, new Affine());
 		workplane.setUpdater(tf -> {
+			if (isPhysicsActive())
+				return;
 			TransformNR tmp = tf.copy();
 			tmp.setRotation(new RotationNR());
-			BowlerKernel.runLater(() -> TransformFactory.nrToAffine(tmp, rulerOffset));
+			BowlerKernel.runLater(() -> {
+				if (!isPhysicsActive())
+					TransformFactory.nrToAffine(tmp, rulerOffset);
+			});
 		});
 		workplane.onCancel(() -> {
+			if (isPhysicsActive())
+				return;
 			com.neuronrobotics.sdk.common.Log.debug("Canceling active ruler pick session");
 			onFinish.run();
 		});
 
 		workplane.setOnSelectEvent(() -> {
+			if (isPhysicsActive())
+				return;
 			session.submit(() -> {
+				if (isPhysicsActive())
+					return;
 				if (workplane.isClicked()) {
 					TransformNR affineToNr = TransformFactory.affineToNr(rulerOffset);
 					com.neuronrobotics.sdk.common.Log.debug("Placing ruler " + affineToNr);
@@ -146,6 +188,8 @@ public class RulerManager {
 	}
 
 	public void cancelRulerPick() {
+		if (isPhysicsActive())
+			return;
 		workplane.cancel();
 	}
 

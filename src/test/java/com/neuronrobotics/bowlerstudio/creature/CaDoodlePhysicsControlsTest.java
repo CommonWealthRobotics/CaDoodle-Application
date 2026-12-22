@@ -5,6 +5,9 @@ import static org.mockito.Mockito.*;
 
 import java.util.ListResourceBundle;
 import java.util.ResourceBundle;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -213,7 +216,7 @@ class CaDoodlePhysicsControlsTest {
 							{"physics.status.error", "failed"}, {"physics.error", "translated failure"}};
 				}
 			};
-			controls = new CaDoodlePhysicsControls(manager, resources);
+			controls = new CaDoodlePhysicsControls(manager, resources, new DirectExecutor());
 			ArgumentCaptor<CaDoodlePhysicsManager.Listener> captor = ArgumentCaptor.forClass(CaDoodlePhysicsManager.Listener.class);
 			verify(manager).addListener(captor.capture());
 			listener = captor.getValue();
@@ -228,6 +231,44 @@ class CaDoodlePhysicsControlsTest {
 		void state(State state) {
 			when(manager.getState()).thenReturn(state);
 			listener.onStateChanged(state);
+		}
+	}
+
+	private static final class DirectExecutor extends AbstractExecutorService {
+		private boolean shutdown;
+
+		@Override
+		public void execute(Runnable action) {
+			if (shutdown) {
+				throw new java.util.concurrent.RejectedExecutionException();
+			}
+			action.run();
+		}
+
+		@Override
+		public void shutdown() {
+			shutdown = true;
+		}
+
+		@Override
+		public List<Runnable> shutdownNow() {
+			shutdown();
+			return Collections.emptyList();
+		}
+
+		@Override
+		public boolean isShutdown() {
+			return shutdown;
+		}
+
+		@Override
+		public boolean isTerminated() {
+			return shutdown;
+		}
+
+		@Override
+		public boolean awaitTermination(long timeout, TimeUnit unit) {
+			return shutdown;
 		}
 	}
 

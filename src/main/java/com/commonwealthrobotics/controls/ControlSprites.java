@@ -105,13 +105,23 @@ public class ControlSprites {
 	private final Affine zMoveOffsetFootprint = new Affine();
 	private double zoomScale;
 
+	private boolean isPhysicsActive() {
+		return session != null && session.isPhysicsActive();
+	}
+
 	public void setSnapGrid(double snapGridValue) {
+		if (isPhysicsActive())
+			return;
 		zMoveManipulator.setIncrement(snapGridValue);
 		scaleSession.setSnapGrid(snapGridValue);
 	}
 
 	public void updateHandleOrientations(TransformNR cameraFrame) {
+		if (isPhysicsActive())
+			return;
 		BowlerKernel.runLater(() -> {
+			if (isPhysicsActive())
+				return;
 			TransformFactory.nrToAffine(ap.get().getWorkplane(), workplaneOffset);
 			scaleSession.updateOrientation(cameraFrame);
 		});
@@ -188,6 +198,8 @@ public class ControlSprites {
 		});
 
 		manipulation.addEventListener(ev -> {
+			if (isPhysicsActive())
+				return;
 			xymoving = true;
 			zmoving = false;
 			upArrow.resetSelected();
@@ -196,6 +208,8 @@ public class ControlSprites {
 		});
 
 		manipulation.addSaveListener(() -> {
+			if (isPhysicsActive())
+				return;
 			xymoving = false;
 		});
 
@@ -204,6 +218,8 @@ public class ControlSprites {
 		zMoveManipulator.setFrameOfReference(() -> ap.get().getWorkplane());
 
 		zMoveManipulator.addSaveListener(() -> {
+			if (isPhysicsActive())
+				return;
 			TransformNR globalPose = zMoveManipulator.getGlobalPoseInReferenceFrame();
 			com.neuronrobotics.sdk.common.Log.debug("Z Moved! " + globalPose.toSimpleString());
 			Thread t;
@@ -227,6 +243,8 @@ public class ControlSprites {
 		});
 
 		zMoveManipulator.addEventListener(ev -> {
+			if (isPhysicsActive())
+				return;
 			zmoving = true;
 			xymoving = false;
 			if (ev != null)
@@ -269,6 +287,8 @@ public class ControlSprites {
 		allElems.addAll(rotationManager.getElements());
 
 		Runnable dimChange = () -> {
+			if (isPhysicsActive())
+				return;
 			if (xdimen.canceled || ydimen.canceled || zdimen.canceled) {
 				xdimen.hide();
 				ydimen.hide();
@@ -280,6 +300,8 @@ public class ControlSprites {
 
 			com.neuronrobotics.sdk.common.Log.error("Typed position update");
 			BowlerStudio.runLater(() -> {
+				if (isPhysicsActive())
+					return;
 				try {
 					scaleSession.set(xdimen.getMostRecentValue(), ydimen.getMostRecentValue(),
 							zdimen.getMostRecentValue());
@@ -294,6 +316,8 @@ public class ControlSprites {
 		};
 
 		Runnable offsetxyChange = () -> {
+			if (isPhysicsActive())
+				return;
 			if (xOffset.canceled || yOffset.canceled) {
 				xOffset.hide();
 				yOffset.hide();
@@ -312,6 +336,8 @@ public class ControlSprites {
 		};
 
 		Runnable offsetZChange = () -> {
+			if (isPhysicsActive())
+				return;
 			if (zOffset.canceled)
 				return;
 
@@ -353,6 +379,8 @@ public class ControlSprites {
 	}
 
 	private boolean isValidResize(double x, double y, double z) {
+		if (isPhysicsActive())
+			return false;
 		try {
 			scaleSession.validateResize(x, y, z);
 			return true;
@@ -363,6 +391,8 @@ public class ControlSprites {
 	}
 
 	void resetManipulator(Bounds b2) {
+		if (isPhysicsActive())
+			return;
 		zMoveManipulator.set(0, 0, 0);
 		// zMoveManipulator.reset();
 		BowlerKernel.runLater(() -> {
@@ -371,6 +401,8 @@ public class ControlSprites {
 	}
 
 	void updateLimbCamera(double screenW, double screenH, double zoom) {
+		if (isPhysicsActive())
+			return;
 		TransformNR cameraFrame = engine.getFlyingCamera().getCamerFrame().times(new TransformNR(0, 0, zoom));
 		session.getLimbs().threeDTarget(screenW, screenH, zoom, cameraFrame, session.isLocked(), engine.getFov());
 	}
@@ -401,10 +433,14 @@ public class ControlSprites {
 	}
 
 	public void refreshDisplayMode() {
+		if (isPhysicsActive())
+			return;
 		applyDisplayMode();
 	}
 
 	private boolean suppressLimbBounds() {
+		if (isPhysicsActive())
+			return true;
 		if (session.isEditingControlsSuppressed()) {
 			hideEditingControls();
 			return true;
@@ -416,6 +452,8 @@ public class ControlSprites {
 	}
 
 	private void updateLinesAndCubes() {
+		if (isPhysicsActive())
+			return;
 		if (session.isLimbMoveActive() || session.isEditingControlsSuppressed())
 			return;
 		long revision = session.limbBoundsRevision();
@@ -481,6 +519,8 @@ public class ControlSprites {
 
 	// Selection of object informs about the object height
 	public void setObjectHeight(double objectHeight) {
+		if (isPhysicsActive())
+			return;
 		this.objectHeight = objectHeight;
 		zMoveManipulator.setObjectHeight(objectHeight);
 	}
@@ -488,6 +528,8 @@ public class ControlSprites {
 	public void updateControls(double screenW, double screenH, double zoom, double az, double el, double x, double y,
 			double z, List<String> selectedCSG, Bounds b, HashMap<String, Bounds> inWorkplaneBounds,
 			double cameraFovDegrees) {
+		if (isPhysicsActive())
+			return;
 
 		if (suppressLimbBounds())
 			return;
@@ -566,6 +608,8 @@ public class ControlSprites {
 	private void updateOperationsManagers(double screenW, double screenH, double zoom, double az, double el, double x,
 			double y, double z, List<String> selectedCSG, Bounds b, HashMap<String, Bounds> inWorkplaneBounds,
 			double zoomScale) {
+		if (isPhysicsActive())
+			return;
 		this.zoomScale = zoomScale;
 		rotationManager.updateControls(screenW, screenH, zoom, az, el, x, y, z, selectedCSG, b, cf, engine.getFov(),
 				zoomScale);
@@ -576,25 +620,35 @@ public class ControlSprites {
 
 	public void initializeAlign(List<CSG> toAlign, List<String> boundNames, HashMap<CSG, MeshHolder> meshes,
 			HashMap<String, Bounds> inWorkplaneBounds) {
+		if (isPhysicsActive())
+			return;
 		if (toAlign.size() > 1)
 			align.initialize(boundNames, engine, toAlign, session.selectedSnapshot(), meshes, inWorkplaneBounds);
 
 	}
 
 	public void initializeMirror(List<CSG> toAlign, Bounds b, HashMap<CSG, MeshHolder> meshes) {
+		if (isPhysicsActive())
+			return;
 		mirror.initialize(b, engine, toAlign, session.selectedSnapshot(), meshes);
 	}
 
 	public void cancelOperationMode() {
+		if (isPhysicsActive())
+			return;
 		cancelOperationMode(displayState.disableAlign());
 	}
 
 	public void selectionChanged(Iterable<CSG> selected) {
+		if (isPhysicsActive())
+			return;
 		if (displayState.selectionChanged(SelectionSession.canAlign(selected)))
 			cancelOperationMode(true);
 	}
 
 	private void cancelOperationMode(boolean alignDisabled) {
+		if (isPhysicsActive())
+			return;
 		if (alignDisabled)
 			new Exception("ALIGN STATE DISABLED; cancellation caller stack trace").printStackTrace();
 		align.cancel();
@@ -607,6 +661,8 @@ public class ControlSprites {
 	}
 
 	private void initialize() {
+		if (isPhysicsActive())
+			return;
 		if (suppressLimbBounds())
 			return;
 
@@ -623,6 +679,8 @@ public class ControlSprites {
 	}
 
 	private void resetSelected() {
+		if (isPhysicsActive())
+			return;
 		scaleSession.resetSelected();
 		upArrow.resetSelected();
 		rotationManager.resetSelected();
@@ -638,6 +696,8 @@ public class ControlSprites {
 	}
 
 	public void updateLines() {
+		if (isPhysicsActive())
+			return;
 		long revision = session.limbBoundsRevision();
 		long controlsRevision = session.editingControlsRevision();
 		BowlerStudio.runLater(() -> {
@@ -834,6 +894,8 @@ public class ControlSprites {
 	}
 
 	private void updateCubes(List<CSG> selectedCSG, List<CSG> currentState) {
+		if (isPhysicsActive())
+			return;
 		boolean lockSize = false;
 		boolean moveLock = session.moveLock();
 		for (CSG sel : currentState)
@@ -853,6 +915,8 @@ public class ControlSprites {
 	}
 
 	public void clearSelection() {
+		if (isPhysicsActive())
+			return;
 		if (suppressLimbBounds()) {
 			selectionLive = false;
 			return;
@@ -891,6 +955,8 @@ public class ControlSprites {
 	}
 
 	public void setMode(SpriteDisplayMode mode) {
+		if (isPhysicsActive())
+			return;
 
 		if (!displayState.setMode(mode))
 			return;
@@ -900,6 +966,8 @@ public class ControlSprites {
 	}
 
 	private void applyDisplayMode() {
+		if (isPhysicsActive())
+			return;
 		long revision = session.limbBoundsRevision();
 		long controlsRevision = session.editingControlsRevision();
 		BowlerStudio.runLater(() -> {
@@ -988,6 +1056,8 @@ public class ControlSprites {
 	}
 
 	public void runClear() {
+		if (isPhysicsActive())
+			return;
 		if (suppressLimbBounds())
 			return;
 		if (getMode() == SpriteDisplayMode.Align) {
@@ -1023,6 +1093,8 @@ public class ControlSprites {
 	}
 
 	public void hideRotationHandles() {
+		if (isPhysicsActive())
+			return;
 		BowlerStudio.runLater(() -> rotationManager.hide());
 	}
 

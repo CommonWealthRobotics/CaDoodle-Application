@@ -64,6 +64,36 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	private IWorkplaneUpdate updater = null;
 	private Runnable onCancel;
 	private TransformNR pinedValue;
+	private boolean physicsVisibilityHidden;
+	private boolean planeVisibleBeforePhysics;
+	private final java.util.Map<MeshView, Boolean> indicatorVisibilityBeforePhysics = new java.util.IdentityHashMap<>();
+
+	private boolean isPhysicsActive() {
+		return session != null && session.isPhysicsActive();
+	}
+
+	private void updatePhysicsVisibility() {
+		if (isPhysicsActive()) {
+			if (!physicsVisibilityHidden) {
+				objectPickRevision.incrementAndGet();
+				objectPickPending = false;
+				planeVisibleBeforePhysics = wpPick.isVisible();
+				if (indicatorMeshs != null)
+					for (MeshView mesh : indicatorMeshs)
+						indicatorVisibilityBeforePhysics.put(mesh, mesh.isVisible());
+				physicsVisibilityHidden = true;
+			}
+			wpPick.setVisible(false);
+			if (indicatorMeshs != null)
+				for (MeshView mesh : indicatorMeshs)
+					mesh.setVisible(false);
+		} else if (physicsVisibilityHidden) {
+			physicsVisibilityHidden = false;
+			wpPick.setVisible(planeVisibleBeforePhysics);
+			indicatorVisibilityBeforePhysics.forEach((mesh, visible) -> mesh.setVisible(visible));
+			indicatorVisibilityBeforePhysics.clear();
+		}
+	}
 
 	// Create textured work-plane based on tiles of custom size
 	public GridHolder createTexturedWorkplane(double xSizeMM, double ySizeMM) {
@@ -92,7 +122,6 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		wpPick.setMouseTransparent(true);
 
 		wpPick.addEventFilter(MouseEvent.MOUSE_PRESSED, ev -> {
-			new Exception().printStackTrace();
 			setClickOnGround(true);
 		});
 
@@ -103,15 +132,22 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		engine.addCustomWorkplaneNode(wpPick);
 		engine.getWorkplaneGroup().setMouseTransparent(true);
 		engine.groundToNormal();
+		session.addPhysicsModeListener(this::updatePhysicsVisibility);
 	}
 
 	public void setIndicator(CSG indicator, Affine centerOffset) {
+		if (isPhysicsActive())
+			return;
 		setIndicator(Arrays.asList(indicator), centerOffset);
 	}
 
 	public void setIndicator(List<CSG> indicators, Affine centerOffset) {
+		if (isPhysicsActive())
+			return;
 
 		BowlerKernel.runLater(() -> {
+			if (isPhysicsActive())
+				return;
 			if (indicatorMeshs != null) {
 				for (MeshView indicatorMesh : indicatorMeshs) {
 					engine.removeUserNode(indicatorMesh);
@@ -142,12 +178,16 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void cancel() {
+		if (isPhysicsActive())
+			return;
 
 		if (!active)
 			return;
 
 		final long revision = objectPickRevision.incrementAndGet();
 		BowlerKernel.runLater(() -> {
+			if (isPhysicsActive())
+				return;
 			if (revision != objectPickRevision.get())
 				return;
 			objectPickPending = false;
@@ -190,16 +230,22 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void activate() {
+		if (isPhysicsActive())
+			return;
 		activate(true);
 	}
 
 	public void activate(boolean enableGroundPick) {
+		if (isPhysicsActive())
+			return;
 		active = true;
 		tempory = false;
 		setClickOnGround(false);
 		clicked = false;
 
 		BowlerKernel.runLater(() -> {
+			if (isPhysicsActive())
+				return;
 			engine.setToMovingMode(true);
 			// com.neuronrobotics.sdk.common.Log.debug("Starting workplane listeners");
 			wpPick.addEventFilter(MouseEvent.ANY, this);
@@ -226,6 +272,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 
 	@Override
 	public void handle(MouseEvent ev) {
+		if (isPhysicsActive())
+			return;
 		try {
 			if (ev.getEventType() == MouseEvent.MOUSE_PRESSED)
 				BezierLoftDiagnostics.log("workplane dispatch event=" + BezierLoftDiagnostics.identity(ev) + " active="
@@ -239,6 +287,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 			} else if ((ev.getEventType() == MouseEvent.MOUSE_MOVED)
 					|| (ev.getEventType() == MouseEvent.MOUSE_DRAGGED)) {
 				session.submit(() -> {
+					if (isPhysicsActive())
+						return;
 					TransformNR screenLocation = pickInteractionToPose(ev);
 					BowlerKernel.runLater(() -> setCurrentAbsolutePose(screenLocation));
 				});
@@ -249,6 +299,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public TransformNR pickInteractionToPose(MouseEvent ev) {
+		if (isPhysicsActive())
+			return currentAbsolutePose;
 		PickResult pickResult = ev.getPickResult();
 		Node intersectedNode = pickResult.getIntersectedNode();
 		// com.neuronrobotics.sdk.common.Log.error(ev);
@@ -369,6 +421,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 
 	/** Picks only displayed object faces; grid/background contacts are ignored. */
 	public void pickObjectContact(Color color, BiConsumer<String, TransformNR> selected, Runnable cancelled) {
+		if (isPhysicsActive())
+			return;
 		BezierLoftDiagnostics.log("workplane arm color=" + color + " displayedObjects=" + session.getMeshes().size());
 		for (CSG object : session.getMeshes().keySet())
 			BezierLoftDiagnostics.log("pickable object=" + object.getName() + " node="
@@ -382,6 +436,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		final long revision = objectPickRevision.incrementAndGet();
 		activate(false);
 		BowlerKernel.runLater(() -> {
+			if (isPhysicsActive())
+				return;
 			if (revision == objectPickRevision.get() && objectPick.isPresent()) {
 				engine.getRoot().removeEventFilter(MouseEvent.MOUSE_PRESSED, objectPressCapture);
 				engine.getRoot().addEventFilter(MouseEvent.MOUSE_PRESSED, objectPressCapture);
@@ -390,6 +446,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public Optional<String> objectNameAt(PickResult pick) {
+		if (isPhysicsActive())
+			return Optional.empty();
 		if (pick == null || pick.getIntersectedFace() < 0 || pick.getIntersectedPoint() == null)
 			return Optional.empty();
 		for (CSG csg : session.getMeshes().keySet()) {
@@ -400,6 +458,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	private void captureObjectPress(MouseEvent event) {
+		if (isPhysicsActive())
+			return;
 		if (!active || !objectPick.isPresent())
 			return;
 		PickResult pick = event.getPickResult();
@@ -427,11 +487,15 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		BezierLoftDiagnostics.log("queue contact revision=" + revision + " object=" + name.get());
 		try {
 			session.submit(() -> {
+				if (isPhysicsActive())
+					return;
 				try {
 					TransformNR contact = session.poseFromMeshClick(snapshot).copy();
 					BezierLoftDiagnostics.log("computed contact revision=" + revision + " object=" + name.get()
 							+ " worldPose=" + BezierLoftDiagnostics.pose(contact));
 					BowlerKernel.runLater(() -> {
+						if (isPhysicsActive())
+							return;
 						if (revision != objectPickRevision.get() || !objectPick.isPresent() || !active) {
 							BezierLoftDiagnostics.log("discard stale contact revision=" + revision);
 							return;
@@ -455,12 +519,16 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	private void releaseObjectPress(long revision, Throwable failure) {
 		Log.error(failure);
 		BowlerKernel.runLater(() -> {
+			if (isPhysicsActive())
+				return;
 			if (revision == objectPickRevision.get())
 				objectPickPending = false;
 		});
 	}
 
 	public void doClickEvent(MouseEvent ev) {
+		if (isPhysicsActive())
+			return;
 		// Object presses belong to the root capture filter, before mesh drag handlers;
 		if (objectPick.isPresent() || ev.isConsumed())
 			return;
@@ -468,6 +536,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		clicked = true;
 		ev.consume();
 		session.submit(() -> BowlerKernel.runLater(() -> {
+			if (isPhysicsActive())
+				return;
 			if (revision != objectPickRevision.get() || !active)
 				return;
 			// Finish control cleanup before cancellation callbacks can arm another placement.
@@ -557,8 +627,12 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void setCurrentAbsolutePose(TransformNR currentAbsolutePose) {
+		if (isPhysicsActive())
+			return;
 		this.currentAbsolutePose = currentAbsolutePose;
 		BowlerKernel.runLater(() -> {
+			if (isPhysicsActive())
+				return;
 			TransformFactory.nrToAffine(getCurrentAbsolutePose(), getWorkplaneLocation());
 		});
 	}
@@ -568,6 +642,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void setOnSelectEvent(Runnable onSelectEvent) {
+		if (isPhysicsActive())
+			return;
 		this.onSelectEvent = onSelectEvent;
 	}
 
@@ -576,6 +652,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void setClickOnGround(boolean clickOnGround) {
+		if (isPhysicsActive())
+			return;
 		this.clickOnGround = clickOnGround;
 	}
 
@@ -584,6 +662,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void pickPlane(Runnable r, Runnable always, RulerManager ruler) {
+		if (isPhysicsActive())
+			return;
 
 		// Create work plane placement indicator
 		double pointerLen = 5;
@@ -604,7 +684,11 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		placeWorkplaneVisualization();
 
 		this.setOnSelectEvent(() -> {
+			if (isPhysicsActive())
+				return;
 			session.submit(() -> {
+				if (isPhysicsActive())
+					return;
 				if (this.isClicked()) {
 
 					if (this.isClickOnGround() || !CaDoodleFile.isWorkplaneNotOrigin(this.getCurrentAbsolutePose())) {
@@ -639,6 +723,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void placeWorkplaneVisualization() {
+		if (isPhysicsActive())
+			return;
 		if (ap.isOpen())
 			engine.placeGrid(ap.get().getWorkplane());
 		else
@@ -647,6 +733,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		Log.debug("Placing workplane visualization " + workplaneNotOrigin);
 
 		BowlerKernel.runLater(() -> {
+			if (isPhysicsActive())
+				return;
 			wpPick.setVisible(workplaneNotOrigin);
 			TransformNR workplane = ap.isOpen() ? ap.get().getWorkplane() : new TransformNR();
 			TransformFactory.nrToAffine(workplane, wpPickPlacement);
@@ -662,6 +750,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 
 
 	public void completeObjectPlacement(boolean workplaneInOrigin) {
+		if (isPhysicsActive())
+			return;
 		if (workplaneInOrigin && !isClickOnGround()) {
 			ap.get().setWorkplane(getCurrentAbsolutePose());
 			setTemporaryPlane();
@@ -669,10 +759,14 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void setTemporaryPlane() {
+		if (isPhysicsActive())
+			return;
 		tempory = true;
 	}
 
 	public void clearTemporaryPlane() {
+		if (isPhysicsActive())
+			return;
 		tempory = false;
 	}
 
@@ -685,9 +779,13 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void setIncrement(double snapGridValue) {
+		if (isPhysicsActive())
+			return;
 		this.snapGridValue = snapGridValue;
 		if (wpPick != null) {
 			BowlerKernel.runLater(() -> {
+				if (isPhysicsActive())
+					return;
 				wpPick.setSnap(snapGridValue);
 			});
 		}
@@ -702,14 +800,20 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void setWorkplaneLocation(Affine workplaneLocation) {
+		if (isPhysicsActive())
+			return;
 		this.workplaneLocation = workplaneLocation;
 	}
 
 	public void setUpdater(IWorkplaneUpdate updater) {
+		if (isPhysicsActive())
+			return;
 		this.updater = updater;
 	}
 
 	public void onCancel(Runnable onCancel) {
+		if (isPhysicsActive())
+			return;
 		this.onCancel = onCancel;
 	}
 
@@ -718,6 +822,8 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void setPin(TransformNR pinedValue) {
+		if (isPhysicsActive())
+			return;
 		if (pinedValue == null)
 			return;
 		pinedValue = ap.get().getWorkplane().times(pinedValue);
