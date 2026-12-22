@@ -249,6 +249,8 @@ public class RobotLab {
 	}
 
 	private void setupMainPanel() {
+		if (session.isPhysicsActive())
+			return;
 		BowlerStudio.runLater(() -> {
 			if (session.isPhysicsActive())
 				return;
@@ -426,6 +428,8 @@ public class RobotLab {
 	}
 
 	private void setupTabs() {
+		if (session.isPhysicsActive())
+			return;
 		BowlerStudio.runLater(() -> {
 			if (session.isPhysicsActive())
 				return;

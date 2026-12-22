@@ -317,6 +317,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private final EditingControlsVisibility editingControlsVisibility = new EditingControlsVisibility();
 	private volatile boolean physicsActive;
 	private volatile boolean physicsDisplayRefreshPending;
+	private volatile boolean physicsHaloRefreshPending;
 	private boolean editingSuppressionRequested;
 	private final List<Runnable> physicsModeListeners = new CopyOnWriteArrayList<>();
 	private Button renameBtn;
@@ -1909,6 +1910,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void resetSelectedCSGsFromCurrentState(List<CSG> cs) {
+		if (isPhysicsActive())
+			return;
 		Set<String> selectedBefore = new HashSet<>(selectedSnapshot());
 		List<String> namesAddedInThisOperation = new ArrayList<String>();
 		for (CSG c : getSelected()) {
@@ -2482,7 +2485,9 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private CSG getSelectedCSG(String string) {
-		for (CSG c : getSelectable())
+		// Reading the frozen selection is independent of permission to pick new objects;
+		Iterable<CSG> candidates = isPhysicsActive() ? getSelected() : getSelectable();
+		for (CSG c : candidates)
 			if (c.getName().contentEquals(string))
 				return c;
 
@@ -3928,6 +3933,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	public void setPhysicsActive(boolean active) {
 		physicsActive = active;
 		Runnable refresh = () -> {
+			if (!physicsActive && physicsHaloRefreshPending) {
+				physicsHaloRefreshPending = false;
+				setHalosEnabled(halosEnabled);
+			}
 			applyEditingControlsSuppression();
 			for (Runnable listener : physicsModeListeners)
 				listener.run();
@@ -3965,7 +3974,9 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				getControls().hideEditingControls();
 			if (getLimbs() != null)
 				getLimbs().hideEditingControls();
-			if (suppressed && !physicsActive)
+			if (physicsActive)
+				bezierHandleControllers.hideEditingControls();
+			else if (suppressed)
 				bezierHandleControllers.updateControls();
 			else
 				bezierHandleControllers.hide();
@@ -4636,7 +4647,11 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void showHalos() {
+		if (isPhysicsActive())
+			return;
 		BowlerStudio.runLater(() -> {
+			if (isPhysicsActive())
+				return;
 			for (CSG csg : meshes.keySet()) {
 				MeshHolder mh = meshes.get(csg);
 				if (mh.getHalo() != null)
@@ -4650,7 +4665,15 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	// detaches every halo from the scene so none are rendered until re-enabled
 	public void setHalosEnabled(boolean enable) {
 		halosEnabled = enable;
+		if (isPhysicsActive()) {
+			physicsHaloRefreshPending = true;
+			return;
+		}
 		BowlerStudio.runLater(() -> {
+			if (isPhysicsActive()) {
+				physicsHaloRefreshPending = true;
+				return;
+			}
 			for (Map.Entry<CSG, MeshHolder> entry : getMeshes().entrySet()) {
 				MeshHolder holder = entry.getValue();
 				MeshView halo = holder.getHalo();

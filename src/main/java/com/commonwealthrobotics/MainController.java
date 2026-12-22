@@ -11,14 +11,14 @@ import javafx.scene.input.Dragboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
+import javafx.application.Platform;
 
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.Map;
-import javafx.scene.Node;
+import java.util.Optional;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -26,6 +26,7 @@ import java.util.ResourceBundle;
 import java.util.Set;
 
 import com.commonwealthrobotics.controls.SelectionSession;
+import com.commonwealthrobotics.controls.EditorPanelSuppression;
 import com.commonwealthrobotics.controls.SpriteDisplayMode;
 import com.commonwealthrobotics.mcp.MCPServer;
 import com.commonwealthrobotics.robot.RobotLab;
@@ -94,6 +95,8 @@ import javafx.scene.control.TabPane;
 
 public class MainController implements ICaDoodleStateUpdate, ICameraChangeListener {
 	private static final int ZOOM = -700;
+	private static volatile Optional<MainController> suppressionController = Optional.empty();
+	private static volatile boolean suppressionRequested;
 	public static CSG hand;
 	// private CaDoodleFile cadoodle;
 	private boolean drawerOpen = true;
@@ -102,7 +105,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	private ShapesPallet pallet;
 	private ActiveProject ap = new ActiveProject();
 	private SelectionBox selectionBox = null;
-	private final Map<Node, Boolean> physicsEditorVisibility = new IdentityHashMap<>();
+	private final EditorPanelSuppression editorPanelSuppression = new EditorPanelSuppression();
 	@FXML
 	private Button newDoodle;
 	private RulerManager ruler = new RulerManager(ap);
@@ -1311,6 +1314,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 			javafx.beans.binding.Bindings.bindContent(engine.getRoot().getStylesheets(),
 					totalApplicationBackground.getStylesheets());
 			ap.resetAllStyleSheets();
+			registerPanelSuppression();
 
 		} catch (Exception e) {
 			SplashManager.closeSplashOnFailure();
@@ -1760,25 +1764,53 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 			session.moveInCameraFrame(new TransformNR(x, y, z));
 	}
 
-	private void updatePhysicsEditorVisibility() {
-		if (session.isPhysicsActive()) {
+	/** Request panel suppression on the active main window; safe from any thread or before initialization. */
+	public static void setSuppressionMode(boolean suppressed) {
+		suppressionRequested = suppressed;
+		if (suppressionController.isPresent())
+			runSuppressionOnFx(() -> suppressionController.ifPresent(MainController::updatePanelSuppression));
+	}
+
+	/** Includes physics suppression; releasing an external request does not unlock an active simulation. */
+	public static boolean isSuppressionMode() {
+		return suppressionRequested || suppressionController
+				.map(controller -> controller.session != null && controller.session.isPhysicsActive()).orElse(false);
+	}
+
+	void registerPanelSuppression() {
+		runSuppressionOnFx(() -> {
+			suppressionController = Optional.of(this);
+			updatePanelSuppression();
+			if (newStage != null)
+				newStage.addEventHandler(WindowEvent.WINDOW_HIDDEN, event -> unregisterPanelSuppression());
+		});
+	}
+
+	void unregisterPanelSuppression() {
+		runSuppressionOnFx(() -> {
+			if (suppressionController.filter(controller -> controller == this).isPresent())
+				suppressionController = Optional.empty();
+		});
+	}
+
+	private static void runSuppressionOnFx(Runnable action) {
+		if (Platform.isFxApplicationThread())
+			action.run();
+		else
+			Platform.runLater(action);
+	}
+
+	void updatePanelSuppression() {
+		boolean physicsActive = session != null && session.isPhysicsActive();
+		if (physicsActive)
 			heldKeys.clear();
-			for (Node editor : new Node[]{controlBar, buttonGrid, drawerArea, timelineHolder, componentTreeHolder,
-					AdvancedBooleanOpsMenuHolder, fileNameBox, newDoodle}) {
-				if (editor != null && !physicsEditorVisibility.containsKey(editor)) {
-					physicsEditorVisibility.put(editor, editor.isVisible());
-					editor.setVisible(false);
-				}
-			}
-		} else {
-			for (Map.Entry<Node, Boolean> entry : physicsEditorVisibility.entrySet())
-				entry.getKey().setVisible(entry.getValue());
-			physicsEditorVisibility.clear();
-		}
+		editorPanelSuppression.setSuppressedExcept(suppressionRequested || physicsActive, viewControlCubeHolder,
+				controlBar, buttonGrid, drawerArea, timelineHolder, componentTreeHolder, AdvancedBooleanOpsMenuHolder,
+				fileNameBox, newDoodle);
 	}
 
 	private void setupEngineControls() {
-		session.addPhysicsModeListener(this::updatePhysicsEditorVisibility);
+		session.addPhysicsModeListener(this::updatePanelSuppression);
 
 
 		selectionBox.setPressEvent(event -> {

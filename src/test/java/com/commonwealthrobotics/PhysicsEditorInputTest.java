@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import com.commonwealthrobotics.controls.SelectionSession;
+import com.commonwealthrobotics.controls.EditorPanelSuppression;
 
 import javafx.application.Platform;
 import javafx.event.Event;
@@ -20,8 +21,6 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import java.util.EnumSet;
-import java.util.IdentityHashMap;
-import javafx.scene.Node;
 import javafx.scene.shape.MeshView;
 
 class PhysicsEditorInputTest {
@@ -90,7 +89,7 @@ class PhysicsEditorInputTest {
 	}
 
 	@Test
-	void editorVisibilityRestoresPriorStateWithoutHidingRobotLab() throws Exception {
+	void editorPanelsStayVisibleAndRestoreDisabledStateWithoutSuppressingRobotLab() throws Exception {
 		onFx(() -> {
 			SelectionSession session = mock(SelectionSession.class);
 			when(session.isPhysicsActive()).thenReturn(true);
@@ -99,20 +98,27 @@ class PhysicsEditorInputTest {
 			javafx.scene.layout.GridPane toolbar = new javafx.scene.layout.GridPane();
 			javafx.scene.layout.AnchorPane timeline = new javafx.scene.layout.AnchorPane();
 			timeline.setVisible(false);
+			timeline.setManaged(false);
+			timeline.setDisable(true);
 			javafx.scene.layout.AnchorPane robotLab = new javafx.scene.layout.AnchorPane();
 			set(controller, "controlBar", toolbar);
 			set(controller, "timelineHolder", timeline);
 			set(controller, "RobotLabHolder", robotLab);
-			Method update = MainController.class.getDeclaredMethod("updatePhysicsEditorVisibility");
+			Method update = MainController.class.getDeclaredMethod("updatePanelSuppression");
 			update.setAccessible(true);
 			update.invoke(controller);
-			assertFalse(toolbar.isVisible());
+			assertTrue(toolbar.isVisible());
+			assertTrue(toolbar.isDisabled());
 			assertTrue(robotLab.isVisible());
+			assertFalse(robotLab.isDisabled());
 			update.invoke(controller);
 			when(session.isPhysicsActive()).thenReturn(false);
 			update.invoke(controller);
 			assertTrue(toolbar.isVisible());
+			assertFalse(toolbar.isDisable());
 			assertFalse(timeline.isVisible());
+			assertFalse(timeline.isManaged());
+			assertTrue(timeline.isDisable());
 			assertTrue(robotLab.isVisible());
 		});
 	}
@@ -120,7 +126,7 @@ class PhysicsEditorInputTest {
 	private static MainController controller() throws Exception {
 		MainController controller = mock(MainController.class, CALLS_REAL_METHODS);
 		set(controller, "heldKeys", EnumSet.noneOf(KeyCode.class));
-		set(controller, "physicsEditorVisibility", new IdentityHashMap<Node, Boolean>());
+		set(controller, "editorPanelSuppression", new EditorPanelSuppression());
 		return controller;
 	}
 

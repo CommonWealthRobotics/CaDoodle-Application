@@ -114,6 +114,34 @@ class RobotLabControllerTest {
 	}
 
 	@Test
+	void physicsKeepsJoystickBoundToFrozenSelectionWhenNewPickingIsDisabled() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			f.select("first");
+			CSG selected = mock(CSG.class);
+			when(selected.getName()).thenReturn("selected-shape");
+			when(selected.getMobileBaseName()).thenReturn(Optional.of("first"));
+			java.util.LinkedHashSet<CSG> selection = new java.util.LinkedHashSet<>(Collections.singleton(selected));
+			when(f.session.getSelected()).thenReturn(selection);
+			when(f.session.getSelectable()).thenAnswer(
+					call -> f.session.isPhysicsActive() ? new ArrayList<CSG>() : new ArrayList<CSG>(selection));
+			doCallRealMethod().when(f.session).getSelectedCSG(any(Iterable.class));
+			f.refresh();
+			assertEquals(Optional.of(f.firstBase), f.adapter.getMobileBase());
+			when(f.session.isPhysicsActive()).thenReturn(true);
+			invoke(f.lab, "updatePhysicsMode");
+			assertTrue(f.session.getSelectable().isEmpty());
+			f.widget.setValue(AXIS, -.75f);
+			f.tick();
+			assertEquals(Optional.of(f.firstBase), f.adapter.getMobileBase());
+			assertForwardVelocity(f.firstBase, 150);
+			assertSame(selection, f.session.getSelected());
+			assertEquals(Collections.singleton(selected), selection);
+			f.assertNoMotion(f.secondBase);
+		});
+	}
+
+	@Test
 	void walkingSpeedEditorTracksProfileCapabilityAndSelectedRobotsMotion() throws Exception {
 		onFx(() -> {
 			Fixture f = fixture();

@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import java.util.Collections;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -54,10 +55,17 @@ class RobotPhysicsPanelTest {
 
 	@Test
 	void reusesControlsForSameFileAndClosesThemWhenProjectChanges() throws Exception {
+		CaDoodleFile first = mock(CaDoodleFile.class);
+		CaDoodleFile second = mock(CaDoodleFile.class);
+		CountDownLatch detached = new CountDownLatch(2);
+		for (CaDoodleFile file : new CaDoodleFile[]{first, second}) {
+			doAnswer(call -> {
+				detached.countDown();
+				return file;
+			}).when(file).removeListener(any(ICaDoodleStateUpdate.class));
+		}
 		onFx(() -> {
 			ActiveProject project = mock(ActiveProject.class);
-			CaDoodleFile first = mock(CaDoodleFile.class);
-			CaDoodleFile second = mock(CaDoodleFile.class);
 			when(project.isOpen()).thenReturn(true);
 			when(project.get()).thenReturn(first);
 			when(first.isInitialized()).thenReturn(true);
@@ -70,17 +78,18 @@ class RobotPhysicsPanelTest {
 				when(project.get()).thenReturn(second);
 				panel.onInitializationDone();
 				assertNotSame(original, panel.getChildren().get(0));
-				verify(first).removeListener(any(ICaDoodleStateUpdate.class));
 				when(project.isOpen()).thenReturn(false);
 				panel.onUpdate(Collections.emptyList(), null, second);
 				assertTrue(panel.getChildren().isEmpty());
 				assertTrue(panel.isDisabled());
-				verify(second).removeListener(any(ICaDoodleStateUpdate.class));
 			} finally {
 				panel.close();
 			}
 			verify(project).removeListener(panel);
 		});
+		assertTrue(detached.await(10, TimeUnit.SECONDS), "Closed widgets detach listeners on their background worker");
+		verify(first).removeListener(any(ICaDoodleStateUpdate.class));
+		verify(second).removeListener(any(ICaDoodleStateUpdate.class));
 	}
 
 	private static void onFx(Runnable action) throws Exception {

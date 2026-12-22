@@ -18,11 +18,14 @@ import org.junit.jupiter.api.Test;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.controls.bezier.BezierHandleControllers;
+import com.commonwealthrobotics.controls.bezier.BezierHandleController;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;
 import com.commonwealthrobotics.robot.LimbControlManager;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
 
 import eu.mihosoft.vrl.v3d.CSG;
+import eu.mihosoft.vrl.v3d.Cube;
 import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.input.MouseButton;
@@ -52,7 +55,7 @@ class PhysicsSelectionSessionTest {
 		Method queued = SelectionSession.class.getDeclaredMethod("UpdateUIControls", java.util.List.class);
 		queued.setAccessible(true);
 		queued.invoke(f.session, Collections.emptyList());
-		verifyZeroInteractions(camera, f.engine, f.project, f.controls, f.limbs, f.bezier);
+		verifyZeroInteractions(camera, f.engine, f.project, f.controls, f.limbs, f.handle);
 		verify(f.session, never()).getControls();
 		verify(f.session, never()).getCurrentState();
 		verify(f.session, never()).getSellectedBounds();
@@ -82,6 +85,17 @@ class PhysicsSelectionSessionTest {
 	}
 
 	@Test
+	void existingSelectionRemainsReadableWhenNoNewObjectsAreSelectable() throws Exception {
+		Fixture f = new Fixture();
+		when(f.part.getName()).thenReturn("selected-robot");
+		set(f.session, "physicsActive", true);
+		assertTrue(f.session.getSelectable().isEmpty());
+		assertEquals(Collections.singletonList(f.part),
+				f.session.getSelectedCSG(Collections.singletonList("selected-robot")));
+		assertEquals(Collections.singleton(f.part), f.session.getSelected());
+	}
+
+	@Test
 	void activeModeHidesAndJoystickReleaseCannotRevealControls() throws Exception {
 		onFx(() -> {
 			Fixture f = new Fixture();
@@ -90,8 +104,9 @@ class PhysicsSelectionSessionTest {
 			assertTrue(f.session.isEditingControlsSuppressed());
 			verify(f.controls).hideEditingControls();
 			verify(f.limbs).hideEditingControls();
-			verify(f.bezier).hide();
-			verify(f.bezier, never()).updateControls();
+			verify(f.handle).hideEditingControls();
+			verify(f.handle, never()).setSelected(anyBoolean());
+			verify(f.handle, never()).updateControls();
 			f.session.setEditingControlsSuppressed(true);
 			f.session.setEditingControlsSuppressed(false);
 			assertTrue(f.session.isEditingControlsSuppressed());
@@ -129,16 +144,45 @@ class PhysicsSelectionSessionTest {
 		onFx(() -> verify(f.controls).hideEditingControls());
 	}
 
+	@Test
+	void physicsHidesHalosAndFreezesTheSameSelectionWithoutDeselecting() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			LinkedHashSet<CSG> original = f.session.getSelected();
+			MeshView halo = new MeshView();
+			halo.setVisible(true);
+			SelectionSession.MeshHolder holder = f.session.new MeshHolder(new MeshView(), halo,
+					new Cube(1).toCSG().getBounds());
+			f.session.getMeshes().put(f.part, holder);
+			f.session.setPhysicsActive(true);
+			assertFalse(halo.isVisible());
+			f.session.showHalos();
+			f.session.setHalosEnabled(true);
+			f.session.clearSelection();
+			f.session.selectAll();
+			f.session.setSelected(new LinkedHashSet<CSG>());
+			assertFalse(halo.isVisible());
+			assertSame(original, f.session.getSelected());
+			assertEquals(Collections.singleton(f.part), original);
+			verify(f.handle, never()).setSelected(anyBoolean());
+			f.session.setPhysicsActive(false);
+			assertSame(original, f.session.getSelected());
+			assertEquals(Collections.singleton(f.part), original);
+		});
+	}
+
 	private static class Fixture {
 		final SelectionSession session = mock(SelectionSession.class, CALLS_REAL_METHODS);
 		final ActiveProject project = mock(ActiveProject.class);
 		final BowlerStudio3dEngine engine = mock(BowlerStudio3dEngine.class);
 		final ControlSprites controls = mock(ControlSprites.class);
 		final LimbControlManager limbs = mock(LimbControlManager.class);
-		final BezierHandleControllers bezier = mock(BezierHandleControllers.class);
+		final BezierHandleControllers bezier = new BezierHandleControllers();
+		final BezierHandleController handle = mock(BezierHandleController.class);
 		final CSG part = mock(CSG.class);
 
 		Fixture() throws Exception {
+			bezier.register(mock(BezierLoftOperation.class), () -> handle);
 			set(session, "ap", project);
 			set(session, "engine", engine);
 			set(session, "controls", controls);

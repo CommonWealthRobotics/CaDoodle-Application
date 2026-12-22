@@ -87,6 +87,12 @@ public final class BezierHandleControllers {
 		}
 	}
 
+	/** Hide visuals without changing controller or object selection. */
+	public void hideEditingControls() {
+		for (BezierHandleController controller : controllers)
+			controller.hideEditingControls();
+	}
+
 	public void clear() {
 		for (BezierHandleController controller : controllers) {
 			controller.dispose();

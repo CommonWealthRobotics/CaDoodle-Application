@@ -97,7 +97,11 @@ public class BezierHandleController {
 	}
 
 	public void setDisplayObject(String name) {
+		if (session.isPhysicsActive())
+			return;
 		onFx(() -> {
+			if (session.isPhysicsActive())
+				return;
 			displayObject = Optional.of(name);
 			if (!disposed)
 				updateView();
@@ -105,8 +109,10 @@ public class BezierHandleController {
 	}
 
 	public void setSelected(boolean value) {
+		if (session.isPhysicsActive())
+			return;
 		onFx(() -> {
-			if (disposed || selected == value)
+			if (session.isPhysicsActive() || disposed || selected == value)
 				return;
 			selected = value;
 			if (!pendingCommit)
@@ -121,8 +127,10 @@ public class BezierHandleController {
 	}
 
 	public void refresh() {
+		if (session.isPhysicsActive())
+			return;
 		onFx(() -> {
-			if (disposed)
+			if (session.isPhysicsActive() || disposed)
 				return;
 			pendingCommit = false;
 			restoreOutputs();
@@ -141,9 +149,21 @@ public class BezierHandleController {
 	}
 
 	public void updateControls() {
+		if (session.isPhysicsActive())
+			return;
 		onFx(() -> {
-			if (!disposed)
+			if (!disposed && !session.isPhysicsActive())
 				updateView();
+		});
+	}
+
+	public void hideEditingControls() {
+		onFx(() -> {
+			for (BezierControlHandle handle : handles)
+				for (MeshView mesh : handle.meshes())
+					mesh.setVisible(false);
+			for (Cylinder line : lines)
+				line.setVisible(false);
 		});
 	}
 
@@ -249,6 +269,8 @@ public class BezierHandleController {
 	}
 
 	private void release() {
+		if (session.isPhysicsActive())
+			return;
 		clearPreviews();
 		dragging = false;
 		Optional<BezierDragState.Points> commit = state.release();
@@ -271,6 +293,8 @@ public class BezierHandleController {
 	}
 
 	private void updateView() {
+		if (session.isPhysicsActive())
+			return;
 		if (!dragging) {
 			displayTransform = new Transform();
 			if (displayObject.isPresent())
