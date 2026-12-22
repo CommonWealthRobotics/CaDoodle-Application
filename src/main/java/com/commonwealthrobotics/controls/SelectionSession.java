@@ -24,7 +24,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BooleanSupplier;
 
 
 import com.commonwealthrobotics.ActiveProject;
@@ -3118,11 +3117,6 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private void performConvert(ConvertToFileOperation op) {
 		if (op.getNames().isEmpty())
 			return;
-		BooleanSupplier cp = SplashManager.getClosePreventer();
-		BooleanSupplier opr = SplashManager.getOpenPreventer();
-		SplashManager.setOpenPreventer(() -> false);
-		SplashManager.setClosePreventer(() -> true);
-		SplashManager.renderSplashFrame(0, "Start convert to " + op.getName());
 		submit(() -> {
 			try {
 				Thread worker = addOp(op);
@@ -3134,8 +3128,6 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			} catch (CadoodleConcurrencyException e) {
 				com.neuronrobotics.sdk.common.Log.error(e);
 			} finally {
-				SplashManager.setClosePreventer(cp);
-				SplashManager.setOpenPreventer(opr);
 				setKeyBindingFocus();
 			}
 		});

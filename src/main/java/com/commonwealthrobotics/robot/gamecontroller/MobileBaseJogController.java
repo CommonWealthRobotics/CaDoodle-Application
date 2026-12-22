@@ -19,6 +19,8 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 	private Optional<ScheduledFuture<?>> task = Optional.empty();
 	private boolean closed;
 	private boolean moving;
+	private boolean parked;
+	private boolean restoring;
 	private ControllerMapping.ModeStatus modeStatus = ControllerMapping.ModeStatus.UNAVAILABLE;
 	private Runnable modeListener = () -> {
 	};
@@ -117,6 +119,8 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		}
 		mobileBase = Optional.of(base);
 		mapping = Optional.of(candidate);
+		parked = false;
+		restoring = false;
 		try {
 			boolean speedSupported = candidate.supportsWalkingSpeedOverride();
 			if (speedSupported)
@@ -175,9 +179,27 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		invoke(ControllerMapping::reset);
 	}
 
+	/** Stops pose writes without releasing the loaded mapping; call off the JavaFX thread. */
+	public synchronized boolean beginRestoration(boolean requireIdle) {
+		if (restoring || (requireIdle && moving))
+			return false;
+		restoring = true;
+		parked = true;
+		invoke(ControllerMapping::reset);
+		return true;
+	}
+
+	public synchronized void endRestoration() {
+		restoring = false;
+	}
+
 	@Override
 	public synchronized void onEvent(String name, float value) {
+		if (restoring)
+			return;
 		invoke(profile -> profile.onEvent(name, value));
+		if (moving)
+			parked = false;
 	}
 
 	private void invoke(java.util.function.Consumer<ControllerMapping> operation) {
@@ -194,7 +216,7 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 	}
 
 	private synchronized void tick(long generation) {
-		if (generation != binding || !mapping.isPresent())
+		if (generation != binding || !mapping.isPresent() || parked)
 			return;
 		try {
 			if (!mobileBase.get().isAvailable()) {

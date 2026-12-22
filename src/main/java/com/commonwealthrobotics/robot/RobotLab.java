@@ -9,6 +9,7 @@ import java.util.Optional;
 import org.eclipse.jgit.api.errors.GitAPIException;
 
 import com.commonwealthrobotics.ActiveProject;
+import com.commonwealthrobotics.MainController;
 import com.commonwealthrobotics.RulerManager;
 import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.ControlSprites;
@@ -70,6 +71,9 @@ public class RobotLab {
 	private final RobotPlacementSession placement;
 	private final FxmlJogWidget jogController;
 	private final RobotPhysicsPanel physicsPanel;
+	private final RobotRestorationCoordinator restoration = new RobotRestorationCoordinator();
+	private volatile Optional<MobileBase> restorationTarget = Optional.empty();
+	private volatile boolean restoringBuilders;
 	private final java.util.function.Supplier<MobileBaseJogController> jogFactory = MobileBaseJogController::new;
 	private volatile MobileBaseJogController baseJog = jogFactory.get();
 	private final java.util.function.Function<MobileBaseJogController, RobotControllerScriptSession> scriptFactory = this::newScriptSession;
@@ -100,7 +104,7 @@ public class RobotLab {
 		controllerScript = scriptFactory.apply(baseJog);
 		session.addRobotBodyMoveListener(this::stopController);
 		session.addOperationStartListener(this::stopController);
-		physicsPanel = new RobotPhysicsPanel(ap, session);
+		physicsPanel = new RobotPhysicsPanel(ap, session, this::restoreAfterPhysics);
 		advancedTab.setContent(new VBox(8, physicsPanel, jogController.getNode()));
 		advancedTab.getContent().sceneProperty().addListener((observable, oldScene, newScene) -> {
 			if (oldScene != null && newScene == null)
@@ -137,6 +141,7 @@ public class RobotLab {
 
 	private void updatePhysicsMode() {
 		boolean active = session.isPhysicsActive();
+		restoration.physics(active);
 		if (physicsUiActive == active)
 			return;
 		physicsUiActive = active;
@@ -157,8 +162,10 @@ public class RobotLab {
 	}
 
 	public void setRobotLabOpenState(boolean isOpen) {
-		if (!isOpen)
+		if (!isOpen) {
+			restoration.cancel();
 			physicsPanel.stop();
+		}
 		synchronized (this) {
 			if (isOpen) {
 				updateDisplay();
@@ -342,10 +349,16 @@ public class RobotLab {
 	}
 
 	private synchronized void updateJogTarget() {
+		if (restoringBuilders)
+			return;
 		baseJog.setMotionListener(this::onJoystickMotion);
 		baseJog.setModeListener(this::onControllerMode);
 		baseJog.setWalkingSpeedSupportListener(this::onControllerMode);
 		Optional<MobileBase> target = selectedJogBase();
+		if (!target.equals(restorationTarget)) {
+			restoration.cancel();
+			restorationTarget = target;
+		}
 		if (!target.isPresent()) {
 			controllerScript.deactivate();
 			return;
@@ -364,6 +377,8 @@ public class RobotLab {
 	}
 
 	private void onControllerEvent(String name, float value) {
+		if (restoringBuilders)
+			return;
 		Optional<MobileBase> selected = selectedJogBase();
 		if (!selected.isPresent()) {
 			controllerScript.deactivate();
@@ -408,6 +423,15 @@ public class RobotLab {
 	}
 
 	private void onJoystickMotion() {
+		MobileBaseJogController controller = baseJog;
+		CaDoodleFile file = ap.get();
+		MobileBaseBuilder selected = builder;
+		java.util.function.BooleanSupplier current = restoration.validity();
+		java.util.function.BooleanSupplier valid = () -> current.getAsBoolean() && canRestore(file)
+				&& builder == selected && baseJog == controller && restorationTarget.isPresent()
+				&& restorationTarget.equals(controller.getMobileBase()) && !controller.isClosed();
+		restoration.motion(controller.isMoving(), valid,
+				() -> restoreBuilders(file, java.util.Collections.singletonList(selected), controller, true, valid));
 		BowlerStudio.runLater(() -> {
 			boolean moving = baseJog.isMoving();
 			if (session.setEditingControlsSuppressed(moving) && !moving) {
@@ -420,10 +444,53 @@ public class RobotLab {
 	}
 
 	private void stopController() {
+		restoration.cancel();
 		physicsPanel.stop();
 		synchronized (this) {
 			controllerScript.deactivate();
 			baseJog.close();
+		}
+	}
+
+	private boolean canRestore(CaDoodleFile file) {
+		return file != null && ap.isOpen() && ap.get() == file && !session.isPhysicsActive()
+				&& !file.isOperationRunning() && !file.isInitializing() && !file.isRegenerating();
+	}
+
+	private void restoreAfterPhysics(CaDoodleFile file) {
+		List<MobileBaseBuilder> builders = new ArrayList<>(file.getRobots().values());
+		if (builders.isEmpty())
+			return;
+		java.util.function.BooleanSupplier current = restoration.validity();
+		java.util.function.BooleanSupplier valid = () -> current.getAsBoolean() && canRestore(file);
+		restoration.stopped(valid, () -> restoreBuilders(file, builders, baseJog, false, valid));
+	}
+
+	private void restoreBuilders(CaDoodleFile file, List<MobileBaseBuilder> builders,
+			MobileBaseJogController controller, boolean requireIdle, java.util.function.BooleanSupplier valid) {
+		if (!valid.getAsBoolean() || !controller.beginRestoration(requireIdle))
+			return;
+		restoringBuilders = true;
+		java.util.concurrent.CompletableFuture<MainController.SuppressionLease> suppression = new java.util.concurrent.CompletableFuture<>();
+		BowlerStudio.runLater(() -> {
+			try {
+				physicsPanel.setRestoringBuilders(true);
+				resetControllerInput(controller);
+				suppression.complete(MainController.acquireSuppression());
+			} catch (Throwable failure) {
+				suppression.completeExceptionally(failure);
+			}
+		});
+		// Only the background restoration worker waits; the FX thread never joins builder work;
+		try (MainController.SuppressionLease ignored = suppression.join()) {
+			RobotBuilderRestoration.restore(file, builders, valid, Log::error);
+		} finally {
+			controller.endRestoration();
+			BowlerStudio.runLater(() -> {
+				restoringBuilders = false;
+				physicsPanel.setRestoringBuilders(false);
+				updateJogTarget();
+			});
 		}
 	}
 

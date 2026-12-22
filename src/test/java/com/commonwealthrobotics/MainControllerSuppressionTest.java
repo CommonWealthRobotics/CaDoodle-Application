@@ -101,6 +101,51 @@ class MainControllerSuppressionTest {
 	}
 
 	@Test
+	void operationLeasesReleaseOnlyTheirOwnRequests() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			f.controller.registerPanelSuppression();
+			try (MainController.SuppressionLease first = MainController.acquireSuppression();
+					MainController.SuppressionLease second = MainController.acquireSuppression()) {
+				assertTrue(f.toolbar.isDisabled());
+				first.close();
+				first.close();
+				assertTrue(MainController.isSuppressionMode());
+				assertTrue(f.toolbar.isDisabled());
+				MainController.setSuppressionMode(true);
+				second.close();
+				assertTrue(f.toolbar.isDisabled());
+				MainController.setSuppressionMode(false);
+				assertFalse(f.toolbar.isDisabled());
+			}
+			f.physics.set(true);
+			f.controller.updatePanelSuppression();
+			try (MainController.SuppressionLease operation = MainController.acquireSuppression()) {
+				assertTrue(f.toolbar.isDisabled());
+			}
+			assertTrue(f.toolbar.isDisabled());
+			assertTrue(MainController.isSuppressionMode());
+			f.physics.set(false);
+			f.controller.updatePanelSuppression();
+			assertFalse(f.toolbar.isDisabled());
+		});
+	}
+
+	@Test
+	void operationReceivedBeforeWindowRegistrationStillLocksTheEditor() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			try (MainController.SuppressionLease operation = MainController.acquireSuppression()) {
+				assertTrue(MainController.isSuppressionMode());
+				f.controller.registerPanelSuppression();
+				assertTrue(f.toolbar.isDisabled());
+			}
+			assertFalse(MainController.isSuppressionMode());
+			assertFalse(f.toolbar.isDisabled());
+		});
+	}
+
+	@Test
 	void nestedNavigationCubeRemainsInteractiveWhileNeighboringEditorsAreSuppressed() throws Exception {
 		onFx(() -> {
 			Fixture f = fixture();

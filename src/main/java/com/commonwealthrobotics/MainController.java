@@ -19,6 +19,8 @@ import java.io.IOException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -97,6 +99,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	private static final int ZOOM = -700;
 	private static volatile Optional<MainController> suppressionController = Optional.empty();
 	private static volatile boolean suppressionRequested;
+	private static final AtomicInteger suppressionHolds = new AtomicInteger();
 	public static CSG hand;
 	// private CaDoodleFile cadoodle;
 	private boolean drawerOpen = true;
@@ -1767,13 +1770,49 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	/** Request panel suppression on the active main window; safe from any thread or before initialization. */
 	public static void setSuppressionMode(boolean suppressed) {
 		suppressionRequested = suppressed;
+		refreshSuppressionMode();
+	}
+
+	private static void refreshSuppressionMode() {
 		if (suppressionController.isPresent())
 			runSuppressionOnFx(() -> suppressionController.ifPresent(MainController::updatePanelSuppression));
 	}
 
+	/** Acquire an independent lockout request; close it on every completion path. */
+	public static SuppressionLease acquireSuppression() {
+		SuppressionLease lease = new SuppressionLease();
+		suppressionHolds.incrementAndGet();
+		try {
+			refreshSuppressionMode();
+			return lease;
+		} catch (RuntimeException | Error failure) {
+			try {
+				lease.close();
+			} catch (RuntimeException | Error cleanup) {
+				failure.addSuppressed(cleanup);
+			}
+			throw failure;
+		}
+	}
+
+	public static final class SuppressionLease implements AutoCloseable {
+		private final AtomicBoolean released = new AtomicBoolean();
+
+		private SuppressionLease() {
+		}
+
+		@Override
+		public void close() {
+			if (released.compareAndSet(false, true)) {
+				suppressionHolds.decrementAndGet();
+				refreshSuppressionMode();
+			}
+		}
+	}
+
 	/** Includes physics suppression; releasing an external request does not unlock an active simulation. */
 	public static boolean isSuppressionMode() {
-		return suppressionRequested || suppressionController
+		return suppressionRequested || suppressionHolds.get() > 0 || suppressionController
 				.map(controller -> controller.session != null && controller.session.isPhysicsActive()).orElse(false);
 	}
 
@@ -1804,9 +1843,9 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 		boolean physicsActive = session != null && session.isPhysicsActive();
 		if (physicsActive)
 			heldKeys.clear();
-		editorPanelSuppression.setSuppressedExcept(suppressionRequested || physicsActive, viewControlCubeHolder,
-				controlBar, buttonGrid, drawerArea, timelineHolder, componentTreeHolder, AdvancedBooleanOpsMenuHolder,
-				fileNameBox, newDoodle);
+		editorPanelSuppression.setSuppressedExcept(suppressionRequested || suppressionHolds.get() > 0 || physicsActive,
+				viewControlCubeHolder, controlBar, buttonGrid, drawerArea, timelineHolder, componentTreeHolder,
+				AdvancedBooleanOpsMenuHolder, fileNameBox, newDoodle);
 	}
 
 	private void setupEngineControls() {

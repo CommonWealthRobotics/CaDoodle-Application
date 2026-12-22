@@ -9,7 +9,7 @@
 <?import javafx.scene.layout.Pane?>
 <?import javafx.scene.shape.Circle?>
 <?import javafx.scene.shape.SVGPath?>
-<VBox fx:id="root" xmlns:fx="http://javafx.com/fxml/1" minWidth="300" prefWidth="300" prefHeight="410" styleClass="virtual-game-controller">
+<VBox fx:id="root" xmlns:fx="http://javafx.com/fxml/1" minWidth="300" prefWidth="300" prefHeight="410" styleClass="virtual-game-controller, anchor-pane">
     <fx:define>
         <ToggleGroup fx:id="controllerModes" />
     </fx:define>

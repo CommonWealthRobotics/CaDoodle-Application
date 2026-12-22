@@ -517,6 +517,29 @@ class FxmlJogWidgetTest {
 	}
 
 	@Test
+	void controllerBackgroundLetsTheTabThemeShowThrough() throws Exception {
+		onFx(() -> {
+			javafx.scene.control.TabPane tabs = new javafx.scene.control.TabPane(
+					new javafx.scene.control.Tab("Controller", controller.getNode()));
+			StackPane host = new StackPane(tabs);
+			new Scene(host, 600, 500);
+			host.getStylesheets()
+					.add(FxmlJogWidget.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			host.applyCss();
+			host.layout();
+			javafx.scene.layout.Region content = (javafx.scene.layout.Region) tabs.lookup(".tab-content-area");
+			Pane root = (Pane) controller.getNode();
+			for (String color : new String[]{"#f4ede0", "#202735"}) {
+				content.setStyle("-fx-background-color: " + color + ";");
+				host.applyCss();
+				assertEquals(javafx.scene.paint.Color.web(color), content.getBackground().getFills().get(0).getFill());
+				assertTrue(root.getBackground().getFills().stream()
+						.allMatch(fill -> javafx.scene.paint.Color.TRANSPARENT.equals(fill.getFill())));
+			}
+		});
+	}
+
+	@Test
 	void modeIndicatorsAreReadOnlyAndUseReportedModeAndButtons() throws Exception {
 		onFx(() -> {
 			attach(540, 430);

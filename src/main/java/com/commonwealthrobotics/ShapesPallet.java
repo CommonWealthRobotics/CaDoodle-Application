@@ -5,18 +5,13 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.eclipse.jgit.api.errors.TransportException;
 
-import com.neuronrobotics.bowlerstudio.BowlerKernel;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
-import com.neuronrobotics.bowlerstudio.SplashManager;
 import com.neuronrobotics.bowlerstudio.assets.ConfigurationDatabase;
 import com.neuronrobotics.bowlerstudio.scripting.CuratedColorPalette;
 import com.neuronrobotics.bowlerstudio.scripting.ScriptingEngine;
@@ -68,19 +63,31 @@ public class ShapesPallet {
 	private ComboBox<String> shapeCategory;
 	private GridPane objectPallet;
 	private HashMap<String, HashMap<String, HashMap<String, String>>> nameToFile = new HashMap<>();
-	private Type TT = new TypeToken<HashMap<String, HashMap<String, String>>>() {
-	}.getType();
-	private Gson gson = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
-	private HashMap<String, HashMap<String, String>> active = null;
 	private SelectionSession session;
 	private WorkplaneManager workplane;
 	// private HashMap<Button, List<CSG>> referenceParts = new HashMap<>();
 	private ActiveProject ap;
-	private boolean threadRunning = false;
-	private boolean threadComplete = true;
+	private final PaletteLoadSession loads = new PaletteLoadSession(BowlerStudio::runLater, Log::error);
+	private final PaletteLoadSession catalogs = new PaletteLoadSession(BowlerStudio::runLater, Log::error);
+	private final ResourceFactory resourceFactory;
+	private final CatalogProvider catalogProvider;
+	private boolean publishingCatalog;
+	private boolean catalogLoaded;
 	private boolean searchMode = false;
 
-	private Thread searchThread = null;
+	interface ResourceFactory {
+		ShapePalletButtonResources create(HashMap<String, String> key, String category, String name,
+				ActiveProject active) throws Exception;
+	}
+
+	interface CatalogProvider {
+		HashMap<String, HashMap<String, HashMap<String, String>>> load(boolean advanced, PaletteLoadSession.Load load)
+				throws Exception;
+	}
+
+	private TextField observedSearchField;
+	private final javafx.beans.value.ChangeListener<String> searchListener = (observable, oldValue,
+			newValue) -> updateFromSearch(newValue);
 	private ShapePalletMyDoodles mine;
 
 	private boolean advanced;
@@ -88,6 +95,13 @@ public class ShapesPallet {
 
 	public ShapesPallet(ComboBox<String> sc, GridPane objectPallet, SelectionSession session, ActiveProject active,
 			WorkplaneManager workplane2) {
+		this(sc, objectPallet, session, active, workplane2, ShapePalletButtonResources::new, ShapesPallet::loadCatalog);
+	}
+
+	ShapesPallet(ComboBox<String> sc, GridPane objectPallet, SelectionSession session, ActiveProject active,
+			WorkplaneManager workplane2, ResourceFactory resourceFactory, CatalogProvider catalogProvider) {
+		this.resourceFactory = resourceFactory;
+		this.catalogProvider = catalogProvider;
 		this.shapeCategory = sc;
 		this.objectPallet = objectPallet;
 		this.session = session;
@@ -97,151 +111,128 @@ public class ShapesPallet {
 
 	}
 
+	private static HashMap<String, HashMap<String, HashMap<String, String>>> loadCatalog(boolean advanced,
+			PaletteLoadSession.Load load) throws Exception {
+		String repository = "https://github.com/CommonWealthRobotics/CaDoodle-ShapesPalet-Content.git";
+		HashMap<String, HashMap<String, HashMap<String, String>>> result = new java.util.LinkedHashMap<>();
+		List<String> files = new ArrayList<>(ScriptingEngine.filesInGit(repository));
+		Collections.sort(files);
+		Gson gson = new GsonBuilder().create();
+		Type type = new TypeToken<HashMap<String, HashMap<String, String>>>() {
+		}.getType();
+		for (String file : files) {
+			if (!load.isCurrent())
+				return result;
+			if ((file.startsWith("advanced") && !advanced)
+					|| !file.toLowerCase(java.util.Locale.ROOT).endsWith(".json"))
+				continue;
+			String contents = ScriptingEngine.codeFromGit(repository, file)[0];
+			if (!load.isCurrent())
+				return result;
+			String name = new File(file).getName();
+			result.put(name.substring(0, name.length() - 5), gson.fromJson(contents, type));
+		}
+		return result;
+	}
+
 	public void updateShapesPalletOptions(boolean advanced) {
-		if (this.advanced == advanced && shapeCategory.getItems().size() > 0)
+		if (this.advanced == advanced && catalogLoaded)
 			return;
 		this.advanced = advanced;
-		BowlerKernel.runLater(() -> {
-			try {
-				String gitULR = "https://github.com/CommonWealthRobotics/CaDoodle-ShapesPalet-Content.git";
-				shapeCategory.getItems().clear();
-				ArrayList<String> files = ScriptingEngine.filesInGit(gitULR);
-				List<String> sortedList = new ArrayList<>(files);
-				Collections.sort(sortedList);
-				shapeCategory.getItems().add(mine.getName());
-				for (String f : sortedList) {
-					if ((f.startsWith("advanced") && !advanced)) {
-						Log.debug(f + " skipped");
-						continue;
-					}
-					if (f.toLowerCase().endsWith(".json")) {
-						String contents = ScriptingEngine.codeFromGit(gitULR, f)[0];
-						File fileFromGit = ScriptingEngine.fileFromGit(gitULR, f);
-						String name = fileFromGit.getName();
-						String[] split = name.split(".json");
-
-						String key = split[0];
-						String filename = ap.getTranslation(key);
-						translationMatrix.put(filename, key);
-						HashMap<String, HashMap<String, String>> tmp = gson.fromJson(contents, TT);
-
-						nameToFile.put(filename, tmp);
-						shapeCategory.getItems().add(filename);
-						Log.debug(f + " added");
-					}
-				}
-				String string = ConfigurationDatabase.get("ShapesPallet", "selected", "BasicShapes").toString();
-				String starting = ap.getTranslation(string);
-				BowlerStudio.runLater(() -> shapeCategory.getSelectionModel().select(starting));
-				onSetCategory();
-			} catch (Exception e) {
-				//
-				com.neuronrobotics.sdk.common.Log.error(e);
+		catalogLoaded = false;
+		loads.start(() -> objectPallet.getChildren().clear(), load -> {
+		});
+		catalogs.start(() -> {
+		}, load -> {
+			HashMap<String, HashMap<String, HashMap<String, String>>> raw = catalogProvider.load(advanced, load);
+			HashMap<String, HashMap<String, HashMap<String, String>>> categories = new HashMap<>();
+			HashMap<String, String> translations = new HashMap<>();
+			List<String> options = new ArrayList<>();
+			options.add(mine.getName());
+			for (String key : raw.keySet()) {
+				if (!load.isCurrent())
+					return;
+				String label = ActiveProject.getTranslation(key);
+				categories.put(label, raw.get(key));
+				translations.put(label, key);
+				options.add(label);
 			}
+			String selected = ConfigurationDatabase.get("ShapesPallet", "selected", "BasicShapes").toString();
+			String starting = ActiveProject.getTranslation(selected);
+			load.publish(() -> {
+				publishingCatalog = true;
+				try {
+					nameToFile = categories;
+					translationMatrix = translations;
+					catalogLoaded = true;
+					shapeCategory.getItems().setAll(options);
+					shapeCategory.getSelectionModel().select(options.contains(starting) ? starting : options.get(0));
+				} finally {
+					publishingCatalog = false;
+				}
+				if (searchMode)
+					updateFromSearch(observedSearchField.getText());
+				else
+					onSetCategory();
+			});
 		});
 	}
 
 	public void onSetCategory() {
-		if (searchMode)
+		if (searchMode || publishingCatalog)
 			return;
-		threadRunning = false;
-		Thread t = new Thread(() -> {
-			boolean completed = false;
-			boolean failed = false;
-			boolean regenerationDisabled = ap.isDisableRegenerate();
-			boolean ownsLoad = false;
-			try {
-				SplashManager.renderSplashFrame(50, "Loading Shapes");
-				while (!threadComplete) {
-					com.neuronrobotics.sdk.common.Log.debug("Waiting for shapesThread to exit");
-					try {
-						Thread.sleep(100);
-					} catch (InterruptedException e) {
-						Thread.currentThread().interrupt();
-						return;
-					}
-				}
-				threadComplete = false;
-				ownsLoad = true;
-				regenerationDisabled = ap.isDisableRegenerate();
-				threadRunning = true;
-				ap.setDisableRegenerate(true);
-				String current = shapeCategory.getSelectionModel().getSelectedItem();
-				com.neuronrobotics.sdk.common.Log.debug("Selecting shapes from " + current);
-
-				String value = translationMatrix.get(current);
-				if (value != null)
-					ConfigurationDatabase.put("ShapesPallet", "selected", value).toString();
-				else {
-					Log.error(new Exception("Translation Matrix missing: " + current + "\n" + translationMatrix));
-				}
-				if (current.contentEquals(mine.getName())) {
-					mine.activate();
-				} else {
-					active = nameToFile.get(current);
-					if (active == null)
-						return;
-					ArrayList<HashMap<String, String>> orderedList = new ArrayList<HashMap<String, String>>();
-					// store the name os the keys for labeling the hoverover later
-					HashMap<Map, String> names = new HashMap<>();
-					for (String key : active.keySet()) {
-						HashMap<String, String> hashMap = active.get(key);
-						String s = hashMap.get("order");
-						if (s != null) {
-							int index = Integer.parseInt(s);
-							// com.neuronrobotics.sdk.common.Log.error("Adding " + key + " at " + index);
-							while (orderedList.size() <= index)
-								orderedList.add(null);
-							orderedList.set(index, hashMap);
-						} else {
-							orderedList.add(hashMap);
-						}
-						names.put(hashMap, key);
-					}
-					BowlerStudio.runLater(() -> objectPallet.getChildren().clear());
-					Thread.sleep(30);
-					// referenceParts.clear();
-					for (int i = 0; i < orderedList.size() && threadRunning; i++) {
-						int col = i % 3;
-						int row = i / 3;
-						HashMap<String, String> key = orderedList.get(i);
-						if (key == null)
-							continue;
-						// com.neuronrobotics.sdk.common.Log
-						// .error("Placing " + names.get(key) + " at " + row + " , " + col);
-						try {
-							setupButton(names.get(key), key, col, row, value);
-						} catch (Throwable tx) {
-							failed = true;
-							com.neuronrobotics.sdk.common.Log.error(tx);
-						}
-						// objectPallet.add(button, col, row);
-					}
-				}
-				completed = !failed;
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
-			} catch (Throwable tr) {
-				com.neuronrobotics.sdk.common.Log.error(tr);
-			} finally {
+		String current = shapeCategory.getSelectionModel().getSelectedItem();
+		String value = translationMatrix.get(current);
+		HashMap<String, HashMap<String, String>> category = nameToFile.get(current);
+		if (value != null)
+			ConfigurationDatabase.put("ShapesPallet", "selected", value);
+		loads.start(() -> objectPallet.getChildren().clear(), load -> {
+			if (mine.getName().equals(current)) {
 				try {
-					if (ownsLoad) {
-						ap.setDisableRegenerate(regenerationDisabled);
-						threadComplete = true;
-					}
-				} finally {
-					if (completed)
-						SplashManager.closeSplash();
-					else
-						SplashManager.closeSplashOnFailure();
+					mine.activate(load);
+				} catch (Throwable e) {
+					if (load.isCurrent())
+						Log.error(e);
 				}
+				return;
+			}
+			if (category == null)
+				return;
+			ArrayList<HashMap<String, String>> ordered = new ArrayList<>();
+			HashMap<HashMap<String, String>, String> names = new HashMap<>();
+			for (String name : category.keySet()) {
+				HashMap<String, String> key = category.get(name);
+				String order = key.get("order");
+				if (order == null) {
+					ordered.add(key);
+				} else {
+					int index = Integer.parseInt(order);
+					while (ordered.size() <= index)
+						ordered.add(null);
+					ordered.set(index, key);
+				}
+				names.put(key, name);
+			}
+			for (int i = 0; i < ordered.size() && load.isCurrent(); i++) {
+				HashMap<String, String> key = ordered.get(i);
+				if (key != null)
+					setupButtonBestEffort(load, names.get(key), key, i % 3, i / 3, value != null ? value : current);
 			}
 		});
-		t.start();
 	}
 
-	private ButtonWithOverlayImage setupButton(String name, HashMap<String, String> key, int col, int row,
-			String typeOfShapes) {
+	private void setupButtonBestEffort(PaletteLoadSession.Load load, String name, HashMap<String, String> key, int col,
+			int row, String category) {
+		try {
+			setupButton(load, name, key, col, row, category);
+		} catch (Exception failure) {
+			if (load.isCurrent())
+				Log.error(failure);
+		}
+	}
+
+	private void setupButton(PaletteLoadSession.Load load, String name, HashMap<String, String> key, int col, int row,
+			String typeOfShapes) throws Exception {
 		String sweep = key.get("sweep");
 
 		boolean isSweep = (sweep != null) ? Boolean.parseBoolean(sweep) : false;
@@ -250,10 +241,8 @@ public class ShapesPallet {
 		String translatedName = ActiveProject.getTranslation("shape." + name);
 		final String tooltipText = translatedName.startsWith("shape.") ? displayName : translatedName;
 
-		ShapePalletButtonResources resources = new ShapePalletButtonResources(key, typeOfShapes, name, ap);
-		ArrayList<ButtonWithOverlayImage> buttonHolder = new ArrayList<ButtonWithOverlayImage>();
-		CountDownLatch cl = new CountDownLatch(1);
-		BowlerStudio.runLater(() -> {
+		final String resourceName = name;
+		load.build(() -> resourceFactory.create(key, typeOfShapes, resourceName, ap), resources -> {
 			Tooltip hover = new Tooltip(tooltipText);
 			Image thumb = resources.getImage();
 			ImageView toolimage = new ImageView(thumb);
@@ -285,7 +274,6 @@ public class ShapesPallet {
 			button.getStyleClass().clear();
 			button.getStyleClass().add("image-button-shape-pallet");
 			objectPallet.add(button, col, row);
-			buttonHolder.add(button);
 			button.setEditableMarkerVisible(hasPlugin && ap.isAdvancedMode());
 
 			button.setOnMousePressed(ev -> {
@@ -382,19 +370,7 @@ public class ShapesPallet {
 				}).start();
 				session.setKeyBindingFocus();
 			});
-			cl.countDown();
 		});
-		try {
-			// The button is only added from the FX thread; if the FX thread is
-			// busy (or died inside the lambda) the latch never opens and the
-			// list is empty, so the timeout is not a success
-			boolean fxCompleted = cl.await(2500, TimeUnit.MILLISECONDS);
-			if (!fxCompleted || buttonHolder.isEmpty())
-				return null;
-		} catch (InterruptedException e) {
-			return null;
-		}
-		return buttonHolder.get(0);
 	}
 
 	// public static String getGitULR() {
@@ -407,84 +383,64 @@ public class ShapesPallet {
 
 	public void setSearchMode(boolean searchMode, TextField searchField) {
 		this.searchMode = searchMode;
-		if (searchMode) {
-			objectPallet.getChildren().clear();
-			searchField.textProperty().addListener((observable, oldValue, newValue) -> {
-				updateFromSearch(searchField.getText());
-			});
-			searchField.setOnAction(ev -> {
-				updateFromSearch(searchField.getText());
-			});
+		if (observedSearchField != searchField) {
+			if (observedSearchField != null)
+				observedSearchField.textProperty().removeListener(searchListener);
+			observedSearchField = searchField;
+			searchField.textProperty().addListener(searchListener);
+			searchField.setOnAction(ev -> updateFromSearch(searchField.getText()));
 		}
-
-		BowlerStudio.runLater(() -> shapeCategory.setDisable(searchMode));
-
-		onSetCategory();
+		shapeCategory.setDisable(searchMode);
+		if (searchMode)
+			updateFromSearch(searchField.getText());
+		else
+			onSetCategory();
 	}
 
 	private void updateFromSearch(String newValue) {
-		if (searchThread != null)
+		if (!searchMode)
 			return;
-		objectPallet.getChildren().clear();
-		if (newValue.length() < 2)
-			return;
-		searchThread = new Thread(() -> {
-			com.neuronrobotics.sdk.common.Log.debug("Text changed to: " + newValue);
+		HashMap<String, HashMap<String, HashMap<String, String>>> categories = new HashMap<>(nameToFile);
+		loads.start(() -> objectPallet.getChildren().clear(), load -> {
+			if (newValue.length() < 2)
+				return;
+			String query = newValue.toLowerCase(java.util.Locale.ROOT);
 			int i = 0;
-			HashSet<String> buttons = new HashSet<String>();
-			for (String current : nameToFile.keySet()) {
-				active = nameToFile.get(current);
-				if (active == null)
-					continue;
-				for (String name : active.keySet()) {
-					if (i > 15)
+			HashSet<String> buttons = new HashSet<>();
+			for (String current : categories.keySet()) {
+				if (!load.isCurrent())
+					return;
+				HashMap<String, HashMap<String, String>> category = categories.get(current);
+				for (String name : category.keySet()) {
+					if (!load.isCurrent())
+						return;
+					if (i >= 16)
 						break;
-					HashMap<String, String> hashMap = active.get(name);
-					// String string = hashMap.get("plugin");
-					// if(string!=null) {
-					// boolean b=DownloadManager.isDownloadedAlready(string);
-					// if(!b)
-					// continue;
-					// }
-					if (buttons.contains(name))
-						continue;
-					buttons.add(name);
-					if (name.toLowerCase().contains(newValue.toLowerCase())) {
-						com.neuronrobotics.sdk.common.Log.debug("Matching " + current + " value " + name);
-						int col = i % 3;
-						int row = i / 3;
-						setupButton(name, hashMap, col, row, current);
+					if (buttons.add(name) && name.toLowerCase(java.util.Locale.ROOT).contains(query)) {
+						setupButtonBestEffort(load, name, category.get(name), i % 3, i / 3, current);
 						i++;
 					}
 				}
-				if (i > 15)
+				if (i >= 16)
 					break;
 			}
-
-			try {
-				List<CaDoodleFile> proj = ap.getProjects();
-				for (CaDoodleFile caDoodleFile : proj) {
-					if (caDoodleFile.getMyProjectName().contentEquals(ap.get().getMyProjectName()))
-						continue;
-					if (caDoodleFile.getMyProjectName().toLowerCase().contains(newValue.toLowerCase())) {
-						int col = i % 3;
-						int row = i / 3;
-						try {
-							mine.setupButton(caDoodleFile, col, row);
-							i++;
-						} catch (Exception ex) {
-							com.neuronrobotics.sdk.common.Log.error(ex);;
-						}
+			if (!load.isCurrent())
+				return;
+			for (CaDoodleFile project : ap.getProjects()) {
+				if (!load.isCurrent())
+					return;
+				if (project.getMyProjectName().equals(ap.get().getMyProjectName()) || project.isIgnore())
+					continue;
+				if (project.getMyProjectName().toLowerCase(java.util.Locale.ROOT).contains(query)) {
+					try {
+						mine.setupButton(load, project, i % 3, i / 3);
+						i++;
+					} catch (Throwable e) {
+						if (load.isCurrent())
+							Log.error(e);
 					}
 				}
-			} catch (IOException e) {
-				// TODO Auto-generated catch block
-				com.neuronrobotics.sdk.common.Log.error(e);
 			}
-
-			searchThread = null;
 		});
-		searchThread.start();
 	}
-
 }

@@ -205,6 +205,7 @@ class CaDoodlePhysicsControlsTest {
 		final Label error;
 
 		Fixture() {
+			when(manager.getCleanupCompletion()).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
 			when(manager.getState()).thenReturn(State.STOPPED);
 			ResourceBundle resources = new ListResourceBundle() {
 				@Override

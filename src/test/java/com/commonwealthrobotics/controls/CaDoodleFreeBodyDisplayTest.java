@@ -82,6 +82,7 @@ class CaDoodleFreeBodyDisplayTest {
 				// Suppress catalog initialization; retain the real constructor and physics controls;
 				doNothing().when(session).submit(any(Runnable.class));
 				CaDoodleFile file = mock(CaDoodleFile.class);
+				when(file.getMyProjectName()).thenReturn("Free body display");
 				when(file.getCurrentState()).thenReturn(Arrays.asList(ground, free));
 				when(file.getMobileBases()).thenReturn(new ArrayList<MobileBase>());
 				when(file.getCsgDBinstance()).thenReturn(new CaDoodleFile().getCsgDBinstance());

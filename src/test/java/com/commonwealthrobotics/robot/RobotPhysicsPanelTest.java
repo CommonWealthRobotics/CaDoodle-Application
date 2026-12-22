@@ -35,6 +35,7 @@ class RobotPhysicsPanelTest {
 				assertTrue(panel.isDisabled());
 				assertTrue(panel.getChildren().isEmpty());
 				CaDoodleFile file = mock(CaDoodleFile.class);
+				when(file.getMyProjectName()).thenReturn("Physics panel");
 				when(project.isOpen()).thenReturn(true);
 				when(project.get()).thenReturn(file);
 				panel.onUpdate(Collections.emptyList(), null, file);
@@ -59,6 +60,7 @@ class RobotPhysicsPanelTest {
 		CaDoodleFile second = mock(CaDoodleFile.class);
 		CountDownLatch detached = new CountDownLatch(2);
 		for (CaDoodleFile file : new CaDoodleFile[]{first, second}) {
+			when(file.getMyProjectName()).thenReturn("Physics panel");
 			doAnswer(call -> {
 				detached.countDown();
 				return file;

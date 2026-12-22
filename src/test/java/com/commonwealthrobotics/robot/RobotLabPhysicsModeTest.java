@@ -47,6 +47,8 @@ class RobotLabPhysicsModeTest {
 		onFx(() -> {
 			SelectionSession session = mock(SelectionSession.class);
 			RobotLab lab = mock(RobotLab.class, CALLS_REAL_METHODS);
+			set(lab, "restoration", new RobotRestorationCoordinator(
+					mock(java.util.concurrent.ScheduledExecutorService.class), System::nanoTime));
 			LimbControlManager limbs = mock(LimbControlManager.class);
 			Tab body = new Tab();
 			Tab head = new Tab();

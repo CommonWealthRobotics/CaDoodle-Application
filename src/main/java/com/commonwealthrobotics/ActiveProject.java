@@ -239,37 +239,66 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 		});
 	}
 
-	public Thread regenerateAll() throws FailedToApplyOperation {
-		return regenerateFrom(get().getOperations().get(0));
-	}
+	private static final OperationExecution OPERATIONS = new OperationExecution(() -> {
+		MainController.SuppressionLease lease = MainController.acquireSuppression();
+		return lease::close;
+	}, new OperationExecution.Feedback() {
+		@Override
+		public OperationExecution.Release preventOpening(BooleanSupplier condition) {
+			SplashManager.OpenHold hold = SplashManager.preventOpening(condition);
+			return hold::close;
+		}
 
-	public Thread regenerateFrom(CaDoodleOperation source) throws FailedToApplyOperation {
-		if (disableRegenerate)
-			return null;
-		try {
-			Thread t = get().regenerateFrom(source);
-			if (t == null)
-				return null;
-			new Thread(() -> OperationProgress.await(t, 100, () -> SplashManager
-					.renderSplashFrame((int) (get().getPercentInitialized() * 100), " Re-Generating"),
-					SplashManager::closeSplash)).start();
-			return t;
-		} catch (FailedToApplyOperation | RuntimeException | Error failure) {
+		@Override
+		public boolean isOpeningPrevented() {
+			return SplashManager.isOpeningPrevented();
+		}
+
+		@Override
+		public boolean isVisible() {
+			return SplashManager.isVisibleSplash();
+		}
+
+		@Override
+		public void render(int percent, String message) {
+			SplashManager.renderSplashFrame(percent, message);
+		}
+
+		@Override
+		public void close() {
 			SplashManager.closeSplashOnFailure();
-			throw failure;
+		}
+	});
+
+	public Thread regenerateAll() throws FailedToApplyOperation {
+		try (OperationExecution.Scope scope = OPERATIONS.begin()) {
+			if (disableRegenerate)
+				return null;
+			CaDoodleFile file = get();
+			return regenerateFrom(scope, file, file.getOperations().get(0));
 		}
 	}
 
-	public Thread addOp(CaDoodleOperation h) {
-		try {
-			Thread t = get().addOperation(h);
-			new Thread(() -> OperationProgress.await(t, 500,
-					() -> SplashManager.renderSplashFrame(50, h.getType() + " running"), SplashManager::closeSplash))
-					.start();
-			return t;
-		} catch (RuntimeException | Error failure) {
-			SplashManager.closeSplashOnFailure();
-			throw failure;
+	public Thread regenerateFrom(CaDoodleOperation source) throws FailedToApplyOperation {
+		try (OperationExecution.Scope scope = OPERATIONS.begin()) {
+			if (disableRegenerate)
+				return null;
+			return regenerateFrom(scope, get(), source);
+		}
+	}
+
+	private Thread regenerateFrom(OperationExecution.Scope scope, CaDoodleFile file, CaDoodleOperation source)
+			throws FailedToApplyOperation {
+		Thread worker = file.regenerateFrom(source);
+		return scope.monitor(worker,
+				() -> OPERATIONS.render((int) (file.getPercentInitialized() * 100), " Re-Generating"));
+	}
+
+	public Thread addOp(CaDoodleOperation operation) {
+		try (OperationExecution.Scope scope = OPERATIONS.begin()) {
+			CaDoodleFile file = get();
+			Thread worker = file.addOperation(operation);
+			return scope.monitor(worker, () -> OPERATIONS.render(50, operation.getType() + " running"));
 		}
 	}
 
@@ -368,12 +397,12 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 
 				@Override
 				public void renderSplashFrame(int percent, String message) {
-					SplashManager.renderSplashFrame(percent, message);
+					OPERATIONS.render(percent, message);
 				}
 
 				@Override
 				public void onFailure(Throwable failure) {
-					SplashManager.closeSplashOnFailure();
+					OPERATIONS.closeOnFailure();
 				}
 			});
 			fromFile.setAccept(new IAcceptPruneForward() {
@@ -392,7 +421,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			// fromFile.setImageEngine(new ThumbnailImage());
 			return fromFile;
 		} catch (Exception e) {
-			SplashManager.closeSplashOnFailure();
+			OPERATIONS.closeOnFailure();
 			Log.error(e);
 			newProject();
 			return fromFile;
@@ -406,7 +435,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				cf.setSelf(getActiveProject());
 			} catch (Exception e) {
-				SplashManager.closeSplashOnFailure();
+				OPERATIONS.closeOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 				return;
 			}
@@ -418,7 +447,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 		} finally {
 			saving = false;
 			if (!completed)
-				SplashManager.closeSplashOnFailure();
+				OPERATIONS.closeOnFailure();
 		}
 	}
 
@@ -450,7 +479,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onUpdate(currentState, source, file);
 			} catch (Throwable e) {
-				SplashManager.closeSplashOnFailure();
+				OPERATIONS.closeOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -462,7 +491,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onSaveSuggestion();
 			} catch (Throwable e) {
-				SplashManager.closeSplashOnFailure();
+				OPERATIONS.closeOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -474,7 +503,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onInitializationDone();
 			} catch (Throwable e) {
-				SplashManager.closeSplashOnFailure();
+				OPERATIONS.closeOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -573,7 +602,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onWorkplaneChange(newWP);
 			} catch (Throwable e) {
-				SplashManager.closeSplashOnFailure();
+				OPERATIONS.closeOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -585,7 +614,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onInitializationStart();
 			} catch (Throwable e) {
-				SplashManager.closeSplashOnFailure();
+				OPERATIONS.closeOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -599,7 +628,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 				l.onRegenerateDone();
 				// TickToc.tic("End "+l.getClass());
 			} catch (Throwable e) {
-				SplashManager.closeSplashOnFailure();
+				OPERATIONS.closeOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -617,7 +646,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onRegenerateStart(source);
 			} catch (Throwable e) {
-				SplashManager.closeSplashOnFailure();
+				OPERATIONS.closeOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -629,7 +658,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			try {
 				l.onTimelineUpdate(num, image);
 			} catch (Throwable e) {
-				SplashManager.closeSplashOnFailure();
+				OPERATIONS.closeOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
 			}
 		}
@@ -755,7 +784,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 							} while (t.isAlive());
 						}
 						com.neuronrobotics.sdk.common.Log.debug("Save finished");
-						SplashManager.closeSplash();
+						OPERATIONS.closeWhenIdle(SplashManager::closeSplash);
 					}
 
 					try {

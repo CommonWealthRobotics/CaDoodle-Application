@@ -38,6 +38,7 @@ class CaDoodlePhysicsBackgroundTest {
 	@Test
 	void startReturnsToFxWhileManagerIsBlocked() throws Exception {
 		CaDoodlePhysicsManager manager = mock(CaDoodlePhysicsManager.class);
+		when(manager.getCleanupCompletion()).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
 		when(manager.getState()).thenReturn(State.STOPPED);
 		Gate startup = new Gate();
 		doAnswer(invocation -> {
@@ -275,6 +276,7 @@ class CaDoodlePhysicsBackgroundTest {
 		final Label error;
 
 		Fixture() throws Exception {
+			when(manager.getCleanupCompletion()).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
             when(manager.getState()).thenAnswer(invocation -> state.get());
             doAnswer(invocation -> {
                 listener.set((CaDoodlePhysicsManager.Listener) invocation.getArguments()[0]);
