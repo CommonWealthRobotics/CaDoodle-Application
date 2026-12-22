@@ -363,11 +363,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 		FileChangeWatcher.clearAll();
 		try {
 			fromFile = CaDoodleFile.fromFile(getActiveProject(), this, false);
-			try {
-				fromFile.recordOpened(System.currentTimeMillis());
-			} catch (IOException timestampFailure) {
-				Log.error(timestampFailure);
-			}
+			fromFile.recordOpened(System.currentTimeMillis());
 			fromFile.setSaveUpdate(new ICadoodleSaveStatusUpdate() {
 
 				@Override
