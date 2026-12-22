@@ -24,6 +24,8 @@ import groovy.lang.MetaMethod;
  * "unavailable" for their committed mode, and optional public getDriveModeButton()
  * and getPoseModeButton() returning nonblank display labels. Legacy profiles need
  * no extension and report unavailable; fields and input events are not inferred.
+ * A public setWalkingSpeedMetersPerSecond(double) opts into full-stick speed
+ * configuration; profiles without it retain their own motion policy.
  */
 public final class GroovyControllerMapping implements ControllerMapping {
 	private final Object delegate;
@@ -33,6 +35,7 @@ public final class GroovyControllerMapping implements ControllerMapping {
 	private final Optional<Method> controllerMode;
 	private final Optional<Method> driveButton;
 	private final Optional<Method> poseButton;
+	private final Optional<Method> walkingSpeed;
 	private boolean closed;
 
 	private GroovyControllerMapping(Object delegate, Method reset, Method isMoving, GroovyClassLoader loader) {
@@ -43,6 +46,7 @@ public final class GroovyControllerMapping implements ControllerMapping {
 		this.controllerMode = optionalMethod(delegate, "getControllerMode");
 		this.driveButton = optionalMethod(delegate, "getDriveModeButton");
 		this.poseButton = optionalMethod(delegate, "getPoseModeButton");
+		this.walkingSpeed = optionalMethod(delegate, "setWalkingSpeedMetersPerSecond", double.class);
 	}
 
 	public static ControllerMapping load(File file, MobileBase base, CSGDatabaseInstance db) {
@@ -94,12 +98,27 @@ public final class GroovyControllerMapping implements ControllerMapping {
 		}
 	}
 
-	private static Optional<Method> optionalMethod(Object target, String name) {
+	private static Optional<Method> optionalMethod(Object target, String name, Class<?>... parameterTypes) {
 		try {
-			return Optional.of(target.getClass().getMethod(name));
+			return Optional.of(target.getClass().getMethod(name, parameterTypes));
 		} catch (NoSuchMethodException exception) {
 			return Optional.empty();
 		}
+	}
+
+	@Override
+	public synchronized boolean supportsWalkingSpeedOverride() {
+		return !closed && walkingSpeed.isPresent();
+	}
+
+	@Override
+	public synchronized void setWalkingSpeedMetersPerSecond(double speed) {
+		WalkingSpeedSettings.validate(speed);
+		if (closed)
+			throw new IllegalStateException("Controller mapping is closed");
+		if (!walkingSpeed.isPresent())
+			throw new UnsupportedOperationException("Controller mapping does not expose walking speed");
+		invoke(walkingSpeed.get(), delegate, speed);
 	}
 
 	@Override

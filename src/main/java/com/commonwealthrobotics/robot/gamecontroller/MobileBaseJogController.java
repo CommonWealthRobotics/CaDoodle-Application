@@ -22,6 +22,10 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 	private ControllerMapping.ModeStatus modeStatus = ControllerMapping.ModeStatus.UNAVAILABLE;
 	private Runnable modeListener = () -> {
 	};
+	private double walkingSpeedMetersPerSecond = WalkingSpeedSettings.load();
+	private boolean walkingSpeedSupported;
+	private Runnable walkingSpeedSupportListener = () -> {
+	};
 	private long binding;
 	private Runnable motionListener = () -> {
 	};
@@ -64,6 +68,32 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		return closed;
 	}
 
+	public synchronized double getWalkingSpeedMetersPerSecond() {
+		return walkingSpeedMetersPerSecond;
+	}
+
+	public synchronized boolean supportsWalkingSpeedOverride() {
+		return walkingSpeedSupported;
+	}
+
+	public synchronized void setWalkingSpeedSupportListener(Runnable listener) {
+		walkingSpeedSupportListener = Objects.requireNonNull(listener, "listener");
+	}
+
+	public synchronized void setWalkingSpeedMetersPerSecond(double speed) {
+		WalkingSpeedSettings.validate(speed);
+		walkingSpeedMetersPerSecond = speed;
+		if (walkingSpeedSupported)
+			invoke(profile -> profile.setWalkingSpeedMetersPerSecond(speed));
+	}
+
+	private void setWalkingSpeedSupported(boolean supported) {
+		if (walkingSpeedSupported != supported) {
+			walkingSpeedSupported = supported;
+			walkingSpeedSupportListener.run();
+		}
+	}
+
 	/** Takes ownership of the candidate, including rejected or failed bindings. */
 	public synchronized void bind(MobileBase base, ControllerMapping candidate) {
 		Objects.requireNonNull(candidate, "candidate");
@@ -88,6 +118,14 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		mobileBase = Optional.of(base);
 		mapping = Optional.of(candidate);
 		try {
+			boolean speedSupported = candidate.supportsWalkingSpeedOverride();
+			if (speedSupported)
+				candidate.setWalkingSpeedMetersPerSecond(walkingSpeedMetersPerSecond);
+			if (binding != generation || closed)
+				return;
+			setWalkingSpeedSupported(speedSupported);
+			if (binding != generation || closed)
+				return;
 			ScheduledFuture<?> scheduled = executor.scheduleWithFixedDelay(() -> tick(generation), 30, 30,
 					TimeUnit.MILLISECONDS);
 			if (binding == generation)
@@ -122,6 +160,12 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 		try {
 			if (generation == binding)
 				setModeStatus(ControllerMapping.ModeStatus.UNAVAILABLE);
+		} catch (Exception | AssertionError exception) {
+			Log.error(exception);
+		}
+		try {
+			if (generation == binding)
+				setWalkingSpeedSupported(false);
 		} catch (Exception | AssertionError exception) {
 			Log.error(exception);
 		}

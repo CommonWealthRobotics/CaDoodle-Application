@@ -60,6 +60,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.VBox;
@@ -109,6 +110,31 @@ class RobotLabControllerTest {
 			assertForwardVelocity(f.secondBase, -150);
 			f.assertNoMotion(f.firstBase);
 			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
+		});
+	}
+
+	@Test
+	void walkingSpeedEditorTracksProfileCapabilityAndSelectedRobotsMotion() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			when(f.firstBuilder.getControllerScript(f.file))
+					.thenReturn(new File("src/test/resources/robot-controller/launch-speed.groovy").getAbsoluteFile());
+			f.select("first");
+			f.refresh();
+			TextField speed = (TextField) f.widget.getNode().lookup("#walkingSpeedInput");
+			assertNotNull(speed);
+			assertFalse(speed.isDisabled());
+			assertTrue(f.adapter.supportsWalkingSpeedOverride());
+			f.widget.setValue(AXIS, -.5f);
+			f.tick();
+			assertForwardVelocity(f.firstBase, 500 * f.widget.getWalkingSpeedMetersPerSecond());
+			f.select("second");
+			f.refresh();
+			assertTrue(speed.isDisabled());
+			assertFalse(f.adapter.supportsWalkingSpeedOverride());
+			f.widget.setValue(AXIS, -.5f);
+			f.tick();
+			assertForwardVelocity(f.secondBase, 100);
 		});
 	}
 

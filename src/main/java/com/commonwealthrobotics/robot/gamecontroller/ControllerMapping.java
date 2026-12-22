@@ -64,6 +64,14 @@ public interface ControllerMapping extends IGameControlEvent, Runnable, AutoClos
 		return ModeStatus.UNAVAILABLE;
 	}
 
+	default boolean supportsWalkingSpeedOverride() {
+		return false;
+	}
+
+	default void setWalkingSpeedMetersPerSecond(double speed) {
+		throw new UnsupportedOperationException("This controller profile does not expose walking speed");
+	}
+
 	void reset();
 
 	boolean isMoving();

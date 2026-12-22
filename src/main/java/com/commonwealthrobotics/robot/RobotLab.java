@@ -90,6 +90,9 @@ public class RobotLab {
 		this.headTab = headTab;
 		this.advancedTab = advancedTab;
 		jogController = new FxmlJogWidget(this::onControllerEvent);
+		jogController.setWalkingSpeedListener(speed -> baseJog.setWalkingSpeedMetersPerSecond(speed));
+		baseJog.setWalkingSpeedMetersPerSecond(jogController.getWalkingSpeedMetersPerSecond());
+		baseJog.setWalkingSpeedSupportListener(this::onControllerMode);
 		baseJog.setModeListener(this::onControllerMode);
 		controllerScript = scriptFactory.apply(baseJog);
 		session.addRobotBodyMoveListener(this::stopController);
@@ -296,6 +299,7 @@ public class RobotLab {
 	private synchronized void updateJogTarget() {
 		baseJog.setMotionListener(this::onJoystickMotion);
 		baseJog.setModeListener(this::onControllerMode);
+		baseJog.setWalkingSpeedSupportListener(this::onControllerMode);
 		Optional<MobileBase> target = selectedJogBase();
 		if (!target.isPresent()) {
 			controllerScript.deactivate();
@@ -346,11 +350,16 @@ public class RobotLab {
 		MobileBaseJogController controller = jogFactory.get();
 		controller.setMotionListener(this::onJoystickMotion);
 		controller.setModeListener(this::onControllerMode);
+		controller.setWalkingSpeedSupportListener(this::onControllerMode);
+		controller.setWalkingSpeedMetersPerSecond(jogController.getWalkingSpeedMetersPerSecond());
 		return controller;
 	}
 
 	private void onControllerMode() {
-		BowlerStudio.runLater(() -> jogController.setModeStatus(baseJog.getModeStatus()));
+		BowlerStudio.runLater(() -> {
+			jogController.setModeStatus(baseJog.getModeStatus());
+			jogController.setWalkingSpeedSupported(baseJog.supportsWalkingSpeedOverride());
+		});
 	}
 
 	private void onJoystickMotion() {

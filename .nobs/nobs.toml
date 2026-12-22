@@ -292,3 +292,9 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madh
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod/WalkingDriveEngine.groovy"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/"
+read_only = false
+enabled = true

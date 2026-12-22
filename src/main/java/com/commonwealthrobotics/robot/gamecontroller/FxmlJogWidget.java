@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import java.util.function.DoubleConsumer;
 import javafx.beans.value.ChangeListener;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -52,6 +53,9 @@ public final class FxmlJogWidget extends AbstractGameController {
 	@FXML
 	private Label modeInstructions;
 	@FXML
+	private Pane walkingSpeedContainer;
+	private final WalkingSpeedControl walkingSpeedControl;
+	@FXML
 	private Pane leftStick;
 	@FXML
 	private Pane rightStick;
@@ -85,6 +89,8 @@ public final class FxmlJogWidget extends AbstractGameController {
 		} catch (IOException e) {
 			throw new UncheckedIOException("Unable to load virtual controller", e);
 		}
+		walkingSpeedControl = new WalkingSpeedControl(resources);
+		walkingSpeedContainer.getChildren().add(walkingSpeedControl);
 		addListeners(output);
 		controllerBody.resize(540, 380);
 		sticks.add(new VirtualStick(leftStick, this, "l-joy-left-right", "l-joy-up-down"));
@@ -115,6 +121,18 @@ public final class FxmlJogWidget extends AbstractGameController {
 
 	public Node getNode() {
 		return root;
+	}
+
+	public void setWalkingSpeedListener(DoubleConsumer listener) {
+		walkingSpeedControl.setSpeedListener(listener);
+	}
+
+	public void setWalkingSpeedSupported(boolean supported) {
+		walkingSpeedControl.setSupported(supported);
+	}
+
+	public double getWalkingSpeedMetersPerSecond() {
+		return walkingSpeedControl.getWalkingSpeedMetersPerSecond();
 	}
 
 	/** Displays profile state only; the indicators never produce controller input. */

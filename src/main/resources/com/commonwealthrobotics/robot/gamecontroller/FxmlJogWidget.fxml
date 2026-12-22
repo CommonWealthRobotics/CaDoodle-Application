@@ -9,7 +9,7 @@
 <?import javafx.scene.layout.Pane?>
 <?import javafx.scene.shape.Circle?>
 <?import javafx.scene.shape.SVGPath?>
-<VBox fx:id="root" xmlns:fx="http://javafx.com/fxml/1" minWidth="300" prefWidth="300" prefHeight="310" styleClass="virtual-game-controller">
+<VBox fx:id="root" xmlns:fx="http://javafx.com/fxml/1" minWidth="300" prefWidth="300" prefHeight="410" styleClass="virtual-game-controller">
     <fx:define>
         <ToggleGroup fx:id="controllerModes" />
     </fx:define>
@@ -63,6 +63,7 @@
                     </children>
                 </HBox>
                 <Label fx:id="modeInstructions" text="%robot.controller.mode.unavailable" wrapText="true" maxWidth="Infinity" alignment="CENTER" textAlignment="CENTER" styleClass="controller-help" />
+                <VBox fx:id="walkingSpeedContainer" />
                 <Label text="%robot.controller.inputHelp" wrapText="true" maxWidth="Infinity" alignment="CENTER" textAlignment="CENTER" styleClass="controller-help" mouseTransparent="true" />
             </children>
         </VBox>
