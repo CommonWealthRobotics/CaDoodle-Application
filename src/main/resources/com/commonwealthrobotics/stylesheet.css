@@ -1030,3 +1030,9 @@
 
 .virtual-game-controller .controller-mode-indicator { -fx-text-fill: #475467; -fx-font-size: 13px; }
 .virtual-game-controller .controller-mode-indicator:disabled { -fx-opacity: 1; }
+
+/* Physics controls */
+.physics-start-icon { -fx-image: url("light/physics-start.png"); }
+.physics-pause-icon { -fx-image: url("light/physics-pause.png"); }
+.physics-step-icon { -fx-image: url("light/physics-step.png"); }
+.physics-stop-icon { -fx-image: url("light/physics-stop.png"); }

@@ -44,6 +44,7 @@ import com.commonwealthrobotics.robot.gamecontroller.MobileBaseJogController;
 import com.commonwealthrobotics.robot.gamecontroller.RobotControllerScriptSession;
 import com.commonwealthrobotics.robot.gamecontroller.GroovyControllerMapping;
 import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
+import com.neuronrobotics.bowlerstudio.creature.JogThread;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
@@ -105,7 +106,7 @@ class RobotLabControllerTest {
 			f.assertNoMotion(f.secondBase);
 			f.widget.setValue(AXIS, 0.75f);
 			f.tick();
-			assertDrive(f.secondBase, -0.3);
+			assertForwardVelocity(f.secondBase, -150);
 			f.assertNoMotion(f.firstBase);
 			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
 		});
@@ -149,7 +150,7 @@ class RobotLabControllerTest {
 			assertEquals(0.0, f.widget.getValue(AXIS));
 			f.widget.setValue(AXIS, -0.25f);
 			f.tick();
-			assertDrive(f.secondBase, 0.1);
+			assertForwardVelocity(f.secondBase, 50);
 			f.assertNoMotion(f.firstBase);
 		});
 	}
@@ -257,7 +258,7 @@ class RobotLabControllerTest {
 			f.assertNoMotion(f.firstBase);
 			f.widget.setValue(AXIS, 0.25f);
 			f.tick();
-			assertDrive(replacement, -0.1);
+			assertForwardVelocity(replacement, -50);
 			f.assertNoMotion(f.firstBase);
 		});
 	}
@@ -312,7 +313,7 @@ class RobotLabControllerTest {
 			f.assertNoMotion(f.secondBase);
 			f.widget.setValue(AXIS, 0.5f);
 			f.tick();
-			assertDrive(f.secondBase, -0.2);
+			assertForwardVelocity(f.secondBase, -100);
 		});
 	}
 
@@ -343,7 +344,7 @@ class RobotLabControllerTest {
 			assertEquals(Optional.of(f.secondBase), f.adapter.getMobileBase());
 			f.widget.setValue(AXIS, -0.25f);
 			f.tick();
-			assertDrive(f.secondBase, 0.1);
+			assertForwardVelocity(f.secondBase, 50);
 		});
 	}
 
@@ -355,7 +356,7 @@ class RobotLabControllerTest {
 			f.refresh();
 			f.widget.setValue(AXIS, 0.75f);
 			f.tick();
-			assertDrive(f.firstBase, -0.3);
+			assertForwardVelocity(f.firstBase, -150);
 			assertFalse(f.file.isOperationRunning());
 			f.operationStarted.get().run();
 			assertTrue(f.adapter.isClosed());
@@ -367,7 +368,7 @@ class RobotLabControllerTest {
 			when(f.file.isOperationRunning()).thenReturn(true);
 			f.tick();
 			f.tick();
-			assertDrive(f.firstBase, -0.3);
+			assertForwardVelocity(f.firstBase, -150);
 			f.assertNoMotion(f.secondBase);
 			verify(f.firstBase, never()).disconnect();
 			verify(f.secondBase, never()).disconnect();
@@ -428,7 +429,7 @@ class RobotLabControllerTest {
 			assertEquals(0.0, f.widget.getValue(AXIS));
 			f.widget.setValue(AXIS, -0.25f);
 			f.tick();
-			assertDrive(f.secondBase, 0.1);
+			assertForwardVelocity(f.secondBase, 50);
 			verify(f.secondBase, never()).pose(any(TransformNR.class), any(TransformNR.class),
 					org.mockito.Matchers.<HashMap<DHParameterKinematics, TransformNR>>any());
 			f.assertNoMotion(f.firstBase);
@@ -650,10 +651,10 @@ class RobotLabControllerTest {
 			assertEquals(local, f.scriptWatches.get(0).file);
 			f.widget.setValue(AXIS, .5f);
 			f.tick();
-			assertDrive(f.firstBase, -.2);
+			assertForwardVelocity(f.firstBase, -100);
 			String script = new String(Files.readAllBytes(local.toPath()), StandardCharsets.UTF_8);
-			Files.write(local.toPath(),
-					script.replace("forward * 0.4", "forward * 0.8").getBytes(StandardCharsets.UTF_8));
+			Files.write(local.toPath(), script.replace("FORWARD_MM_PER_SECOND = 200", "FORWARD_MM_PER_SECOND = 400")
+					.getBytes(StandardCharsets.UTF_8));
 			f.scriptWatches.get(0).changed.run();
 			assertEquals(0, f.widget.getValue(AXIS));
 			assertFalse(f.adapter.isMoving());
@@ -663,7 +664,7 @@ class RobotLabControllerTest {
 			f.tick();
 			ArgumentCaptor<TransformNR> commands = ArgumentCaptor.forClass(TransformNR.class);
 			verify(f.firstBase, times(2)).DriveArc(commands.capture(), anyDouble());
-			assertEquals(-.4, commands.getValue().getX(), 1e-8);
+			assertEquals(-200, commands.getValue().getX() / JogThread.getToseconds(), 1e-8);
 			verify(f.firstBuilder).getControllerScript(f.file);
 			f.tabs.getSelectionModel().select(f.body);
 			assertTrue(f.scriptWatches.get(0).closed);
@@ -702,7 +703,7 @@ class RobotLabControllerTest {
 			assertEquals(-.25, f.widget.getValue(AXIS), 1e-8);
 			assertTrue(((MobileBaseJogController) field("baseJog").get(f.lab)).isMoving());
 			f.tick();
-			assertDrive(f.firstBase, .1);
+			assertForwardVelocity(f.firstBase, 50);
 		});
 	}
 
@@ -959,10 +960,10 @@ class RobotLabControllerTest {
 		}
 	}
 
-	private static void assertDrive(MobileBase base, double forward) {
+	private static void assertForwardVelocity(MobileBase base, double millimetersPerSecond) {
 		ArgumentCaptor<TransformNR> command = ArgumentCaptor.forClass(TransformNR.class);
-		verify(base).DriveArc(command.capture(), eq(0.002));
-		assertEquals(forward, command.getValue().getX(), 1e-6);
+		verify(base).DriveArc(command.capture(), eq(JogThread.getToseconds()));
+		assertEquals(millimetersPerSecond, command.getValue().getX() / JogThread.getToseconds(), 1e-6);
 		assertEquals(0, command.getValue().getY(), 1e-6);
 		assertEquals(0, command.getValue().getZ(), 1e-6);
 	}

@@ -41,6 +41,11 @@ boolean poseAtAttachmentCenter(MobileBase base, TransformNR origin, TransformNR 
 }
 
 class KatapultControllerMapping implements IGameControlEvent, Runnable, AutoCloseable {
+	// Match BowlerStudio JogThread's displacement window;
+	private static final double DRIVE_SECONDS = 0.032
+	private static final double FORWARD_MM_PER_SECOND = 200
+	private static final double STRAFE_MM_PER_SECOND = 100
+	private static final double TURN_DEGREES_PER_SECOND = 100
 	private final MobileBase base
 	private final Closure findPivot
 	private final Closure applyPose
@@ -112,8 +117,9 @@ class KatapultControllerMapping implements IGameControlEvent, Runnable, AutoClos
 					new RotationNR(0, 10 * strafe, 5 * pitch))
 			applyPose.call(base, origin, pivot, delta, tips)
 		} else if (activeInput()) {
-			base.DriveArc(new TransformNR(forward * 0.4, strafe * 0.2, 0,
-					new RotationNR(0, turn * 0.2, 0)), 0.0020)
+			base.DriveArc(new TransformNR(forward * FORWARD_MM_PER_SECOND * DRIVE_SECONDS,
+					strafe * STRAFE_MM_PER_SECOND * DRIVE_SECONDS, 0,
+					new RotationNR(0, turn * TURN_DEGREES_PER_SECOND * DRIVE_SECONDS, 0)), DRIVE_SECONDS)
 		} else if (moving) {
 			stopDrive()
 		}

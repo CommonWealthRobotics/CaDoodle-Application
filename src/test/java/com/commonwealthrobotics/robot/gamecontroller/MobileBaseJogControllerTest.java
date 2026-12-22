@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import com.neuronrobotics.bowlerstudio.creature.JogThread;
 import com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics;
 import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
 import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
@@ -56,7 +57,8 @@ class MobileBaseJogControllerTest {
 	void loadedWalkMappingScalesBothSignsAndRepeatsHeldValues() {
 		MobileBase base = bindFixture();
 		String[] axes = {"r-joy-up-down", "l-joy-left-right", "r-joy-left-right", "l-joy-up-down"};
-		double[][] expected = {{-.4, 0, 0}, {0, -.2, 0}, {0, 0, -.2}, {0, 0, 0}};
+		double[][] velocities = {{-200, 0, 0}, {0, -100, 0}, {0, 0, -100}, {0, 0, 0}};
+		double seconds = JogThread.getToseconds();
 		int count = 0;
 		for (int i = 0; i < axes.length; i++) {
 			for (float sign : new float[]{1, -1}) {
@@ -65,8 +67,8 @@ class MobileBaseJogControllerTest {
 				tick();
 				List<TransformNR> commands = walks(base, count + 2);
 				for (int j = count; j < count + 2; j++)
-					assertTransform(commands.get(j), expected[i][0] * sign, expected[i][1] * sign, 0,
-							expected[i][2] * sign, 0);
+					assertTransform(commands.get(j), velocities[i][0] * sign * seconds,
+							velocities[i][1] * sign * seconds, 0, velocities[i][2] * sign * seconds, 0);
 				count += 2;
 				controller.onEvent(axes[i], 0);
 				tick();
@@ -538,7 +540,7 @@ class MobileBaseJogControllerTest {
 
 	private List<TransformNR> walks(MobileBase base, int count) {
 		ArgumentCaptor<TransformNR> commands = ArgumentCaptor.forClass(TransformNR.class);
-		verify(base, times(count)).DriveArc(commands.capture(), eq(.002));
+		verify(base, times(count)).DriveArc(commands.capture(), eq(JogThread.getToseconds()));
 		return commands.getAllValues();
 	}
 

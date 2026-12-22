@@ -69,6 +69,7 @@ public class RobotLab {
 	private final RobotOptionPreview optionPreview;
 	private final RobotPlacementSession placement;
 	private final FxmlJogWidget jogController;
+	private final RobotPhysicsPanel physicsPanel;
 	private final java.util.function.Supplier<MobileBaseJogController> jogFactory = MobileBaseJogController::new;
 	private volatile MobileBaseJogController baseJog = jogFactory.get();
 	private final java.util.function.Function<MobileBaseJogController, RobotControllerScriptSession> scriptFactory = this::newScriptSession;
@@ -93,7 +94,12 @@ public class RobotLab {
 		controllerScript = scriptFactory.apply(baseJog);
 		session.addRobotBodyMoveListener(this::stopController);
 		session.addOperationStartListener(this::stopController);
-		advancedTab.setContent(jogController.getNode());
+		physicsPanel = new RobotPhysicsPanel(ap);
+		advancedTab.setContent(new VBox(8, physicsPanel, jogController.getNode()));
+		advancedTab.getContent().sceneProperty().addListener((observable, oldScene, newScene) -> {
+			if (oldScene != null && newScene == null)
+				physicsPanel.stop();
+		});
 		advancedTab.selectedProperty().addListener((observable, oldValue, selected) -> updateJogTarget());
 		advancedTab.disabledProperty().addListener((observable, oldValue, disabled) -> updateJogTarget());
 		jogController.getNode().disabledProperty().addListener((observable, oldValue, disabled) -> updateJogTarget());
@@ -120,14 +126,18 @@ public class RobotLab {
 		updateDisplay();
 	}
 
-	public synchronized void setRobotLabOpenState(boolean isOpen) {
-		if (isOpen) {
-			updateDisplay();
-		} else {
-			controllerScript.deactivate();
-			jogController.reset();
-			builder = null;
-			getManager().hide();
+	public void setRobotLabOpenState(boolean isOpen) {
+		if (!isOpen)
+			physicsPanel.stop();
+		synchronized (this) {
+			if (isOpen) {
+				updateDisplay();
+			} else {
+				controllerScript.deactivate();
+				jogController.reset();
+				builder = null;
+				getManager().hide();
+			}
 		}
 	}
 
@@ -355,15 +365,21 @@ public class RobotLab {
 		});
 	}
 
-	private synchronized void stopController() {
-		controllerScript.deactivate();
-		baseJog.close();
+	private void stopController() {
+		physicsPanel.stop();
+		synchronized (this) {
+			controllerScript.deactivate();
+			baseJog.close();
+		}
 	}
 
 	private void setupTabs() {
 		BowlerStudio.runLater(() -> {
 			boolean value = session.numberSelected() == 0;
-			robotLabTabPane.setDisable(value);
+			robotLabTabPane.setDisable(!ap.isOpen());
+			bodyTab.setDisable(value);
+			advancedTab.setDisable(!ap.isOpen());
+			jogController.getNode().setDisable(builder == null);
 			if (builder == null) {
 				if (!baseRobotBox.getChildren().contains(makeRobotButton)) {
 					baseRobotBox.getChildren().add(makeRobotButton);
@@ -372,8 +388,7 @@ public class RobotLab {
 				if (baseRobotBox.getChildren().contains(robotBasePanel))
 					baseRobotBox.getChildren().remove(robotBasePanel);
 				headTab.setDisable(true);
-				advancedTab.setDisable(true);
-				if (!value)
+				if (!value && !advancedTab.isSelected())
 					robotLabTabPane.getSelectionModel().select(bodyTab);
 			} else {
 				if (baseRobotBox.getChildren().contains(makeRobotButton)) {
@@ -383,7 +398,6 @@ public class RobotLab {
 				if (!baseRobotBox.getChildren().contains(robotBasePanel))
 					baseRobotBox.getChildren().add(robotBasePanel);
 				headTab.setDisable(false);
-				advancedTab.setDisable(false);
 			}
 			updateJogTarget();
 			robotLabTabPane.requestLayout();
