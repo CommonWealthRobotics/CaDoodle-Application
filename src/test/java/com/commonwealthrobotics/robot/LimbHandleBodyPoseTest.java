@@ -8,6 +8,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -30,6 +31,33 @@ import javafx.application.Platform;
 import javafx.scene.layout.Pane;
 
 class LimbHandleBodyPoseTest {
+	@Test
+	void showingALimbRefreshesBothHandlesWithoutACameraChange() throws Exception {
+		FutureTask<Void> task = new FutureTask<>(() -> {
+			SelectionSession session = mock(SelectionSession.class);
+			DHParameterKinematics limb = mock(DHParameterKinematics.class);
+			when(session.getBounds(limb)).thenReturn(new eu.mihosoft.vrl.v3d.Cube(10).toCSG().getBounds());
+			when(limb.getRobotToFiducialTransform()).thenReturn(new TransformNR());
+			when(limb.getCurrentJointSpaceTarget()).thenReturn(new double[0]);
+			BowlerStudio3dEngine engine = mock(BowlerStudio3dEngine.class);
+			VirtualCameraMobileBase camera = mock(VirtualCameraMobileBase.class);
+			when(engine.getFlyingCamera()).thenReturn(camera);
+			when(engine.getOverlayPane()).thenReturn(new Pane());
+			when(camera.getCamerFrame()).thenReturn(new TransformNR());
+			when(camera.getCamera()).thenReturn(new javafx.scene.PerspectiveCamera());
+			LimbControlManager manager = spy(new LimbControlManager(engine, session, mock(ActiveProject.class),
+					mock(RulerManager.class), mock(WorkplaneManager.class), mock(ControlSprites.class)));
+			doNothing().when(manager).threeDTarget(anyDouble(), anyDouble(), anyDouble(), any(TransformNR.class),
+					anyBoolean(), anyDouble());
+			manager.show(limb);
+			verify(manager).threeDTarget(anyDouble(), anyDouble(), anyDouble(), any(TransformNR.class), anyBoolean(),
+					anyDouble());
+			return null;
+		});
+		Platform.runLater(task);
+		task.get(30, TimeUnit.SECONDS);
+	}
+
 	@BeforeAll
 	static void startFx() {
 		com.sun.javafx.application.PlatformImpl.startup(() -> {

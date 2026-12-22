@@ -1895,8 +1895,14 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	}
 
 	void handleEditorKeyTyped(KeyEvent event) {
-		if (session.isPhysicsActive())
+		if (session.isPhysicsActive()) {
+			if ("f".equalsIgnoreCase(event.getCharacter()) && !event.isControlDown() && !event.isMetaDown()
+					&& !event.isAltDown() && !session.isFocused() && !robotLab.isFocused()) {
+				onFitView(null);
+				event.consume();
+			}
 			return;
+		}
 		if (session.isFocused() || robotLab.isFocused()) {
 			return;
 		}

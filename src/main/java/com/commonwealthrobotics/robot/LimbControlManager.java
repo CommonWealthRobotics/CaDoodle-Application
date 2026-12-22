@@ -221,6 +221,7 @@ public class LimbControlManager {
 			onReset();
 			rotationManager.setLock(false);
 			rotationManager.show(false);
+			updateHandleTargets();
 		});
 		com.neuronrobotics.sdk.common.Log.debug("\n\nShowing Limb " + limb.getScriptingName());
 	}
@@ -246,12 +247,16 @@ public class LimbControlManager {
 	private void updateControls() {
 		if (session.isPhysicsActive())
 			return;
+		updateHandleTargets();
+		builder.getCadManager().render();
+	}
+
+	private void updateHandleTargets() {
 		double zoom = camera.getZoomDepth();
 		double screenW = engine.getWidth();
 		double screenH = engine.getHeight();
 		TransformNR cf = engine.getFlyingCamera().getCamerFrame().times(new TransformNR(0, 0, zoom));
 		threeDTarget(screenW, screenH, zoom, cf, false, engine.getFlyingCamera().getCamera().getFieldOfView());
-		builder.getCadManager().render();
 	}
 
 	public void threeDTarget(double screenW, double screenH, double zoom, TransformNR cf, boolean locked,
@@ -271,8 +276,8 @@ public class LimbControlManager {
 		double z = camera.getGlobalZ();
 		TransformNR workplane = ap.get().getWorkplane();
 		if (baseManipulator.getState() == DragState.IDLE)
-			baseManipulator.threeDTarget(screenW, screenH, zoom,
-					workplane.inverse().times(limb.getRobotToFiducialTransform()), cf, locked);
+			baseManipulator.threeDTarget(screenW, screenH, zoom, workplane.inverse()
+					.times(limb.getFiducialToGlobalTransform()).times(limb.getRobotToFiducialTransform()), cf, locked);
 
 		if (tipManipulator.getState() == DragState.IDLE)
 			tipManipulator.threeDTarget(screenW, screenH, zoom,

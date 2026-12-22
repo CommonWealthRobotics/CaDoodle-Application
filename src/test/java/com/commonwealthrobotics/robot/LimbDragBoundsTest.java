@@ -178,6 +178,7 @@ class LimbDragBoundsTest {
 			when(file.getWorkplane()).thenReturn(new TransformNR());
 			when(session.getCurrentStateSelected()).thenReturn(Collections.emptyList());
 			when(limb.getRobotToFiducialTransform()).thenReturn(new TransformNR());
+			when(limb.getFiducialToGlobalTransform()).thenReturn(new TransformNR());
 			when(limb.getCurrentTaskSpaceTransform()).thenReturn(new TransformNR());
 			when(mod.getBase()).thenReturn(new TransformNR());
 			when(mod.getTipTF()).thenReturn(new TransformNR());

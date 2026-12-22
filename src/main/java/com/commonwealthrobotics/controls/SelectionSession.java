@@ -326,7 +326,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private Button hexDistributeButton;
 	private Button boltHoleButton;
 	private CaDoodleOperation source;
-	private TransformNR screenPositionOfLatestMeshClick = null;
+	private volatile TransformNR screenPositionOfLatestMeshClick = null;
 	private GridPane materialGrid;
 	private TitledPane materialPanel;
 	private double sessionDeltaX = 0;
@@ -1577,8 +1577,18 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			throw new RuntimeException("Name can not be null");
 
 		meshView.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-			if (isPhysicsActive())
+			if (isPhysicsActive()) {
+				MeshHolder displayed = meshes.get(name);
+				if (event.getButton() == MouseButton.PRIMARY && displayed != null
+						&& displayed.getDisplay() == meshView) {
+					DisplayedMeshFocus.worldPoint(meshView, event.getPickResult()).ifPresent(point -> {
+						screenPositionOfLatestMeshClick = new TransformNR(point.getX(), point.getY(), point.getZ());
+						setKeyBindingFocus();
+						event.consume();
+					});
+				}
 				return;
+			}
 			screenPositionOfLatestMeshClick = null;
 			if (workplane.isActive()) {
 				workplane.doClickEvent(event);
@@ -2829,10 +2839,13 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public TransformNR getFocusCenter() {
+		TransformNR clickedPoint = screenPositionOfLatestMeshClick;
+		if (isPhysicsActive() && clickedPoint != null)
+			return clickedPoint;
 		if (getSelected().size() == 0)
 			return new TransformNR();
-		if (screenPositionOfLatestMeshClick != null)
-			return screenPositionOfLatestMeshClick;
+		if (clickedPoint != null)
+			return clickedPoint;
 		Bounds b;
 		try {
 			b = getSellectedBounds();
