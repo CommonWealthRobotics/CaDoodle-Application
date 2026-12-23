@@ -310,3 +310,21 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/Oper
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/uicache"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/uicache"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/HolonomicWheels"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/HolonomicWheels"
+read_only = true
+enabled = true

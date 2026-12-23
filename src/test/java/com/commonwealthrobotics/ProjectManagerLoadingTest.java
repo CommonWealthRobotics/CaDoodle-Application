@@ -3,6 +3,7 @@ package com.commonwealthrobotics;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -157,10 +158,12 @@ class ProjectManagerLoadingTest extends JavaFxTest {
 			projects.add(project);
 		}
 		List<CaDoodleFile> createdOrder = Arrays.asList(projects.get(2), projects.get(1), projects.get(0));
+		File activeProjectFile = projects.get(0).getSelf();
+		long activeProjectCreated = projects.get(0).getTimeCreated();
 		CaDoodleFile diskSnapshot = mock(CaDoodleFile.class);
-		when(diskSnapshot.getSelf()).thenReturn(projects.get(0).getSelf());
+		when(diskSnapshot.getSelf()).thenReturn(activeProjectFile);
 		when(diskSnapshot.getMyProjectName()).thenReturn(names[0]);
-		when(diskSnapshot.getTimeCreated()).thenReturn(projects.get(0).getTimeCreated());
+		when(diskSnapshot.getTimeCreated()).thenReturn(activeProjectCreated);
 		when(diskSnapshot.getTimeLastOpened()).thenReturn(-1L);
 		when(diskSnapshot.loadImageFromFile()).thenReturn(thumbnail);
 		ActiveProject active = mock(ActiveProject.class);
