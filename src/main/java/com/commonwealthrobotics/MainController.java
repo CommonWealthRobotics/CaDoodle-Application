@@ -29,6 +29,7 @@ import java.util.Set;
 
 import com.commonwealthrobotics.controls.SelectionSession;
 import com.commonwealthrobotics.controls.EditorPanelSuppression;
+import com.commonwealthrobotics.controls.AccordionSections;
 import com.commonwealthrobotics.controls.SpriteDisplayMode;
 import com.commonwealthrobotics.mcp.MCPServer;
 import com.commonwealthrobotics.robot.RobotLab;
@@ -1843,9 +1844,11 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 		boolean physicsActive = session != null && session.isPhysicsActive();
 		if (physicsActive)
 			heldKeys.clear();
-		editorPanelSuppression.setSuppressedExcept(suppressionRequested || suppressionHolds.get() > 0 || physicsActive,
-				viewControlCubeHolder, controlBar, buttonGrid, drawerArea, timelineHolder, componentTreeHolder,
-				AdvancedBooleanOpsMenuHolder, fileNameBox, newDoodle);
+		boolean suppressed = suppressionRequested || suppressionHolds.get() > 0 || physicsActive;
+		editorPanelSuppression.setSuppressedExcept(suppressed, viewControlCubeHolder, controlBar, buttonGrid,
+				drawerArea, timelineHolder, componentTreeHolder, AdvancedBooleanOpsMenuHolder, fileNameBox, newDoodle);
+		if (suppressed)
+			AccordionSections.collapseAll(shapeConfigurationBox, shapeConfiguration, materialPanel);
 	}
 
 	private void setupEngineControls() {

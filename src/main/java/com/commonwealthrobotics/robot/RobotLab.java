@@ -1,12 +1,9 @@
 package com.commonwealthrobotics.robot;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
-
-import org.eclipse.jgit.api.errors.GitAPIException;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.MainController;
@@ -61,8 +58,7 @@ public class RobotLab {
 	private GridPane wheelOptionGrid;
 	private GridPane legsOptionGrid;
 	private GridPane armsOptionGrid;
-	private volatile boolean controllersLoaded = false;
-	private volatile boolean limmbsLoaded;
+	private final RobotOptionResources optionResources = new RobotOptionResources();
 	private LimbControlManager manager;
 	private boolean updating;
 	private boolean updatePending;
@@ -536,9 +532,6 @@ public class RobotLab {
 	private void setupLimbsPanel() {
 		if (session.isPhysicsActive())
 			return;
-		if (limmbsLoaded)
-			return;
-		limmbsLoaded = true;
 		try {
 			if (limbOptions == null)
 				limbOptions = LimbOption.getOptions();
@@ -561,125 +554,103 @@ public class RobotLab {
 						wheels.add(o);
 						break;
 				}
-				// break;
 			}
 			setupLimbOption(arms, armsOptionGrid);
 			setupLimbOption(legs, legsOptionGrid);
 			setupLimbOption(wheels, wheelOptionGrid);
-		} catch (GitAPIException | IOException e) {
-			// TODO Auto-generated catch block
-			com.neuronrobotics.sdk.common.Log.error(e);
+		} catch (Exception failure) {
+			Log.error(failure);
 		}
 	}
 
-	private void setupLimbOption(ArrayList<LimbOption> arms, GridPane armsOptionGrid2) {
-		if (session.isPhysicsActive()) {
-			limmbsLoaded = false;
+	private void setupLimbOption(ArrayList<LimbOption> options, GridPane grid) {
+		if (session.isPhysicsActive())
 			return;
-		}
-
-		BowlerStudio.runLater(() -> {
-			if (session.isPhysicsActive()) {
-				limmbsLoaded = false;
-				return;
-			}
-			armsOptionGrid2.getChildren().clear();
-		});
-
-		for (int i = 0; i < arms.size(); i++) {
-			LimbOption o = arms.get(i);
+		for (int i = 0; i < options.size(); i++) {
+			LimbOption o = options.get(i);
 			int col = i % 3;
 			int row = i / 3;
-			setupAddLimbButton(o, row, col, armsOptionGrid2);
+			setupAddLimbButton(o, row, col, grid);
 		}
-
 	}
 
 	private void setupControllersPanel() {
 		if (session.isPhysicsActive())
 			return;
-		if (controllersLoaded)
-			return;
-		controllersLoaded = true;
 		try {
 			if (controllers == null)
 				controllers = ControllerOption.getOptions();
-			BowlerStudio.runLater(() -> {
-				if (session.isPhysicsActive()) {
-					controllersLoaded = false;
-					return;
-				}
-				controllerGrid.getChildren().clear();
-			});
 			for (int i = 0; i < controllers.size(); i++) {
 				ControllerOption o = controllers.get(i);
 				int col = i % 3;
 				int row = i / 3;
 				setupAddControllerButton(o, row, col);
-				// com.neuronrobotics.sdk.common.Log.debug(o);
 			}
-		} catch (GitAPIException | IOException e) {
-			// TODO Auto-generated catch block
-			com.neuronrobotics.sdk.common.Log.error(e);
+		} catch (Exception failure) {
+			Log.error(failure);
 		}
 	}
 
 	private void setupAddLimbButton(LimbOption option, int row, int col, GridPane grid) {
 		if (session.isPhysicsActive()) {
-			limmbsLoaded = false;
 			return;
 		}
-		try {
-			option.build(ap.get());
-		} catch (IOException failure) {
-			Log.error(failure);
-		}
+		if (!optionResources.prepare(option, () -> option.build(ap.get())))
+			return;
 		BowlerStudio.runLater(() -> {
 			if (session.isPhysicsActive()) {
-				limmbsLoaded = false;
 				return;
 			}
-			RobotOptionTile tile = new RobotOptionTile(option.getName(), RobotText.limbType(option.getType()),
-					option.getImage(), option.getProvides(), option.getConsumes(), this::availableFeatures,
-					optionPreview,
-					() -> placement.start(robotLabTabPane.getScene(),
-							() -> RobotFeaturesView.canAdd(availableFeatures(), option.getConsumes()),
-							option::getIndicator, pose -> {
-								AddRobotLimb add = new AddRobotLimb().setLimb(option)
-										.setLocation(pose.times(LimbOption.LimbRotationOffset))
-										.setNames(session.selectedSnapshot());
-								ap.addOp(add).join();
-								session.selectAll(add.getNamesAddedInThisOperation());
-							}));
-			optionTiles.add(tile);
-			grid.add(tile, col, row);
+			RobotOptionTile tile = optionResources.tile(option, () -> {
+				RobotOptionTile created = new RobotOptionTile(option.getName(), RobotText.limbType(option.getType()),
+						option.getImage(), option.getProvides(), option.getConsumes(), this::availableFeatures,
+						optionPreview,
+						() -> placement.start(robotLabTabPane.getScene(),
+								() -> RobotFeaturesView.canAdd(availableFeatures(), option.getConsumes()),
+								option::getIndicator, pose -> {
+									AddRobotLimb add = new AddRobotLimb().setLimb(option)
+											.setLocation(pose.times(LimbOption.LimbRotationOffset))
+											.setNames(session.selectedSnapshot());
+									ap.addOp(add).join();
+									session.selectAll(add.getNamesAddedInThisOperation());
+								}));
+				optionTiles.add(created);
+				return created;
+			});
+			tile.refresh();
+			if (!grid.getChildren().contains(tile))
+				grid.add(tile, col, row);
 		});
 	}
 
 	private void setupAddControllerButton(ControllerOption option, int row, int col) {
 		if (session.isPhysicsActive()) {
-			controllersLoaded = false;
 			return;
 		}
-		option.build(ap.get());
+		if (!optionResources.prepare(option, () -> option.build(ap.get())))
+			return;
 		BowlerStudio.runLater(() -> {
 			if (session.isPhysicsActive()) {
-				controllersLoaded = false;
 				return;
 			}
-			RobotOptionTile tile = new RobotOptionTile(RobotText.controllerType(option.getType()),
-					RobotText.text("robot.type.controller"), option.getImage(), option.getProvides(),
-					option.getConsumes(), () -> availableForController(option), optionPreview,
-					() -> placement.start(robotLabTabPane.getScene(),
-							() -> RobotFeaturesView.canAdd(availableForController(option), option.getConsumes()),
-							option::getIndicator, pose -> {
-								AddRobotController add = new AddRobotController().setController(option)
-										.setLocation(pose).setNames(session.selectedSnapshot());
-								ap.addOp(add).join();
-								session.selectAll(add.getNamesAddedInThisOperation());
-							}));
-			optionTiles.add(tile);
-			controllerGrid.add(tile, col, row);
+			RobotOptionTile tile = optionResources.tile(option, () -> {
+				RobotOptionTile created = new RobotOptionTile(RobotText.controllerType(option.getType()),
+						RobotText.text("robot.type.controller"), option.getImage(), option.getProvides(),
+						option.getConsumes(), () -> availableForController(option), optionPreview,
+						() -> placement.start(robotLabTabPane.getScene(),
+								() -> RobotFeaturesView.canAdd(availableForController(option), option.getConsumes()),
+								option::getIndicator, pose -> {
+									AddRobotController add = new AddRobotController().setController(option)
+											.setLocation(pose).setNames(session.selectedSnapshot());
+									ap.addOp(add).join();
+									session.selectAll(add.getNamesAddedInThisOperation());
+								}));
+				optionTiles.add(created);
+				return created;
+			});
+			tile.refresh();
+			if (!controllerGrid.getChildren().contains(tile))
+				controllerGrid.add(tile, col, row);
 		});
 	}
 

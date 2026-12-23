@@ -25,6 +25,9 @@ import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Accordion;
+import javafx.scene.control.TitledPane;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.AnchorPane;
@@ -97,6 +100,48 @@ class MainControllerSuppressionTest {
 			assertFalse(f.toolbar.isDisable());
 			assertTrue(f.timeline.isDisable());
 			assertFalse(f.physicsButton.isDisabled());
+		});
+	}
+
+	@Test
+	void enteringLockoutCollapsesEveryContextSectionIncludingNestedAndDetachedPanes() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			TitledPane nestedFirst = new TitledPane("Nested one", new GridPane());
+			TitledPane nestedSecond = new TitledPane("Nested two", new GridPane());
+			Accordion nested = new Accordion(nestedFirst, nestedSecond);
+			nested.setExpandedPane(nestedFirst);
+			nestedSecond.setExpanded(true);
+			TitledPane shape = new TitledPane("Shape", new ScrollPane(nested));
+			TitledPane material = new TitledPane("Material", new GridPane());
+			Accordion context = new Accordion(shape);
+			context.setExpandedPane(shape);
+			material.setExpanded(true);
+			f.set("shapeConfigurationBox", context);
+			f.set("shapeConfiguration", shape);
+			f.set("materialPanel", material);
+			f.controller.registerPanelSuppression();
+			MainController.setSuppressionMode(true);
+			assertNull(context.getExpandedPane());
+			assertNull(nested.getExpandedPane());
+			for (TitledPane pane : new TitledPane[]{shape, material, nestedFirst, nestedSecond})
+				assertFalse(pane.isExpanded());
+			assertTrue(context.isVisible());
+			assertFalse(f.physicsButton.isDisabled());
+			MainController.setSuppressionMode(false);
+			assertFalse(shape.isExpanded());
+			assertFalse(material.isExpanded());
+			context.setExpandedPane(shape);
+			f.physics.set(true);
+			f.controller.updatePanelSuppression();
+			assertNull(context.getExpandedPane());
+			assertFalse(shape.isExpanded());
+			f.physics.set(false);
+			f.controller.updatePanelSuppression();
+			material.setExpanded(true);
+			try (MainController.SuppressionLease operation = MainController.acquireSuppression()) {
+				assertFalse(material.isExpanded());
+			}
 		});
 	}
 

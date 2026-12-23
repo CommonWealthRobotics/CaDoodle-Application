@@ -44,6 +44,9 @@ import com.commonwealthrobotics.robot.gamecontroller.MobileBaseJogController;
 import com.commonwealthrobotics.robot.gamecontroller.RobotControllerScriptSession;
 import com.commonwealthrobotics.robot.gamecontroller.GroovyControllerMapping;
 import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
+import com.neuronrobotics.bowlerstudio.creature.ControllerFeatures;
+import com.neuronrobotics.bowlerstudio.creature.LimbOption;
+import com.neuronrobotics.bowlerstudio.creature.LimbType;
 import com.neuronrobotics.bowlerstudio.creature.JogThread;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
@@ -56,6 +59,8 @@ import eu.mihosoft.vrl.v3d.CSG;
 import javafx.application.Platform;
 import javafx.scene.PerspectiveCamera;
 import javafx.scene.Scene;
+import javafx.scene.Node;
+import javafx.scene.image.WritableImage;
 import javafx.scene.control.Button;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.Tab;
@@ -92,6 +97,33 @@ class RobotLabControllerTest {
 		com.sun.javafx.application.PlatformImpl.startup(() -> {
 		});
 		Platform.setImplicitExit(false);
+	}
+
+	@Test
+	void selectingAnotherRobotReattachesCachedLimbResources() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			when(f.firstBuilder.getCapibilities()).thenReturn(new ControllerFeatures());
+			when(f.secondBuilder.getCapibilities()).thenReturn(new ControllerFeatures());
+			LimbOption limb = mock(LimbOption.class);
+			when(limb.getName()).thenReturn("Cached leg");
+			when(limb.getType()).thenReturn(LimbType.leg);
+			when(limb.getImage()).thenReturn(new WritableImage(1, 1));
+			field("limbOptions").set(f.lab, new ArrayList<>(Collections.singletonList(limb)));
+			GridPane grid = (GridPane) field("legsOptionGrid").get(f.lab);
+			f.select("first");
+			f.selectionChanged.get().run();
+			f.queued.removeFirst().run();
+			assertEquals(1, grid.getChildren().size());
+			Node tile = grid.getChildren().get(0);
+			grid.getChildren().clear();
+			f.select("second");
+			f.selectionChanged.get().run();
+			f.queued.removeFirst().run();
+			assertSame(f.secondBuilder, field("builder").get(f.lab));
+			assertEquals(Collections.singletonList(tile), grid.getChildren());
+			verify(limb).build(f.file);
+		});
 	}
 
 	@Test
@@ -918,8 +950,8 @@ class RobotLabControllerTest {
 			queued.clear();
 			field("updating").setBoolean(lab, false);
 			// Keep display workers local; catalog population is outside these controller tests;
-			field("controllersLoaded").setBoolean(lab, true);
-			field("limmbsLoaded").setBoolean(lab, true);
+			field("controllers").set(lab, new ArrayList<>());
+			field("limbOptions").set(lab, new ArrayList<>());
 			new Scene(root, 650, 500);
 			tabs.getSelectionModel().select(advanced);
 			root.applyCss();

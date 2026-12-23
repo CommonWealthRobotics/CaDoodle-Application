@@ -121,8 +121,15 @@ class KatapultControllerMapping implements IGameControlEvent, Runnable, AutoClos
 					new RotationNR(0, 10 * strafe, 5 * pitch))
 			applyPose.call(base, origin, pivot, delta, tips)
 		} else if (activeInput()) {
-			base.DriveArc(WalkingSpeedLimits.driveDelta(base, forward, strafe, turn,
-					DRIVE_SECONDS, walkingSpeedMetersPerSecond), DRIVE_SECONDS)
+			TransformNR delta = WalkingSpeedLimits.driveDelta(base, forward, strafe, turn,
+					DRIVE_SECONDS, walkingSpeedMetersPerSecond)
+			if (delta.getRotation().getRotationAzimuthDegrees() != 0) {
+				TransformNR center = findPivot.call(base)
+				// Share the pose center position; keep driving axes independent of IMU orientation;
+				TransformNR around = new TransformNR(center.getX(), center.getY(), center.getZ())
+				delta = around.times(delta).times(around.inverse())
+			}
+			base.DriveArc(delta, DRIVE_SECONDS)
 		} else if (moving) {
 			stopDrive()
 		}

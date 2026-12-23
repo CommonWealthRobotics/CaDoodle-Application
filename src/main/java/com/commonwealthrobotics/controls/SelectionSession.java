@@ -1742,7 +1742,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			dropToWorkplane.setDisable(false);
 			if (objectWorkplane != null)
 				objectWorkplane.setDisable(getSelected().size() != 1);
-			shapeConfiguration2.setExpanded(true);
+			if (!com.commonwealthrobotics.MainController.isSuppressionMode())
+				shapeConfiguration2.setExpanded(true);
 			shapeConfigurationHolder.getChildren().clear();
 			shapeConfigurationHolder.getChildren().add(shapeConfigurationBox);
 			CSG set = ((CSG) getSelected().toArray()[0]);

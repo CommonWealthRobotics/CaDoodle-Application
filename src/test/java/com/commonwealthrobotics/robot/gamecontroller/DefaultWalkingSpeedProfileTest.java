@@ -52,6 +52,9 @@ class DefaultWalkingSpeedProfileTest {
 		ArrayList<DHParameterKinematics> legs = new ArrayList<>();
 		legs.add(leg);
 		when(base.getLegs()).thenReturn(legs);
+		when(base.getAllDHChains()).thenReturn(new ArrayList<DHParameterKinematics>());
+		when(base.getRobotToFiducialTransform()).thenReturn(new TransformNR());
+		when(base.getIMUFromCentroid()).thenReturn(new TransformNR());
 		TransformNR home = new TransformNR(120, 160, 0);
 		when(base.calcHome(leg)).thenReturn(home);
 		when(base.inverseOffset(home)).thenReturn(home);
