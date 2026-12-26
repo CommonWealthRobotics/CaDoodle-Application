@@ -229,6 +229,8 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	private Button convertToFreeCADButton;
 	@FXML // fx:id="convertToOpenSCADButton"
 	private Button convertToOpenSCADButton;
+	@FXML
+	private Button convertToBowlerScriptButton;
 	@FXML // fx:id="cruiseButton"
 	private Button cruiseButton; // Value injected by FXMLLoader
 
@@ -553,6 +555,11 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	@FXML
 	void onConvertToOpenSCAD(ActionEvent ae) {
 		session.runConvertToOpenSCAD();
+	}
+
+	@FXML
+	void onConvertToBowlerScript(ActionEvent ae) {
+		session.runConvertToBowlerScript();
 	}
 
 	@FXML
@@ -1241,7 +1248,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 				session.setAdvancedButtons(filletButton, extrudeButton, hexDistributeButton, boltHoleButton, hullButton,
 						bendButton);
 				session.setConvertButtons(convertToBlenderButton, convertToFreeCADButton, convertToOpenSCADButton,
-						breakUpButton, simplifyButton);
+						convertToBowlerScriptButton, breakUpButton, simplifyButton);
 				// do this after setting up the session
 				setupEngineControls();
 				ComponentTreePanel componentTreePanel = new ComponentTreePanel(componentTreeHolder, session, ap);

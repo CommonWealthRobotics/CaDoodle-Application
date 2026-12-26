@@ -812,6 +812,14 @@
                                     <Tooltip text="%mainwindow.convert_to_openscad" />
                                  </tooltip>
                               </Button>
+                              <Button fx:id="convertToBowlerScriptButton" disable="true" minWidth="10.0" mnemonicParsing="false" onAction="#onConvertToBowlerScript" styleClass="image-button">
+                                 <graphic>
+                                    <ImageView fitHeight="24.0" pickOnBounds="true" preserveRatio="true" styleClass="image-bowler-script" />
+                                 </graphic>
+                                 <tooltip>
+                                    <Tooltip text="%mainwindow.convert_to_bowler_script" />
+                                 </tooltip>
+                              </Button>
                               <Separator orientation="VERTICAL" />
                               <Button fx:id="hexDistributeButton" minWidth="10.0" mnemonicParsing="false" onAction="#onHexDistribute" styleClass="image-button">
                                  <graphic>

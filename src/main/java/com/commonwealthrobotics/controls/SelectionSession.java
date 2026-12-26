@@ -339,6 +339,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private Button convertToBlenderButton;
 	private Button convertToFreeCADButton;
 	private Button convertToOpenSCADButton;
+	private Button convertToBowlerScriptButton;
 	// cached on a background thread like the shapes pallet does, the FX thread
 	// must never block on plugin lookup
 	private volatile Boolean blenderPluginInstalled;
@@ -2930,6 +2931,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				convertToFreeCADButton.setDisable(true);
 			if (convertToOpenSCADButton != null)
 				convertToOpenSCADButton.setDisable(true);
+			if (convertToBowlerScriptButton != null)
+				convertToBowlerScriptButton.setDisable(true);
 		});
 	}
 
@@ -2974,6 +2977,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			if (convertToOpenSCADButton != null)
 				convertToOpenSCADButton.setDisable(conversionButtonsAwaitSelection
 						|| isPluginMissing(openscadPluginInstalled) || allSelectedAreAlreadyInFile("scad"));
+
+			if (convertToBowlerScriptButton != null)
+				convertToBowlerScriptButton
+						.setDisable(conversionButtonsAwaitSelection || allSelectedAreAlreadyInFile("groovy"));
 
 			if (isAGroupSelected())
 				ungroupButton.setDisable(false);
@@ -3112,6 +3119,14 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			return;
 		disableConversionButtons();
 		ConvertToOpenSCAD op = new ConvertToOpenSCAD().setNames(selectedSnapshot());
+		performConvert(op);
+	}
+
+	public void runConvertToBowlerScript() {
+		if (isPhysicsActive())
+			return;
+		disableConversionButtons();
+		ConvertToBowlerScript op = new ConvertToBowlerScript().setNames(selectedSnapshot());
 		performConvert(op);
 	}
 
@@ -4547,20 +4562,23 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setConvertButtons(Button convertToBlenderButton, Button convertToFreeCADButton,
-			Button convertToOpenSCADButton, Button breakUpButton, Button simplifyButton) {
+			Button convertToOpenSCADButton, Button convertToBowlerScriptButton, Button breakUpButton,
+			Button simplifyButton) {
 		this.convertToBlenderButton = convertToBlenderButton;
 		this.convertToFreeCADButton = convertToFreeCADButton;
 		this.convertToOpenSCADButton = convertToOpenSCADButton;
+		this.convertToBowlerScriptButton = convertToBowlerScriptButton;
 		this.breakUpButton = breakUpButton;
 		this.simplifyButton = simplifyButton;
 		convertButtons = Arrays.asList(breakUpButton, simplifyButton, convertToBlenderButton, convertToFreeCADButton,
-				convertToOpenSCADButton);
+				convertToOpenSCADButton, convertToBowlerScriptButton);
 		// look up the plugins off the FX thread; the buttons start disabled and
 		// only unlock when the plugin is actually installed
 		BowlerStudio.runLater(() -> {
 			convertToBlenderButton.setDisable(true);
 			convertToFreeCADButton.setDisable(true);
 			convertToOpenSCADButton.setDisable(true);
+			convertToBowlerScriptButton.setDisable(true);
 		});
 		submit(() -> {
 			blenderPluginInstalled = pluginInstalled(PluginType.BLENDER);

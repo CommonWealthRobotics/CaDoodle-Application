@@ -18,7 +18,7 @@ class ConversionButtonsTest {
 		SelectionSession session = mock(SelectionSession.class);
 		List<Button> buttons = new ArrayList<>();
 		OperationCompletion.onUiAndWait(() -> {
-			for (int i = 0; i < 5; i++)
+			for (int i = 0; i < 6; i++)
 				buttons.add(new Button());
 		});
 		Field conversionButtons = SelectionSession.class.getDeclaredField("convertButtons");

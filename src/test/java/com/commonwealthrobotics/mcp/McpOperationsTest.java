@@ -67,7 +67,8 @@ class McpOperationsTest {
 	void exposesAllUiModelingOperationsAndSchemas() {
 		List<String> types = McpOperations.getTypes();
 		assertTrue(types.containsAll(Arrays.asList("BreakUp", "Simplify", "Xor", "ConvertToBlender", "ConvertToFreeCAD",
-				"ConvertToOpenSCAD", "SetUserDefinedName", "BezierLoft", "AddFromScript", "AddFromFile", "Sweep")));
+				"ConvertToOpenSCAD", "ConvertToBowlerScript", "SetUserDefinedName", "BezierLoft", "AddFromScript",
+				"AddFromFile", "Sweep")));
 		assertEquals(types.size(), McpOperations.getDescriptions().size());
 		for (Map<String, Object> description : McpOperations.getDescriptions()) {
 			Map<?, ?> schema = (Map<?, ?>) description.get("inputSchema");
@@ -81,7 +82,7 @@ class McpOperationsTest {
 		for (String type : Arrays.asList("Align", "Delete", "ExtrudeSurface", "Fillet", "Group", "Hide",
 				"LinearDistribution", "Lock", "Mirror", "Paste", "RadialDistribution", "Resize", "SetMaterial", "Show",
 				"ToHole", "ToSolid", "UnGroup", "UnLock", "WireMeshView", "BreakUp", "Simplify", "Xor",
-				"ConvertToBlender", "ConvertToFreeCAD", "ConvertToOpenSCAD")) {
+				"ConvertToBlender", "ConvertToFreeCAD", "ConvertToOpenSCAD", "ConvertToBowlerScript")) {
 			assertNotNull(create(type, params("names", Arrays.asList("one", "two"))), type);
 		}
 	}

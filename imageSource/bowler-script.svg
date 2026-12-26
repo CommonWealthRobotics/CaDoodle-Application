@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Bowler script conversion</title>
+  <desc>A folded script document with code brackets and a forward conversion arrow.</desc>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 10H78L104 36V112H24Z" fill="#ffffff" stroke="#17243a" stroke-width="6"/>
+    <path d="M78 10V36H104" fill="#b8d7ee" stroke="#17243a" stroke-width="6"/>
+    <path d="M45 49L33 61L45 73M83 49L95 61L83 73M70 46L58 76" fill="none" stroke="#005b89" stroke-width="7"/>
+    <path d="M40 94H86M76 84L87 94L76 104" fill="none" stroke="#17243a" stroke-width="7"/>
+  </g>
+</svg>

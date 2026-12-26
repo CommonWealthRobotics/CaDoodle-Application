@@ -41,6 +41,7 @@ public final class McpOperations {
 		TYPES.put("ConvertToBlender", ConvertToBlender::new);
 		TYPES.put("ConvertToFreeCAD", ConvertToFreeCAD::new);
 		TYPES.put("ConvertToOpenSCAD", ConvertToOpenSCAD::new);
+		TYPES.put("ConvertToBowlerScript", ConvertToBowlerScript::new);
 		TYPES.put("SetUserDefinedName", SetUserDefinedName::new);
 		TYPES.put("BezierLoft", BezierLoftOperation::new);
 		TYPES.put("AddFromScript", AddFromScript::new);
@@ -77,6 +78,7 @@ public final class McpOperations {
 		schema("ConvertToBlender", "names:strings");
 		schema("ConvertToFreeCAD", "names:strings");
 		schema("ConvertToOpenSCAD", "names:strings");
+		schema("ConvertToBowlerScript", "names:strings");
 		schema("SetUserDefinedName", "target:string newUserDefinedName:string");
 		schema("BezierLoft",
 				"object1:string contact1:transform object2:string contact2:transform sectionCount:integer handleExtensionPolicy:policy");
@@ -110,6 +112,8 @@ public final class McpOperations {
 			return "Import a local file; configuration copies the source into the project. Sweep requires an SVG profile.";
 		if (type.equals("AddFromScript"))
 			return "Import geometry from a git repository script; execution occurs only when added to the project.";
+		if (type.equals("ConvertToBowlerScript"))
+			return "Convert selected objects to an editable Bowler script with live 3MF input; no external application required.";
 		if (type.startsWith("ConvertTo"))
 			return "Convert selected objects to an external editable file; requires the corresponding installed application.";
 		return "Apply " + type + " to the named objects using the same kernel operation as the UI.";
@@ -174,6 +178,8 @@ public final class McpOperations {
 				((ConvertToBlender) op).setNames(names);
 			if (op instanceof ConvertToFreeCAD)
 				((ConvertToFreeCAD) op).setNames(names);
+			if (op instanceof ConvertToBowlerScript)
+				((ConvertToBowlerScript) op).setNames(names);
 			if (op instanceof ConvertToOpenSCAD)
 				((ConvertToOpenSCAD) op).setNames(names);
 		}
