@@ -3,6 +3,7 @@ package com.commonwealthrobotics.robot.gamecontroller;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.neuronrobotics.sdk.addons.gamepad.PersistantControllerMap;
+import java.awt.geom.Line2D;
 import java.awt.geom.Rectangle2D;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -58,7 +59,7 @@ class ControllerMappingLeaderClearanceTest {
 			case "r-trig-button" :
 				return Collections.singletonList("rb");
 			case "analog-trig" :
-				return Arrays.asList("lt", "rt");
+				return Collections.singletonList("rt");
 			case "x-mode" :
 				return Collections.singletonList("x");
 			case "y-mode" :
@@ -94,6 +95,82 @@ class ControllerMappingLeaderClearanceTest {
 		}
 		assertTrue(points.size() >= 2, "Connector must contain a line segment");
 		return points;
+	}
+
+	@Test
+	void yMappingSitsBetweenXAndBWithoutCrossingXLeader() throws Exception {
+		onFx(() -> {
+			ControllerMappingWizard wizard = ControllerMappingWizard.show(null, "Test controller", mapping -> {
+			}, () -> {
+			});
+			try {
+				Stage stage = field(wizard, "stage", Stage.class);
+				Pane leaders = (Pane) stage.getScene().lookup("#mappingLeaders");
+				List<Shape> xLeaders = leaders.getChildren().stream()
+						.filter(node -> "x-mode".equals(node.getUserData())).map(Shape.class::cast)
+						.collect(Collectors.toList());
+				List<Shape> yLeaders = leaders.getChildren().stream()
+						.filter(node -> "y-mode".equals(node.getUserData())).map(Shape.class::cast)
+						.collect(Collectors.toList());
+				assertFalse(xLeaders.isEmpty());
+				assertFalse(yLeaders.isEmpty());
+				for (Shape xLeader : xLeaders) {
+					List<Point2D> xPoints = scenePoints(xLeader);
+					for (Shape yLeader : yLeaders) {
+						List<Point2D> yPoints = scenePoints(yLeader);
+						for (int x = 1; x < xPoints.size(); x++) {
+							for (int y = 1; y < yPoints.size(); y++) {
+								Point2D a = xPoints.get(x - 1), b = xPoints.get(x);
+								Point2D c = yPoints.get(y - 1), d = yPoints.get(y);
+								assertFalse(Line2D.linesIntersect(a.getX(), a.getY(), b.getX(), b.getY(), c.getX(),
+										c.getY(), d.getX(), d.getY()), "X and Y mapping guides cross");
+							}
+						}
+					}
+				}
+				Node xGroup = stage.getScene().lookup("#xButton").getParent();
+				Node yGroup = stage.getScene().lookup("#yButton").getParent();
+				Node bGroup = stage.getScene().lookup("#bButton").getParent();
+				Bounds xBounds = xGroup.localToScene(xGroup.getBoundsInLocal());
+				Bounds yBounds = yGroup.localToScene(yGroup.getBoundsInLocal());
+				Bounds bBounds = bGroup.localToScene(bGroup.getBoundsInLocal());
+				assertTrue(xBounds.getMaxY() < yBounds.getMinY());
+				assertTrue(yBounds.getMaxY() < bBounds.getMinY());
+			} finally {
+				wizard.close();
+			}
+		});
+	}
+
+	@Test
+	void analogTriggerGuideTerminatesAtRightTrigger() throws Exception {
+		onFx(() -> {
+			ControllerMappingWizard wizard = ControllerMappingWizard.show(null, "Test controller", mapping -> {
+			}, () -> {
+			});
+			try {
+				Stage stage = field(wizard, "stage", Stage.class);
+				Pane leaders = (Pane) stage.getScene().lookup("#mappingLeaders");
+				FxmlJogWidget preview = field(wizard, "preview", FxmlJogWidget.class);
+				Node trigger = preview.getNode().lookup("#rt");
+				Bounds target = trigger.localToScene(trigger.getBoundsInLocal());
+				List<Shape> guides = leaders.getChildren().stream()
+						.filter(node -> "analog-trig".equals(node.getUserData())).map(Shape.class::cast)
+						.collect(Collectors.toList());
+				assertFalse(guides.isEmpty());
+				for (Shape guide : guides) {
+					List<Point2D> points = scenePoints(guide);
+					Point2D endpoint = points.get(points.size() - 1);
+					double gap = guide.getStrokeWidth();
+					Rectangle2D targetEdge = new Rectangle2D.Double(target.getMinX() - gap, target.getMinY() - gap,
+							target.getWidth() + 2 * gap, target.getHeight() + 2 * gap);
+					assertTrue(targetEdge.contains(endpoint.getX(), endpoint.getY()),
+							"Analog trigger guide must reach RT");
+				}
+			} finally {
+				wizard.close();
+			}
+		});
 	}
 
 	@Test

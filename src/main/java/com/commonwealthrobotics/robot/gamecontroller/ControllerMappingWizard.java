@@ -226,6 +226,8 @@ public final class ControllerMappingWizard {
 				return "lb";
 			case "r-trig-button" :
 				return "rb";
+			case "analog-trig" :
+				return "rt";
 			case "start" :
 				return "start";
 			case "select" :

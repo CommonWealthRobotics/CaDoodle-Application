@@ -28,16 +28,16 @@
                             <children>
                                 <Line userData="l-trig-button" startX="220" startY="47" endX="270" endY="164" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
                                 <Line userData="l-trig-button" startX="220" startY="47" endX="270" endY="164" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
-                                <Line userData="analog-trig" startX="505" startY="45" endX="500" endY="143" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
-                                <Line userData="analog-trig" startX="505" startY="45" endX="500" endY="143" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Polyline userData="analog-trig" points="575,34,645,34,645,123" fill="TRANSPARENT" stroke="BLACK" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Polyline userData="analog-trig" points="575,34,645,34,645,123" fill="TRANSPARENT" stroke="WHITE" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
                                 <Line userData="r-trig-button" startX="790" startY="47" endX="730" endY="164" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
                                 <Line userData="r-trig-button" startX="790" startY="47" endX="730" endY="164" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
                                 <Line userData="l-joy-up-down" startX="150" startY="194" endX="323.6" endY="218.6" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
                                 <Line userData="l-joy-up-down" startX="150" startY="194" endX="323.6" endY="218.6" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
                                 <Line userData="l-joy-left-right" startX="150" startY="274" endX="258.8" endY="283.4" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
                                 <Line userData="l-joy-left-right" startX="150" startY="274" endX="258.8" endY="283.4" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
-                                <Polyline userData="y-mode" points="850,108,780,108,780,229.4,703.6,229.4" fill="TRANSPARENT" stroke="BLACK" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
-                                <Polyline userData="y-mode" points="850,108,780,108,780,229.4,703.6,229.4" fill="TRANSPARENT" stroke="WHITE" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Polyline userData="y-mode" points="850,253,780,253,780,229.4,703.6,229.4" fill="TRANSPARENT" stroke="BLACK" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Polyline userData="y-mode" points="850,253,780,253,780,229.4,703.6,229.4" fill="TRANSPARENT" stroke="WHITE" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
                                 <Polyline userData="x-mode" points="850,183,810,183,810,203,630,203,630,252" fill="TRANSPARENT" stroke="BLACK" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
                                 <Polyline userData="x-mode" points="850,183,810,183,810,203,630,203,630,252" fill="TRANSPARENT" stroke="WHITE" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
                                 <Line userData="b-mode" startX="850" startY="314" endX="750.4" endY="276.2" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
@@ -58,10 +58,13 @@
                                 <Line userData="r-joy-left-right" startX="815" startY="568" endX="680.8" endY="390.2" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
                             </children>
                         </Pane>
-                        <VBox layoutX="205" layoutY="20" prefWidth="140" prefHeight="48" spacing="2">
-                            <children>
+                        <VBox layoutX="205" layoutY="0" prefWidth="140" prefHeight="48" spacing="2">
+                            <fx:define>
                                 <TextField fx:id="leftBumper" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="l-trig-button" />
+                            </fx:define>
+                            <children>
                                 <Label text="l-trig-button" labelFor="$leftBumper" style="-fx-font-size: 11px;" />
+                                <fx:reference source="leftBumper" />
                             </children>
                         </VBox>
                         <VBox layoutX="435" layoutY="20" prefWidth="140" prefHeight="48" spacing="2">
@@ -88,7 +91,7 @@
                                 <Label text="l-joy-left-right" labelFor="$leftHorizontal" style="-fx-font-size: 11px;" />
                             </children>
                         </VBox>
-                        <VBox layoutX="850" layoutY="80" prefWidth="140" prefHeight="48" spacing="2">
+                        <VBox layoutX="850" layoutY="225" prefWidth="140" prefHeight="48" spacing="2">
                             <fx:define>
                                 <TextField fx:id="yButton" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="y-mode" />
                             </fx:define>
@@ -132,7 +135,7 @@
                                 <TextField fx:id="startButton" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="start" />
                             </fx:define>
                             <children>
-                                <Label text="start" labelFor="$startButton" style="-fx-font-size: 11px;" />
+                                <Label text="start" labelFor="$startButton" translateX="8" translateY="-4" style="-fx-font-size: 11px;" />
                                 <fx:reference source="startButton" />
                             </children>
                         </VBox>

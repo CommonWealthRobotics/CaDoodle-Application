@@ -85,7 +85,7 @@ class ControllerMappingWizardTest {
 				assertTrue(leaders.isMouseTransparent());
 				assertTrue(host.getChildren().indexOf(leaders) > host.getChildren()
 						.indexOf(stage.getScene().lookup("#previewHost")));
-				for (String id : new String[]{"selectButton", "startButton", "yButton", "xButton"}) {
+				for (String id : new String[]{"selectButton", "startButton", "yButton", "xButton", "leftBumper"}) {
 					TextField input = (TextField) stage.getScene().lookup("#" + id);
 					javafx.scene.layout.VBox group = (javafx.scene.layout.VBox) input.getParent();
 					javafx.scene.control.Label label = (javafx.scene.control.Label) group.getChildren().get(0);
@@ -281,7 +281,23 @@ class ControllerMappingWizardTest {
 		try {
 			for (int i = 0; i < PersistantControllerMap.getDefaultMaps().size(); i++) {
 				final String raw = "raw-" + i;
+				final String canonical = PersistantControllerMap.getDefaultMaps().get(i);
 				onFx(() -> {
+					if ("analog-trig".equals(canonical)) {
+						FxmlJogWidget preview = field(wizard, "preview", FxmlJogWidget.class);
+						Timeline animation = field(wizard, "animation", Timeline.class);
+						for (int millis : new int[]{225, 450, 675}) {
+							animation.jumpTo(Duration.millis(millis));
+							assertTrue(preview.getNode().lookup("#rt").getOpacity() < 1,
+									"RT must flash during trigger mapping");
+							for (javafx.scene.Node button : preview.getControllerBody().lookupAll(".button")) {
+								if (!"rt".equals(button.getId()))
+									assertEquals(1, button.getOpacity(), 0.001, button.getId() + " must stay neutral");
+							}
+						}
+						animation.jumpTo(Duration.millis(900));
+						assertEquals(1, preview.getNode().lookup("#rt").getOpacity(), 0.001);
+					}
 					wizard.accept(raw, 1);
 					wizard.accept(raw, 0);
 				});
@@ -294,7 +310,7 @@ class ControllerMappingWizardTest {
 				assertEquals(Animation.Status.STOPPED, animation.getStatus());
 				assertTrue(animation.getKeyFrames().isEmpty());
 				FxmlJogWidget preview = field(wizard, "preview", FxmlJogWidget.class);
-				for (String id : new String[]{"lb", "rb", "x", "y", "a", "b", "start", "select"})
+				for (String id : new String[]{"lt", "rt", "lb", "rb", "x", "y", "a", "b", "start", "select"})
 					assertEquals(1, preview.getNode().lookup("#" + id).getOpacity(), 0.001);
 				Button save = (Button) stage.getScene().lookup("#save");
 				assertFalse(save.isDisabled());
