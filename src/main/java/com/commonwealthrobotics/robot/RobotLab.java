@@ -67,6 +67,7 @@ public class RobotLab {
 	private final RobotPlacementSession placement;
 	private final FxmlJogWidget jogController;
 	private final RobotPhysicsPanel physicsPanel;
+	private final RobotScriptsTab scriptsTab;
 	private final RobotRestorationCoordinator restoration = new RobotRestorationCoordinator();
 	private volatile Optional<MobileBase> restorationTarget = Optional.empty();
 	private volatile boolean restoringBuilders;
@@ -92,6 +93,14 @@ public class RobotLab {
 		this.bodyTab = bodyTab;
 		this.headTab = headTab;
 		this.advancedTab = advancedTab;
+		scriptsTab = new RobotScriptsTab(work -> session.submit(work));
+		robotLabTabPane.getTabs().add(scriptsTab.getTab());
+		scriptsTab.getTab().selectedProperty().addListener((observable, oldValue, selected) -> {
+			if (selected)
+				scriptsTab.refresh(ap.get(), selectedBuilder());
+			else
+				scriptsTab.clear();
+		});
 		jogController = new FxmlJogWidget(this::onControllerEvent);
 		jogController.setWalkingSpeedListener(speed -> baseJog.setWalkingSpeedMetersPerSecond(speed));
 		baseJog.setWalkingSpeedMetersPerSecond(jogController.getWalkingSpeedMetersPerSecond());
@@ -126,6 +135,7 @@ public class RobotLab {
 				return;
 			synchronized (RobotLab.this) {
 				controllerScript.deactivate();
+				BowlerStudio.runLater(scriptsTab::clear);
 				builder = null;
 				updateDisplay();
 			}
@@ -161,6 +171,7 @@ public class RobotLab {
 		if (!isOpen) {
 			restoration.cancel();
 			physicsPanel.stop();
+			BowlerStudio.runLater(scriptsTab::clear);
 		}
 		synchronized (this) {
 			if (isOpen) {
@@ -505,6 +516,7 @@ public class RobotLab {
 			bodyTab.setDisable(value);
 			advancedTab.setDisable(!ap.isOpen());
 			jogController.getNode().setDisable(builder == null);
+			scriptsTab.refresh(ap.get(), Optional.ofNullable(builder));
 			if (builder == null) {
 				if (!baseRobotBox.getChildren().contains(makeRobotButton)) {
 					baseRobotBox.getChildren().add(makeRobotButton);
@@ -513,7 +525,7 @@ public class RobotLab {
 				if (baseRobotBox.getChildren().contains(robotBasePanel))
 					baseRobotBox.getChildren().remove(robotBasePanel);
 				headTab.setDisable(true);
-				if (!value && !advancedTab.isSelected())
+				if (!value && !advancedTab.isSelected() && !scriptsTab.getTab().isSelected())
 					robotLabTabPane.getSelectionModel().select(bodyTab);
 			} else {
 				if (baseRobotBox.getChildren().contains(makeRobotButton)) {
