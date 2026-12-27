@@ -340,3 +340,9 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madh
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod/ThreeDPrintCad.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod/ThreeDPrintCad.groovy"
+read_only = false
+enabled = true

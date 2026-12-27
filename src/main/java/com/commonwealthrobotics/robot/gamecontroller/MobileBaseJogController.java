@@ -1,5 +1,7 @@
 package com.commonwealthrobotics.robot.gamecontroller;
 
+import com.neuronrobotics.bowlerstudio.scripting.ScriptErrorReporter;
+
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -257,6 +259,8 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 	}
 
 	private void failed(long generation, Throwable exception) {
+		ScriptErrorReporter.report(Optional.empty(), Optional.empty(),
+				exception);
 		if (generation == binding)
 			unbind();
 		Log.error(exception);

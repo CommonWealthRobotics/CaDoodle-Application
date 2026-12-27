@@ -1,5 +1,7 @@
 package com.commonwealthrobotics.robot.gamecontroller;
 
+import com.neuronrobotics.bowlerstudio.scripting.ScriptErrorReporter;
+
 import java.io.File;
 import java.util.Objects;
 import java.util.Optional;
@@ -111,7 +113,7 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 			load(target, token, file);
 		} catch (Exception | AssertionError failure) {
 			failed(target, token);
-			Log.error(failure);
+			report(target, Optional.empty(), failure);
 		}
 	}
 
@@ -142,7 +144,7 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 			}
 		} catch (Exception | AssertionError failure) {
 			failed(target, token);
-			Log.error(new IllegalStateException("Unable to load controller mapping " + file, failure));
+			report(target, Optional.of(file), new IllegalStateException("Unable to load controller mapping " + file, failure));
 		}
 	}
 
@@ -161,7 +163,7 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 		} catch (Exception | AssertionError failure) {
 			closeResource(mapping);
 			failed(target, token);
-			Log.error(failure);
+			report(target, Optional.empty(), failure);
 			return;
 		}
 		if (!current(target, token)) {
@@ -174,7 +176,7 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 				phase = controller.getMobileBase().isPresent() ? Phase.READY : Phase.FAILED;
 		} catch (Exception | AssertionError failure) {
 			failed(target, token);
-			Log.error(failure);
+			report(target, Optional.empty(), failure);
 		}
 	}
 
@@ -201,7 +203,7 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 		try {
 			controller.unbind();
 		} catch (Exception | AssertionError failure) {
-			Log.error(failure);
+			report(failure);
 		}
 	}
 
@@ -209,9 +211,19 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 		try {
 			resource.close();
 		} catch (Exception | AssertionError failure) {
-			Log.error(failure);
+			report(failure);
 		}
 	}
+
+	private void report(Throwable failure) {
+        Log.error(failure);
+        ScriptErrorReporter.report(Optional.empty(), Optional.empty(), failure);
+    }
+
+    private void report(Target target, Optional<File> source, Throwable failure) {
+        Log.error(failure);
+        ScriptErrorReporter.report(Optional.of(target.project.getCsgDBinstance()), source, failure);
+    }
 
 	@Override
 	public void close() {

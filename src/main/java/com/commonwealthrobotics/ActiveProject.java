@@ -1,5 +1,7 @@
 package com.commonwealthrobotics;
 
+import com.neuronrobotics.bowlerstudio.scripting.ScriptErrorReporter;
+
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
@@ -22,6 +24,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -287,6 +290,16 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 		}
 	}
 
+	public Thread regenerateFrom(CaDoodleFile expectedProject, CaDoodleOperation source) throws FailedToApplyOperation {
+		try (OperationExecution.Scope scope = OPERATIONS.begin()) {
+			if (disableRegenerate || get() != expectedProject)
+				return null;
+			if (!expectedProject.getOperations().contains(source))
+				throw new FailedToApplyOperation("Regeneration source no longer belongs to the project");
+			return regenerateFrom(scope, expectedProject, source);
+		}
+	}
+
 	private Thread regenerateFrom(OperationExecution.Scope scope, CaDoodleFile file, CaDoodleOperation source)
 			throws FailedToApplyOperation {
 		if (source == null)
@@ -395,6 +408,7 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 		try {
 			fromFile = CaDoodleFile.fromFile(getActiveProject(), this, false);
 			fromFile.recordOpened(System.currentTimeMillis());
+			final CaDoodleFile loadedProject = fromFile;
 			fromFile.setSaveUpdate(new ICadoodleSaveStatusUpdate() {
 
 				@Override
@@ -404,6 +418,8 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 
 				@Override
 				public void onFailure(Throwable failure) {
+					com.neuronrobotics.bowlerstudio.scripting.ScriptErrorReporter
+							.report(Optional.of(loadedProject.getCsgDBinstance()), Optional.empty(), failure);
 					OPERATIONS.closeOnFailure();
 				}
 			});

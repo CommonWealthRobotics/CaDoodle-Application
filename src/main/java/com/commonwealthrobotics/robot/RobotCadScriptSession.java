@@ -1,5 +1,7 @@
 package com.commonwealthrobotics.robot;
 
+import com.neuronrobotics.bowlerstudio.scripting.ScriptErrorReporter;
+
 import java.io.File;
 import java.nio.file.WatchEvent;
 import java.util.ArrayList;
@@ -60,6 +62,8 @@ public final class RobotCadScriptSession implements AutoCloseable {
 				refresh();
 			} catch (Exception failure) {
 				Log.error(failure);
+				ScriptErrorReporter.report(Optional.empty(), Optional.empty(),
+						failure);
 			}
 		}, 100, 100, TimeUnit.MILLISECONDS);
 	}
@@ -147,7 +151,9 @@ public final class RobotCadScriptSession implements AutoCloseable {
 				for (Map.Entry<MobileBaseBuilder, AddRobotLimb> entry : builders.entrySet())
 					entry.getKey().clear(entry.getValue());
 			}
-			Thread replay = active.regenerateFrom(earliest);
+			if (!active.isOpen() || active.get() != file)
+				return;
+			Thread replay = active.regenerateFrom(file, earliest);
 			if (replay == null)
 				throw new IllegalStateException("Robot CAD regeneration was not started");
 			replay.join();
@@ -156,6 +162,8 @@ public final class RobotCadScriptSession implements AutoCloseable {
 			Log.error(interrupted);
 		} catch (Exception failure) {
 			Log.error(failure);
+			ScriptErrorReporter.report(Optional.of(file.getCsgDBinstance()),
+					Optional.empty(), failure);
 		} finally {
 			synchronized (this) {
 				running = false;
@@ -198,6 +206,8 @@ public final class RobotCadScriptSession implements AutoCloseable {
 			resource.close();
 		} catch (Exception failure) {
 			Log.error(failure);
+			ScriptErrorReporter.report(Optional.empty(), Optional.empty(),
+					failure);
 		}
 	}
 

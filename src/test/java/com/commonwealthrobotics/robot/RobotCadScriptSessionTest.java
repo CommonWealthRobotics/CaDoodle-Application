@@ -4,15 +4,20 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.io.File;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
@@ -24,11 +29,14 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InOrder;
 
 import com.commonwealthrobotics.ActiveProject;
+import com.commonwealthrobotics.controls.SelectionSession;
+import com.neuronrobotics.bowlerstudio.creature.LimbOption;
 import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.AddRobotLimb;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;
 import com.neuronrobotics.bowlerstudio.util.FileChangeWatcher;
+import com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics;
 
 import eu.mihosoft.vrl.v3d.parametrics.CSGDatabaseInstance;
 
@@ -54,7 +62,8 @@ class RobotCadScriptSessionTest {
 		when(project.getOperations()).thenReturn(operations);
 		when(project.getPercentInitialized()).thenReturn(1.0);
 		when(project.getCsgDBinstance()).thenReturn(mock(CSGDatabaseInstance.class));
-		when(active.regenerateFrom(any())).thenAnswer(call -> new Thread());
+		when(active.regenerateFrom(any(CaDoodleFile.class), any(CaDoodleOperation.class)))
+				.thenAnswer(call -> new Thread());
 		session = new RobotCadScriptSession(active, queue, (file, changed) -> {
 			assertFalse(watches.containsKey(file));
 			Watch watch = new Watch(changed);
@@ -72,9 +81,39 @@ class RobotCadScriptSessionTest {
 	}
 
 	@Test
+	void selectionSessionRegistersBothLimbSourcesWithTheReplayCoordinator() throws Exception {
+		AddRobotLimb limb = limb(builder);
+		LimbOption option = mock(LimbOption.class);
+		when(option.getUrl()).thenReturn(directory.toString());
+		when(option.getSourceFile()).thenReturn(config.getName());
+		when(limb.getLimbOption()).thenReturn(option);
+		when(limb.getNamesAddedInThisOperation()).thenReturn(Collections.emptyList());
+		DHParameterKinematics kin = mock(DHParameterKinematics.class);
+		when(kin.getGitCadEngine()).thenReturn(new String[]{directory.toString(), cad.getName()});
+		when(limb.getKinematics()).thenReturn(kin);
+		SelectionSession selection = mock(SelectionSession.class);
+		Field projectField = SelectionSession.class.getDeclaredField("ap");
+		projectField.setAccessible(true);
+		projectField.set(selection, active);
+		Field scriptsField = SelectionSession.class.getDeclaredField("robotCadScripts");
+		scriptsField.setAccessible(true);
+		scriptsField.set(selection, Optional.of(session));
+		Method setup = SelectionSession.class.getDeclaredMethod("setUpParametrics", List.class,
+				CaDoodleOperation.class);
+		setup.setAccessible(true);
+		setup.invoke(selection, Collections.emptyList(), limb);
+		setup.invoke(selection, Collections.emptyList(), limb);
+		assertEquals(2, watches.size());
+		watches.get(cad).changed.run();
+		queue.run();
+		verify(builder).clear(limb);
+		verify(active).regenerateFrom(project, limb);
+	}
+
+	@Test
 	void cadAndConfigSavesClearBeforeReplayAndRegistrationIsIdempotent() throws Exception {
 		AddRobotLimb limb = limb(builder);
-		when(active.regenerateFrom(limb)).thenAnswer(call -> {
+		when(active.regenerateFrom(project, limb)).thenAnswer(call -> {
 			verify(builder).clear(limb);
 			return new Thread();
 		});
@@ -87,7 +126,7 @@ class RobotCadScriptSessionTest {
 			verifyZeroInteractions(builder);
 			queue.run();
 			verify(builder).clear(limb);
-			verify(active, times(source.equals(cad) ? 1 : 2)).regenerateFrom(limb);
+			verify(active, times(source.equals(cad) ? 1 : 2)).regenerateFrom(project, limb);
 		}
 	}
 
@@ -103,7 +142,7 @@ class RobotCadScriptSessionTest {
 		InOrder order = inOrder(builder, other, active);
 		order.verify(builder).clear(first);
 		order.verify(other).clear(second);
-		order.verify(active).regenerateFrom(first);
+		order.verify(active).regenerateFrom(project, first);
 		verify(builder, never()).clear(third);
 		assertEquals(1, watches.size());
 	}
@@ -119,7 +158,7 @@ class RobotCadScriptSessionTest {
 		verifyZeroInteractions(builder);
 		when(project.isOperationRunning()).thenReturn(false);
 		session.refresh();
-		when(active.regenerateFrom(limb)).thenAnswer(call -> {
+		when(active.regenerateFrom(project, limb)).thenAnswer(call -> {
 			when(project.isRegenerating()).thenReturn(true);
 			watches.get(config).changed.run();
 			when(project.isRegenerating()).thenReturn(false);
@@ -127,10 +166,10 @@ class RobotCadScriptSessionTest {
 		});
 		queue.run();
 		assertEquals(1, queue.tasks.size());
-		doReturn(new Thread()).when(active).regenerateFrom(limb);
+		doReturn(new Thread()).when(active).regenerateFrom(project, limb);
 		queue.run();
 		verify(builder, times(2)).clear(limb);
-		verify(active, times(2)).regenerateFrom(limb);
+		verify(active, times(2)).regenerateFrom(project, limb);
 	}
 
 	@Test
@@ -235,22 +274,38 @@ class RobotCadScriptSessionTest {
 		verifyZeroInteractions(builder, nextBuilder);
 		queue.run();
 		verify(nextBuilder).clear(nextLimb);
-		verify(active).regenerateFrom(nextLimb);
-		verify(active, never()).regenerateFrom(old);
+		verify(active).regenerateFrom(next, nextLimb);
+		verify(active, never()).regenerateFrom(project, old);
+	}
+
+	@Test
+	void projectSwitchDuringInvalidationCannotReplayTheOldLimbInTheNewProject() throws Exception {
+		AddRobotLimb limb = limb(builder);
+		session.register(project, limb, cad);
+		CaDoodleFile next = mock(CaDoodleFile.class);
+		doAnswer(call -> {
+			when(active.get()).thenReturn(next);
+			return null;
+		}).when(builder).clear(limb);
+		watches.get(cad).changed.run();
+		queue.run();
+		verify(active, never()).regenerateFrom(any(CaDoodleFile.class), any(CaDoodleOperation.class));
+		verify(active, never()).regenerateFrom(any(CaDoodleOperation.class));
+		assertTrue(watches.get(cad).closed);
 	}
 
 	@Test
 	void failedReplayCanRecoverOnNextSave() throws Exception {
 		AddRobotLimb limb = limb(builder);
 		session.register(project, limb, cad);
-		doThrow(new IllegalStateException("script failure")).when(active).regenerateFrom(limb);
+		doThrow(new IllegalStateException("script failure")).when(active).regenerateFrom(project, limb);
 		watches.get(cad).changed.run();
 		queue.run();
-		doReturn(new Thread()).when(active).regenerateFrom(limb);
+		doReturn(new Thread()).when(active).regenerateFrom(project, limb);
 		watches.get(cad).changed.run();
 		queue.run();
 		verify(builder, times(2)).clear(limb);
-		verify(active, times(2)).regenerateFrom(limb);
+		verify(active, times(2)).regenerateFrom(project, limb);
 	}
 
 	@Test

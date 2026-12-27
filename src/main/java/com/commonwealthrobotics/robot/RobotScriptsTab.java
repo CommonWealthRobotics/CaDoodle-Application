@@ -1,6 +1,10 @@
 package com.commonwealthrobotics.robot;
 
+import com.neuronrobotics.bowlerstudio.scripting.ScriptErrorReporter;
+
 import java.io.File;
+import java.util.function.Supplier;
+import eu.mihosoft.vrl.v3d.parametrics.CSGDatabaseInstance;
 import java.util.Collections;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -27,12 +31,14 @@ final class RobotScriptsTab {
 		void open(File file, Button button);
 	}
 
+	private final ScriptErrorPanel diagnostics;
 	private final Tab tab;
 	private final VBox content;
 	private final Consumer<Runnable> worker;
 	private final Consumer<Runnable> ui;
 	private final Editor editor;
 	private final Consumer<Exception> errors;
+	private final Supplier<Optional<CSGDatabaseInstance>> project;
 	private long revision;
 	private List<RobotScriptCatalog.ScriptFile> displayed = Collections.emptyList();
 	private final Map<RobotScriptCatalog.ScriptFile, Button> actions = new IdentityHashMap<>();
@@ -45,12 +51,20 @@ final class RobotScriptsTab {
 
 	RobotScriptsTab(Tab tab, VBox content, Consumer<Runnable> worker, Consumer<Runnable> ui, Editor editor,
 			Consumer<Exception> errors) {
+		this(tab, content, worker, ui, editor, errors, Optional::empty);
+	}
+
+	RobotScriptsTab(Tab tab, VBox content, Consumer<Runnable> worker, Consumer<Runnable> ui, Editor editor,
+			Consumer<Exception> errors,
+			Supplier<Optional<CSGDatabaseInstance>> project) {
 		this.tab = tab;
 		this.content = content;
 		this.worker = worker;
 		this.ui = ui;
 		this.editor = editor;
+		this.diagnostics = new ScriptErrorPanel(ui, project);
 		this.errors = errors;
+		this.project = project;
 		render(Collections.emptyList());
 	}
 
@@ -60,6 +74,7 @@ final class RobotScriptsTab {
 
 	void refresh(CaDoodleFile project, Optional<MobileBaseBuilder> builder) {
 		long requested = ++revision;
+		Consumer<Exception> errors = errors(Optional.of(project.getCsgDBinstance()));
 		render(Collections.emptyList());
 		if (!builder.isPresent() || !tab.isSelected())
 			return;
@@ -82,12 +97,17 @@ final class RobotScriptsTab {
 		render(Collections.emptyList());
 	}
 
+	ScriptErrorPanel diagnostics() {
+		return diagnostics;
+	}
+
 	void render(List<RobotScriptCatalog.ScriptFile> scripts) {
+		diagnostics.synchronizeProject();
 		displayed = scripts;
 		actions.clear();
 		content.getChildren().clear();
 		if (scripts.isEmpty()) {
-			content.getChildren().add(new Label(RobotText.text("robot.scripts.unavailable")));
+			content.getChildren().addAll(new Label(RobotText.text("robot.scripts.unavailable")), diagnostics);
 			return;
 		}
 		for (RobotScriptCatalog.ScriptFile file : scripts) {
@@ -109,10 +129,12 @@ final class RobotScriptsTab {
 			card.getChildren().addAll(detail, filename, eclipse);
 			content.getChildren().add(card);
 		}
+		content.getChildren().add(diagnostics);
 	}
 
 	private void open(RobotScriptCatalog.ScriptFile script, Button button) {
 		button.setDisable(true);
+		Consumer<Exception> errors = errors(project.get());
 		List<RobotScriptCatalog.ScriptFile> snapshot = displayed;
 		worker.accept(() -> {
 			try {
@@ -149,6 +171,13 @@ final class RobotScriptsTab {
 			}
 		});
 	}
+
+	private Consumer<Exception> errors(Optional<CSGDatabaseInstance> project) {
+        return failure -> {
+            errors.accept(failure);
+            ScriptErrorReporter.report(project, Optional.empty(), failure);
+        };
+    }
 
 	private static ImageView icon(String styleClass) {
 		ImageView icon = new ImageView();

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.commonwealthrobotics.ActiveProject;
+import com.neuronrobotics.bowlerstudio.scripting.external.GroovyEclipseExternalEditor;
 import com.commonwealthrobotics.MainController;
 import com.commonwealthrobotics.RulerManager;
 import com.commonwealthrobotics.WorkplaneManager;
@@ -93,7 +94,18 @@ public class RobotLab {
 		this.bodyTab = bodyTab;
 		this.headTab = headTab;
 		this.advancedTab = advancedTab;
-		scriptsTab = new RobotScriptsTab(robotScriptsTab, robotScriptsContent, work -> session.submit(work));
+		scriptsTab = new RobotScriptsTab(robotScriptsTab, robotScriptsContent, work -> session.submit(work),
+				BowlerStudio::runLater,
+				(file, button) -> new GroovyEclipseExternalEditor()
+						.launch(file, button, () -> {
+						}),
+				Log::error, () -> ap.isOpen() ? Optional.of(ap.get().getCsgDBinstance()) : Optional.empty());
+		robotLabTabPane.sceneProperty().addListener((observable, oldScene, newScene) -> {
+			if (newScene == null)
+				scriptsTab.diagnostics().close();
+			else
+				scriptsTab.diagnostics().connect();
+		});
 		scriptsTab.getTab().selectedProperty().addListener((observable, oldValue, selected) -> {
 			if (selected)
 				scriptsTab.refresh(ap.get(), selectedBuilder());

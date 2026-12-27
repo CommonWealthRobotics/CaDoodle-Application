@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +35,16 @@ import javafx.scene.control.TabPane;
 import javafx.scene.layout.VBox;
 
 class RobotScriptsTabTest {
+	private static final List<RobotScriptsTab> panels = new ArrayList<>();
+
+	@AfterEach
+	void closePanels() throws Exception {
+		onFx(() -> {
+			panels.forEach(panel -> panel.diagnostics().close());
+			panels.clear();
+		});
+	}
+
 	@TempDir
 	Path directory;
 
@@ -166,7 +177,7 @@ class RobotScriptsTabTest {
 			RobotScriptsTab panel = createPanel(Runnable::run, Runnable::run, (file, button) -> opened.add(file),
 					failure -> fail(failure));
 			panel.render(files);
-			assertEquals(1, content(panel).getChildren().size());
+			assertEquals(2, content(panel).getChildren().size());
 			VBox card = (VBox) content(panel).getChildren().get(0);
 			assertEquals(1L, card.getChildren().stream().filter(Button.class::isInstance).count());
 			assertEquals(3, card.getChildren().size());
@@ -201,12 +212,12 @@ class RobotScriptsTabTest {
 			RobotScriptsTab panel = createPanel(Runnable::run, Runnable::run, (file, button) -> opened.add(file),
 					errors::add);
 			panel.render(files);
-			assertEquals(2, content(panel).getChildren().size());
+			assertEquals(3, content(panel).getChildren().size());
 			String initialDescription = ((javafx.scene.control.Label) ((VBox) content(panel).getChildren().get(0))
 					.getChildren().get(0)).getText();
 			failing.set(false);
 			button(panel, 1).fire();
-			assertEquals(1, content(panel).getChildren().size());
+			assertEquals(2, content(panel).getChildren().size());
 			assertEquals(3, ((VBox) content(panel).getChildren().get(0)).getChildren().size());
 			assertEquals(initialDescription,
 					((javafx.scene.control.Label) ((VBox) content(panel).getChildren().get(0)).getChildren().get(0))
@@ -231,6 +242,7 @@ class RobotScriptsTabTest {
 					? new RobotScriptsTab(tab, content, Runnable::run)
 					: new RobotScriptsTab(tab, content, Runnable::run, Runnable::run,
 							(file, button) -> fail("Unexpected launch"), failure -> fail(failure));
+			panels.add(panel);
 			assertSame(tab, panel.getTab());
 			assertSame(scroll, tab.getContent());
 			assertSame(content, scroll.getContent());
@@ -250,7 +262,9 @@ class RobotScriptsTabTest {
 			RobotScriptsTab.Editor editor, Consumer<Exception> errors) {
 		VBox content = new VBox();
 		Tab tab = new Tab("Scripts", new ScrollPane(content));
-		return new RobotScriptsTab(tab, content, worker, ui, editor, errors);
+		RobotScriptsTab panel = new RobotScriptsTab(tab, content, worker, ui, editor, errors);
+		panels.add(panel);
+		return panel;
 	}
 
 	private static void render(RobotScriptsTab panel, List<RobotScriptCatalog.Script> scripts) {
