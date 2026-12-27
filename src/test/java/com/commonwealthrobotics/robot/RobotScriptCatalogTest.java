@@ -63,7 +63,8 @@ class RobotScriptCatalogTest {
 		MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
 		CaDoodleFile project = mock(CaDoodleFile.class);
 		when(builder.getControllerScript(project)).thenThrow(new java.io.IOException("missing controller"));
-		when(builder.getMobileBase()).thenReturn(base("robot"));
+		MobileBase robot = base("robot");
+		when(builder.getMobileBase()).thenReturn(robot);
 		List<Exception> errors = new ArrayList<>();
 		List<RobotScriptCatalog.Script> scripts = RobotScriptCatalog.collect(project, builder, errors::add);
 		assertEquals(1, errors.size());
@@ -76,7 +77,8 @@ class RobotScriptCatalogTest {
 
 	@Test
 	void incompleteReferencesAreExplicitlyUnavailable() {
-		for (String[] ref : new String[][]{null, {}, {"repo"}, {null, "file"}, {"repo", null}, {" ", "file"}, {"repo", " "}}) {
+		for (String[] ref : new String[][]{null, {}, {"repo"}, {null, "file"}, {"repo", null}, {" ", "file"},
+				{"repo", " "}}) {
 			RobotScriptCatalog.Script script = RobotScriptCatalog.git("ik", "arm", ref);
 			assertFalse(script.filename.isPresent());
 			assertFalse(script.source.isPresent());
@@ -89,7 +91,8 @@ class RobotScriptCatalogTest {
 		String[] reference = ref("nested/solver.groovy");
 		RobotScriptCatalog.Script first = RobotScriptCatalog.git("ik", "left", reference);
 		reference[1] = "changed.groovy";
-		RobotScriptCatalog.Script second = RobotScriptCatalog.git("ik", "right", new String[]{"other", "nested/solver.groovy"});
+		RobotScriptCatalog.Script second = RobotScriptCatalog.git("ik", "right",
+				new String[]{"other", "nested/solver.groovy"});
 		assertEquals("nested/solver.groovy", first.filename.get());
 		assertNotSame(first, second);
 		assertTrue(first.source.isPresent());

@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
@@ -34,19 +35,22 @@ class RobotScriptsTabTest {
 
 	@BeforeAll
 	static void startFx() {
-		com.sun.javafx.application.PlatformImpl.startup(() -> {});
+		com.sun.javafx.application.PlatformImpl.startup(() -> {
+		});
 		Platform.setImplicitExit(false);
 	}
 
 	@Test
-	void eclipseResolvesOnWorkerAndLaunchesExactFileOnUi() throws Exception {
+	void eclipseOpensCachedActualFileOnWorkerAndLaunchesExactFileOnUi() throws Exception {
 		File source = Files.createFile(directory.resolve("controller.groovy")).toFile();
 		onFx(() -> {
 			Deque<Runnable> workers = new ArrayDeque<>();
 			Deque<Runnable> ui = new ArrayDeque<>();
 			List<File> opened = new ArrayList<>();
-			RobotScriptsTab panel = new RobotScriptsTab(workers::add, ui::add, (file, button) -> opened.add(file), failure -> fail(failure));
-			panel.render(Collections.singletonList(new RobotScriptCatalog.Script("controller", "robot", Optional.of(source.getName()), Optional.of(() -> source))));
+			RobotScriptsTab panel = new RobotScriptsTab(workers::add, ui::add, (file, button) -> opened.add(file),
+					failure -> fail(failure));
+			render(panel, Collections.singletonList(new RobotScriptCatalog.Script("controller", "robot",
+					Optional.of(source.getName()), Optional.of(() -> source))));
 			Button button = button(panel, 0);
 			button.fire();
 			assertTrue(button.isDisabled());
@@ -55,7 +59,32 @@ class RobotScriptsTabTest {
 			assertTrue(opened.isEmpty());
 			ui.remove().run();
 			assertEquals(Collections.singletonList(source), opened);
+			assertTrue(button.isDisabled());
+			button.fire();
+			assertTrue(workers.isEmpty());
+			button.setDisable(false);
 			assertFalse(button.isDisabled());
+			button.fire();
+			assertEquals(1, workers.size());
+		});
+	}
+
+	@Test
+	void synchronousEditorFailurePermitsRetry() throws Exception {
+		File source = Files.createFile(directory.resolve("controller.groovy")).toFile();
+		onFx(() -> {
+			List<Exception> errors = new ArrayList<>();
+			RobotScriptsTab panel = new RobotScriptsTab(Runnable::run, Runnable::run, (file, button) -> {
+				throw new IllegalStateException("Editor startup failed");
+			}, errors::add);
+			render(panel, Collections.singletonList(new RobotScriptCatalog.Script("controller", "robot",
+					Optional.of(source.getName()), Optional.of(() -> source))));
+			Button button = button(panel, 0);
+			button.fire();
+			assertFalse(button.isDisabled());
+			assertEquals(1, errors.size());
+			button.fire();
+			assertEquals(2, errors.size());
 		});
 	}
 
@@ -64,19 +93,29 @@ class RobotScriptsTabTest {
 		onFx(() -> {
 			List<File> opened = new ArrayList<>();
 			List<Exception> errors = new ArrayList<>();
-			RobotScriptsTab panel = new RobotScriptsTab(Runnable::run, Runnable::run, (file, button) -> opened.add(file), errors::add);
-			panel.render(Collections.singletonList(RobotScriptCatalog.git("ik", "arm", null)));
+			RobotScriptsTab panel = new RobotScriptsTab(Runnable::run, Runnable::run,
+					(file, button) -> opened.add(file), errors::add);
+			render(panel, Collections.singletonList(RobotScriptCatalog.git("ik", "arm", null)));
 			assertTrue(button(panel, 0).isDisabled());
 			button(panel, 0).fire();
 			assertTrue(opened.isEmpty());
-			panel.render(Collections.singletonList(new RobotScriptCatalog.Script("cad", "body", Optional.of("missing.groovy"), Optional.of(() -> directory.resolve("missing.groovy").toFile()))));
+			panel.render(
+					RobotScriptCatalog.resolveAndGroup(
+							Collections.singletonList(
+									new RobotScriptCatalog.Script("cad", "body", Optional.of("missing.groovy"),
+											Optional.of(() -> directory.resolve("missing.groovy").toFile()))),
+							errors::add));
 			Button retry = button(panel, 0);
+			javafx.scene.control.Label filename = (javafx.scene.control.Label) ((VBox) content(panel).getChildren()
+					.get(0)).getChildren().get(2);
+			assertTrue(filename.getText().endsWith("missing.groovy"));
 			retry.fire();
-			assertEquals(1, errors.size());
+			assertTrue(filename.getText().endsWith("missing.groovy"));
+			assertEquals(2, errors.size());
 			assertTrue(opened.isEmpty());
 			assertFalse(retry.isDisabled());
 			retry.fire();
-			assertEquals(2, errors.size());
+			assertEquals(3, errors.size());
 		});
 	}
 
@@ -86,7 +125,8 @@ class RobotScriptsTabTest {
 		onFx(() -> {
 			Deque<Runnable> workers = new ArrayDeque<>();
 			Deque<Runnable> ui = new ArrayDeque<>();
-			RobotScriptsTab panel = new RobotScriptsTab(workers::add, ui::add, (file, button) -> fail("Unexpected launch"), failure -> fail(failure));
+			RobotScriptsTab panel = new RobotScriptsTab(workers::add, ui::add,
+					(file, button) -> fail("Unexpected launch"), failure -> fail(failure));
 			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
 			CaDoodleFile project = mock(CaDoodleFile.class);
 			when(builder.getControllerScript(project)).thenReturn(source);
@@ -108,12 +148,84 @@ class RobotScriptsTabTest {
 		});
 	}
 
+	@Test
+	void sharedFileHasOneCardFilenameAndActionWithAllLocalizedRoles() throws Exception {
+		File source = Files.createFile(directory.resolve("shared.groovy")).toFile().getCanonicalFile();
+		List<RobotScriptCatalog.Script> references = Arrays.asList(
+				new RobotScriptCatalog.Script("cad", "body", Optional.of("alias.groovy"), Optional.of(() -> source)),
+				new RobotScriptCatalog.Script("ik", "arm", Optional.of("solver.groovy"), Optional.of(() -> source)),
+				new RobotScriptCatalog.Script("ik", "arm", Optional.of("alias-again.groovy"),
+						Optional.of(() -> source)));
+		List<RobotScriptCatalog.ScriptFile> files = RobotScriptCatalog.resolveAndGroup(references,
+				failure -> fail(failure));
+		onFx(() -> {
+			List<File> opened = new ArrayList<>();
+			RobotScriptsTab panel = new RobotScriptsTab(Runnable::run, Runnable::run,
+					(file, button) -> opened.add(file), failure -> fail(failure));
+			panel.render(files);
+			assertEquals(1, content(panel).getChildren().size());
+			VBox card = (VBox) content(panel).getChildren().get(0);
+			assertEquals(1L, card.getChildren().stream().filter(Button.class::isInstance).count());
+			assertEquals(6, card.getChildren().size());
+			for (int i = 0; i < 2; i++) {
+				RobotScriptCatalog.Script reference = references.get(i);
+				javafx.scene.control.Label title = (javafx.scene.control.Label) card.getChildren().get(i * 2);
+				javafx.scene.control.Label description = (javafx.scene.control.Label) card.getChildren().get(i * 2 + 1);
+				assertTrue(title.getText().contains(reference.owner));
+				assertTrue(title.getText().contains(RobotText.text("robot.scripts." + reference.type)));
+				assertEquals(RobotText.text("robot.scripts." + reference.type + ".description"), description.getText());
+				assertEquals(description.getText(), title.getTooltip().getText());
+			}
+			javafx.scene.control.Label filename = (javafx.scene.control.Label) card.getChildren().get(4);
+			assertTrue(filename.getText().endsWith(source.getPath()));
+			assertEquals(source.getAbsolutePath(), filename.getTooltip().getText());
+			button(panel, 0).fire();
+			assertEquals(Collections.singletonList(source), opened);
+		});
+	}
+
+	@Test
+	void successfulRetryMergesWithAnAlreadyDisplayedFile() throws Exception {
+		File source = Files.createFile(directory.resolve("shared.groovy")).toFile().getCanonicalFile();
+		java.util.concurrent.atomic.AtomicBoolean failing = new java.util.concurrent.atomic.AtomicBoolean(true);
+		List<Exception> errors = new ArrayList<>();
+		RobotScriptCatalog.Script retry = new RobotScriptCatalog.Script("ik", "arm", Optional.of("solver.groovy"),
+				Optional.of(() -> {
+					if (failing.get())
+						throw new java.io.IOException("Offline");
+					return source;
+				}));
+		List<RobotScriptCatalog.ScriptFile> files = RobotScriptCatalog.resolveAndGroup(Arrays.asList(
+				new RobotScriptCatalog.Script("cad", "body", Optional.of(source.getName()), Optional.of(() -> source)),
+				retry), errors::add);
+		assertEquals(1, errors.size());
+		onFx(() -> {
+			List<File> opened = new ArrayList<>();
+			RobotScriptsTab panel = new RobotScriptsTab(Runnable::run, Runnable::run,
+					(file, button) -> opened.add(file), errors::add);
+			panel.render(files);
+			assertEquals(2, content(panel).getChildren().size());
+			failing.set(false);
+			button(panel, 1).fire();
+			assertEquals(1, content(panel).getChildren().size());
+			assertEquals(6, ((VBox) content(panel).getChildren().get(0)).getChildren().size());
+			assertEquals(Collections.singletonList(source), opened);
+			assertTrue(button(panel, 0).isDisabled());
+			assertEquals(1, errors.size());
+		});
+	}
+
+	private static void render(RobotScriptsTab panel, List<RobotScriptCatalog.Script> scripts) {
+		panel.render(RobotScriptCatalog.resolveAndGroup(scripts, failure -> fail(failure)));
+	}
+
 	private static VBox content(RobotScriptsTab panel) {
 		return (VBox) ((ScrollPane) panel.getTab().getContent()).getContent();
 	}
 
 	private static Button button(RobotScriptsTab panel, int row) {
-		return (Button) ((VBox) content(panel).getChildren().get(row)).getChildren().get(3);
+		VBox card = (VBox) content(panel).getChildren().get(row);
+		return (Button) card.getChildren().get(card.getChildren().size() - 1);
 	}
 
 	private static void onFx(CheckedRunnable action) throws Exception {

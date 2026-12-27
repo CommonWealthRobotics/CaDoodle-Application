@@ -328,3 +328,9 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/Comm
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/HolonomicWheels"
 read_only = true
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult/mappingControl.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult/mappingControl.groovy"
+read_only = true
+enabled = true
