@@ -105,7 +105,7 @@ class RobotScriptsTabTest {
 					errors::add));
 			Button retry = button(panel, 0);
 			javafx.scene.control.Label filename = (javafx.scene.control.Label) ((VBox) content(panel).getChildren()
-					.get(0)).getChildren().get(2);
+					.get(0)).getChildren().get(1);
 			assertEquals(RobotText.text("robot.scripts.filename") + ": missing.groovy", filename.getText());
 			retry.fire();
 			assertEquals(RobotText.text("robot.scripts.filename") + ": missing.groovy", filename.getText());
@@ -147,10 +147,11 @@ class RobotScriptsTabTest {
 	}
 
 	@Test
-	void sharedFileShowsEachDescriptionOnceWithoutLimbNames() throws Exception {
+	void sharedFileKeepsOnlyFirstDescriptionFilenameAndButton() throws Exception {
 		File source = Files.createFile(directory.resolve("shared.groovy")).toFile().getCanonicalFile();
 		List<RobotScriptCatalog.Script> references = Arrays.asList(
-				new RobotScriptCatalog.Script("cad", "body", Optional.of("alias.groovy"), Optional.of(() -> source)),
+				new RobotScriptCatalog.Script("cad", "robot.xml", Optional.of("alias.groovy"),
+						Optional.of(() -> source)),
 				new RobotScriptCatalog.Script("ik", "arm", Optional.of("solver.groovy"), Optional.of(() -> source)),
 				new RobotScriptCatalog.Script("ik", "leg", Optional.of("alias-again.groovy"),
 						Optional.of(() -> source)));
@@ -164,20 +165,11 @@ class RobotScriptsTabTest {
 			assertEquals(1, content(panel).getChildren().size());
 			VBox card = (VBox) content(panel).getChildren().get(0);
 			assertEquals(1L, card.getChildren().stream().filter(Button.class::isInstance).count());
-			assertEquals(6, card.getChildren().size());
-			for (int i = 0; i < 2; i++) {
-				RobotScriptCatalog.Script reference = references.get(i);
-				javafx.scene.control.Label title = (javafx.scene.control.Label) card.getChildren().get(i * 2);
-				javafx.scene.control.Label description = (javafx.scene.control.Label) card.getChildren().get(i * 2 + 1);
-				assertEquals(RobotText.text("robot.scripts." + reference.type), title.getText());
-				assertEquals(RobotText.text("robot.scripts." + reference.type + ".description"), description.getText());
-				assertEquals(1L,
-						card.getChildren().stream().filter(javafx.scene.control.Label.class::isInstance)
-								.map(javafx.scene.control.Label.class::cast)
-								.filter(label -> label.getText().equals(description.getText())).count());
-				assertEquals(description.getText(), title.getTooltip().getText());
-			}
-			javafx.scene.control.Label filename = (javafx.scene.control.Label) card.getChildren().get(4);
+			assertEquals(3, card.getChildren().size());
+			javafx.scene.control.Label description = (javafx.scene.control.Label) card.getChildren().get(0);
+			assertEquals(RobotText.text("robot.scripts.cad.description"), description.getText());
+			assertEquals(description.getText(), button(panel, 0).getTooltip().getText());
+			javafx.scene.control.Label filename = (javafx.scene.control.Label) card.getChildren().get(1);
 			assertEquals(RobotText.text("robot.scripts.filename") + ": " + source.getName(), filename.getText());
 			assertNull(filename.getTooltip());
 			button(panel, 0).fire();
@@ -206,10 +198,15 @@ class RobotScriptsTabTest {
 					(file, button) -> opened.add(file), errors::add);
 			panel.render(files);
 			assertEquals(2, content(panel).getChildren().size());
+			String initialDescription = ((javafx.scene.control.Label) ((VBox) content(panel).getChildren().get(0))
+					.getChildren().get(0)).getText();
 			failing.set(false);
 			button(panel, 1).fire();
 			assertEquals(1, content(panel).getChildren().size());
-			assertEquals(6, ((VBox) content(panel).getChildren().get(0)).getChildren().size());
+			assertEquals(3, ((VBox) content(panel).getChildren().get(0)).getChildren().size());
+			assertEquals(initialDescription,
+					((javafx.scene.control.Label) ((VBox) content(panel).getChildren().get(0)).getChildren().get(0))
+							.getText());
 			assertEquals(Collections.singletonList(source), opened);
 			assertTrue(button(panel, 0).isDisabled());
 			assertEquals(1, errors.size());

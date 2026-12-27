@@ -4,11 +4,9 @@ import java.io.File;
 import java.util.Collections;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Consumer;
 
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
@@ -99,17 +97,9 @@ final class RobotScriptsTab {
 		}
 		for (RobotScriptCatalog.ScriptFile file : scripts) {
 			VBox card = new VBox(5);
-			Set<String> roles = new HashSet<>();
-			for (RobotScriptCatalog.Script script : file.scripts) {
-				if (!roles.add(script.type))
-					continue;
-				String description = RobotText.text("robot.scripts." + script.type + ".description");
-				Label title = new Label(RobotText.text("robot.scripts." + script.type));
-				title.setTooltip(new Tooltip(description));
-				Label detail = new Label(description);
-				detail.setWrapText(true);
-				card.getChildren().addAll(title, detail);
-			}
+			String description = RobotText.text("robot.scripts." + file.scripts.get(0).type + ".description");
+			Label detail = new Label(description);
+			detail.setWrapText(true);
 			Label filename = new Label(RobotText.text("robot.scripts.filename") + ": "
 					+ file.file.map(File::getName)
 							.orElseGet(() -> file.scripts.get(0).filename.map(path -> new File(path).getName())
@@ -117,11 +107,11 @@ final class RobotScriptsTab {
 			filename.setWrapText(true);
 			Button eclipse = new Button(RobotText.text("robot.scripts.eclipse"));
 			eclipse.setGraphic(icon("robot-script-eclipse-icon"));
-			eclipse.setTooltip(new Tooltip(RobotText.text("robot.scripts.eclipse.tooltip")));
+			eclipse.setTooltip(new Tooltip(description));
 			eclipse.setDisable(!file.canOpen());
 			eclipse.setOnAction(event -> open(file, eclipse));
 			actions.put(file, eclipse);
-			card.getChildren().addAll(filename, eclipse);
+			card.getChildren().addAll(detail, filename, eclipse);
 			content.getChildren().add(card);
 		}
 	}

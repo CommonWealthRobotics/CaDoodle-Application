@@ -18,17 +18,16 @@ class DefaultControllerScriptMigrationTest {
 	Path directory;
 
 	@Test
-	void existingExactDefaultLoadsUpgradeThroughSourceResolverAndThenRemainsStable() throws Exception {
+	void existingExactDefaultUpgradesThroughSourceResolverAndThenRemainsStable() throws Exception {
 		MobileBaseBuilder builder = builder();
 		Path source = directory.resolve("current-default.groovy");
 		Files.write(source, fixture("launch-speed.groovy"));
 		doReturn(source.toFile()).when(builder).controllerScriptSource();
 		Path destination = directory.resolve("robot-launch.groovy");
 		Files.write(destination, fixture("launch.groovy"));
-		CaDoodleFile project = project(builder);
-		assertEquals(destination.toFile(), builder.getControllerScript(project));
+		DefaultControllerScriptMigration.upgrade(destination, builder::controllerScriptSource);
 		assertArrayEquals(fixture("launch-speed.groovy"), Files.readAllBytes(destination));
-		builder.getControllerScript(project);
+		DefaultControllerScriptMigration.upgrade(destination, builder::controllerScriptSource);
 		assertArrayEquals(fixture("launch-speed.groovy"), Files.readAllBytes(destination));
 		verify(builder, times(1)).controllerScriptSource();
 	}
@@ -40,8 +39,10 @@ class DefaultControllerScriptMigrationTest {
 		Files.write(cached, fixture("launch.groovy"));
 		Path updated = directory.resolve("updated.groovy");
 		Files.write(updated, fixture("launch-speed.groovy"));
-		doReturn(cached.toFile()).doReturn(updated.toFile()).when(builder).controllerScriptSource();
-		Path result = builder.getControllerScript(project(builder)).toPath();
+		doReturn(updated.toFile()).when(builder).controllerScriptSource();
+		Path result = directory.resolve("robot-launch.groovy");
+		Files.copy(cached, result);
+		DefaultControllerScriptMigration.upgrade(result, builder::controllerScriptSource);
 		assertArrayEquals(fixture("launch-speed.groovy"), Files.readAllBytes(result));
 		assertArrayEquals(fixture("launch.groovy"), Files.readAllBytes(cached));
 	}
@@ -53,10 +54,11 @@ class DefaultControllerScriptMigrationTest {
 		byte[] original = fixture("launch.groovy");
 		Files.write(destination, original);
 		doThrow(new java.io.IOException("Source unavailable")).when(builder).controllerScriptSource();
-		assertThrows(java.io.IOException.class, () -> builder.getControllerScript(project(builder)));
+		assertThrows(java.io.IOException.class,
+				() -> DefaultControllerScriptMigration.upgrade(destination, builder::controllerScriptSource));
 		assertArrayEquals(original, Files.readAllBytes(destination));
 		doReturn(destination.toFile()).when(builder).controllerScriptSource();
-		builder.getControllerScript(project(builder));
+		DefaultControllerScriptMigration.upgrade(destination, builder::controllerScriptSource);
 		assertArrayEquals(original, Files.readAllBytes(destination));
 	}
 
@@ -72,7 +74,7 @@ class DefaultControllerScriptMigrationTest {
 			Files.write(destination, custom);
 			return source.toFile();
 		}).when(builder).controllerScriptSource();
-		builder.getControllerScript(project(builder));
+		DefaultControllerScriptMigration.upgrade(destination, builder::controllerScriptSource);
 		assertArrayEquals(custom, Files.readAllBytes(destination));
 	}
 
@@ -86,7 +88,7 @@ class DefaultControllerScriptMigrationTest {
 			byte[] bytes = custom.getBytes(StandardCharsets.UTF_8);
 			Files.write(script, bytes);
 			MobileBaseBuilder builder = builder();
-			builder.getControllerScript(project(builder));
+			DefaultControllerScriptMigration.upgrade(script, builder::controllerScriptSource);
 			assertArrayEquals(bytes, Files.readAllBytes(script));
 			verify(builder, never()).controllerScriptSource();
 		}
