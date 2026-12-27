@@ -9,7 +9,7 @@
 <?import javafx.scene.layout.Pane?>
 <?import javafx.scene.shape.Circle?>
 <?import javafx.scene.shape.SVGPath?>
-<VBox fx:id="root" xmlns:fx="http://javafx.com/fxml/1" minWidth="300" prefWidth="300" prefHeight="410" styleClass="virtual-game-controller, anchor-pane">
+<VBox fx:id="root" xmlns:fx="http://javafx.com/fxml/1" minWidth="300" prefWidth="300" prefHeight="520" styleClass="virtual-game-controller, anchor-pane">
     <fx:define>
         <ToggleGroup fx:id="controllerModes" />
     </fx:define>
@@ -53,7 +53,7 @@
                 </Pane>
             </children>
         </Pane>
-        <VBox alignment="CENTER" spacing="6">
+        <VBox fx:id="controllerExtras" alignment="CENTER" spacing="6">
             <padding><Insets top="6" right="12" bottom="10" left="12" /></padding>
             <children>
                 <HBox alignment="CENTER" spacing="16">
@@ -64,6 +64,11 @@
                 </HBox>
                 <Label fx:id="modeInstructions" text="%robot.controller.mode.unavailable" wrapText="true" maxWidth="Infinity" alignment="CENTER" textAlignment="CENTER" styleClass="controller-help" />
                 <VBox fx:id="walkingSpeedContainer" />
+                <VBox spacing="6" alignment="CENTER">
+                    <Button fx:id="connectHardware" text="%robot.controller.hardware.connect" disable="true" wrapText="true" maxWidth="Infinity" />
+                    <Button fx:id="configureHardware" text="%robot.controller.hardware.title" disable="true" wrapText="true" maxWidth="Infinity" />
+                    <Button fx:id="disconnectHardware" text="%robot.controller.hardware.disconnect" disable="true" wrapText="true" maxWidth="Infinity" />
+                </VBox>
                 <Label text="%robot.controller.inputHelp" wrapText="true" maxWidth="Infinity" alignment="CENTER" textAlignment="CENTER" styleClass="controller-help" mouseTransparent="true" />
             </children>
         </VBox>

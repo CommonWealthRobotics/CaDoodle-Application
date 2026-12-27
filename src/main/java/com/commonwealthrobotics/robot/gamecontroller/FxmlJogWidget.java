@@ -15,6 +15,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import java.util.ResourceBundle;
 import java.util.function.DoubleConsumer;
 import javafx.beans.value.ChangeListener;
@@ -62,6 +65,18 @@ public final class FxmlJogWidget extends AbstractGameController {
 	private final String controllerName;
 	private final ResourceBundle resources;
 	private boolean resetting;
+	private boolean hardwareConnected;
+	private boolean mappingPreview;
+	private Optional<HardwareControllerSession> hardware = Optional.empty();
+	private final Map<String, Button> visualButtons = new LinkedHashMap<>();
+	@FXML
+	private Pane controllerExtras;
+	@FXML
+	private Button connectHardware;
+	@FXML
+	private Button disconnectHardware;
+	@FXML
+	private Button configureHardware;
 	private final Map<String, Float> values = new LinkedHashMap<>();
 	private final List<IGameControlEvent> listeners = new ArrayList<>();
 	private final List<IGameControllerUpdateListener> updateListeners = new ArrayList<>();
@@ -119,6 +134,78 @@ public final class FxmlJogWidget extends AbstractGameController {
 		root.sceneProperty().addListener((observable, oldScene, newScene) -> watchScene(oldScene, newScene));
 	}
 
+	public void attachHardware(Supplier<CaDoodleFile> project) {
+		hardware.ifPresent(HardwareControllerSession::disconnect);
+		HardwareControllerSession connection = new HardwareControllerSession(this, project);
+		hardware = Optional.of(connection);
+		connectHardware.setDisable(false);
+		connectHardware.setOnAction(event -> connection.connect());
+		disconnectHardware.setOnAction(event -> connection.disconnect());
+		configureHardware.setOnAction(event -> connection.configure());
+	}
+
+	public void disconnectHardware() {
+		hardware.ifPresent(HardwareControllerSession::disconnect);
+	}
+
+	public void setHardwareConnected(boolean connected) {
+		reset();
+		hardwareConnected = connected;
+		updateInputAccess();
+		connectHardware.setDisable(connected || !hardware.isPresent());
+		disconnectHardware.setDisable(!connected);
+		configureHardware.setDisable(!connected);
+	}
+
+	/** Hardware values already use the project's canonical mapping. */
+	public void acceptHardwareValue(String axis, float value) {
+		if (!Float.isFinite(value) || value < -1 || value > 1)
+			throw new IllegalArgumentException("Controller values must be finite and in [-1, 1]");
+		visualize(axis, value);
+		setMappedValue(axis, value);
+	}
+
+	/** Preview animation never emits robot input. */
+	public void visualize(String axis, float value) {
+		for (VirtualStick stick : sticks) {
+			double travel = stick.rim.getRadius() - stick.knob.getRadius();
+			if (stick.horizontal.equals(axis))
+				stick.knob.setTranslateX(value * travel);
+			if (stick.vertical.equals(axis))
+				stick.knob.setTranslateY(value * travel);
+		}
+		Button single = visualButtons.get(axis);
+		if (single != null)
+			single.setOpacity(value == 0 ? 1 : 0.45);
+		Button negative = visualButtons.get(axis + "-");
+		Button positive = visualButtons.get(axis + "+");
+		if (negative != null)
+			negative.setOpacity(value < 0 ? 0.45 : 1);
+		if (positive != null)
+			positive.setOpacity(value > 0 ? 0.45 : 1);
+	}
+
+	public void setMappingPreview(boolean preview) {
+		mappingPreview = preview;
+		controllerExtras.setVisible(!preview);
+		controllerExtras.setManaged(!preview);
+		updateInputAccess();
+	}
+
+	private void updateInputAccess() {
+		boolean interactive = !mappingPreview && !hardwareConnected;
+		controllerBody.setMouseTransparent(!interactive);
+		for (Button button : buttons) {
+			button.setFocusTraversable(interactive);
+			if (!interactive && button.isFocused())
+				root.requestFocus();
+		}
+	}
+
+	public Pane getControllerBody() {
+		return controllerBody;
+	}
+
 	public Node getNode() {
 		return root;
 	}
@@ -154,8 +241,10 @@ public final class FxmlJogWidget extends AbstractGameController {
 	/** Release held controls when the host tab or drawer is hidden. */
 	public void reset() {
 		resetting = true;
-		for (Button button : buttons)
+		for (Button button : buttons) {
 			button.disarm();
+			button.setOpacity(1);
+		}
 		for (VirtualStick stick : sticks)
 			stick.reset();
 		resetting = false;
@@ -170,12 +259,16 @@ public final class FxmlJogWidget extends AbstractGameController {
 	}
 
 	private void bind(FXMLLoader loader, String id, String axis) {
-		button(loader, id).armedProperty().addListener((observable, oldValue, armed) -> setValue(axis, armed ? 1 : 0));
+		Button button = button(loader, id);
+		visualButtons.put(axis, button);
+		button.armedProperty().addListener((observable, oldValue, armed) -> setValue(axis, armed ? 1 : 0));
 	}
 
 	private void bindPair(FXMLLoader loader, String negativeId, String positiveId, String axis) {
 		Button negative = button(loader, negativeId);
 		Button positive = button(loader, positiveId);
+		visualButtons.put(axis + "-", negative);
+		visualButtons.put(axis + "+", positive);
 		ChangeListener<Boolean> listener = (observable, oldValue, armed) -> setValue(axis,
 				(positive.isArmed() ? 1 : 0) - (negative.isArmed() ? 1 : 0));
 		negative.armedProperty().addListener(listener);
@@ -244,7 +337,7 @@ public final class FxmlJogWidget extends AbstractGameController {
 	}
 
 	public void setValue(String raw, float value) {
-		if (resetting)
+		if (resetting || hardwareConnected || mappingPreview)
 			return;
 		Objects.requireNonNull(raw, "raw");
 		if (!Float.isFinite(value) || value < -1.0f || value > 1.0f) {

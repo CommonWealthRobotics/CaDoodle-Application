@@ -101,6 +101,7 @@ public class RobotLab {
 				scriptsTab.clear();
 		});
 		jogController = new FxmlJogWidget(this::onControllerEvent);
+		jogController.attachHardware(ap::get);
 		jogController.setWalkingSpeedListener(speed -> baseJog.setWalkingSpeedMetersPerSecond(speed));
 		baseJog.setWalkingSpeedMetersPerSecond(jogController.getWalkingSpeedMetersPerSecond());
 		baseJog.setWalkingSpeedSupportListener(this::onControllerMode);
@@ -168,6 +169,7 @@ public class RobotLab {
 
 	public void setRobotLabOpenState(boolean isOpen) {
 		if (!isOpen) {
+			jogController.disconnectHardware();
 			restoration.cancel();
 			physicsPanel.stop();
 			BowlerStudio.runLater(scriptsTab::clear);

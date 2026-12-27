@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.shape.Line?>
+<?import javafx.scene.shape.Polyline?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Pane?>
+<?import javafx.scene.layout.VBox?>
+<BorderPane xmlns:fx="http://javafx.com/fxml/1" styleClass="anchor-pane">
+    <top>
+        <VBox spacing="6">
+            <padding><Insets top="12" right="16" bottom="8" left="16" /></padding>
+            <Label fx:id="deviceLabel" wrapText="true" />
+            <Label fx:id="instructions" text="%robot.controller.hardware.instructions" wrapText="true" />
+        </VBox>
+    </top>
+    <center>
+        <ScrollPane fitToWidth="true" fitToHeight="true" pannable="true">
+            <content>
+                <Pane fx:id="controllerHost" minWidth="1000" prefWidth="1000" minHeight="615" prefHeight="615">
+                    <children>
+                        <Pane fx:id="previewHost" layoutX="176" layoutY="95" prefWidth="648" prefHeight="456" />
+                        <Pane fx:id="mappingLeaders" mouseTransparent="true" managed="false">
+                            <children>
+                                <Line userData="l-trig-button" startX="220" startY="47" endX="270" endY="164" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="l-trig-button" startX="220" startY="47" endX="270" endY="164" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="analog-trig" startX="505" startY="45" endX="500" endY="143" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="analog-trig" startX="505" startY="45" endX="500" endY="143" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="r-trig-button" startX="790" startY="47" endX="730" endY="164" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="r-trig-button" startX="790" startY="47" endX="730" endY="164" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="l-joy-up-down" startX="150" startY="194" endX="323.6" endY="218.6" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="l-joy-up-down" startX="150" startY="194" endX="323.6" endY="218.6" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="l-joy-left-right" startX="150" startY="274" endX="258.8" endY="283.4" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="l-joy-left-right" startX="150" startY="274" endX="258.8" endY="283.4" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Polyline userData="y-mode" points="850,108,780,108,780,229.4,703.6,229.4" fill="TRANSPARENT" stroke="BLACK" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Polyline userData="y-mode" points="850,108,780,108,780,229.4,703.6,229.4" fill="TRANSPARENT" stroke="WHITE" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Polyline userData="x-mode" points="850,183,810,183,810,203,630,203,630,252" fill="TRANSPARENT" stroke="BLACK" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Polyline userData="x-mode" points="850,183,810,183,810,203,630,203,630,252" fill="TRANSPARENT" stroke="WHITE" strokeLineJoin="ROUND" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="b-mode" startX="850" startY="314" endX="750.4" endY="276.2" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="b-mode" startX="850" startY="314" endX="750.4" endY="276.2" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="a-mode" startX="850" startY="389" endX="703.6" endY="323" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="a-mode" startX="850" startY="389" endX="703.6" endY="323" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="select" startX="427.5" startY="126" endX="454.4" endY="277" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="select" startX="427.5" startY="126" endX="454.4" endY="277" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="start" startX="567.5" startY="126" endX="544.4" endY="277" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="start" startX="567.5" startY="126" endX="544.4" endY="277" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="arrow-up-down" startX="415" startY="555" endX="393.2" endY="453.4" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="arrow-up-down" startX="415" startY="555" endX="393.2" endY="453.4" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="arrow-left-right" startX="225" startY="555" endX="352.4" endY="412.6" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="arrow-left-right" startX="225" startY="555" endX="352.4" endY="412.6" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="r-joy-up-down" startX="695" startY="555" endX="614" endY="455" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="r-joy-up-down" startX="695" startY="555" endX="614" endY="455" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                                <Line userData="r-joy-left-right" startX="815" startY="568" endX="680.8" endY="390.2" stroke="BLACK" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 0;" />
+                                <Line userData="r-joy-left-right" startX="815" startY="568" endX="680.8" endY="390.2" stroke="WHITE" strokeWidth="4" strokeLineCap="BUTT" style="-fx-stroke-dash-array: 4 4; -fx-stroke-dash-offset: 4;" />
+                            </children>
+                        </Pane>
+                        <VBox layoutX="205" layoutY="20" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="leftBumper" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="l-trig-button" />
+                                <Label text="l-trig-button" labelFor="$leftBumper" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="435" layoutY="20" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="triggers" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="analog-trig" />
+                                <Label text="analog-trig" labelFor="$triggers" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="665" layoutY="20" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="rightBumper" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="r-trig-button" />
+                                <Label text="r-trig-button" labelFor="$rightBumper" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="10" layoutY="180" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="leftVertical" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="l-joy-up-down" />
+                                <Label text="l-joy-up-down" labelFor="$leftVertical" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="10" layoutY="260" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="leftHorizontal" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="l-joy-left-right" />
+                                <Label text="l-joy-left-right" labelFor="$leftHorizontal" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="850" layoutY="80" prefWidth="140" prefHeight="48" spacing="2">
+                            <fx:define>
+                                <TextField fx:id="yButton" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="y-mode" />
+                            </fx:define>
+                            <children>
+                                <Label text="y-mode" labelFor="$yButton" style="-fx-font-size: 11px;" />
+                                <fx:reference source="yButton" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="850" layoutY="155" prefWidth="140" prefHeight="48" spacing="2">
+                            <fx:define>
+                                <TextField fx:id="xButton" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="x-mode" />
+                            </fx:define>
+                            <children>
+                                <Label text="x-mode" labelFor="$xButton" style="-fx-font-size: 11px;" />
+                                <fx:reference source="xButton" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="850" layoutY="300" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="bButton" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="b-mode" />
+                                <Label text="b-mode" labelFor="$bButton" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="850" layoutY="375" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="aButton" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="a-mode" />
+                                <Label text="a-mode" labelFor="$aButton" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="365" layoutY="80" prefWidth="125" prefHeight="48" spacing="2">
+                            <fx:define>
+                                <TextField fx:id="selectButton" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="select" />
+                            </fx:define>
+                            <children>
+                                <Label text="select" labelFor="$selectButton" style="-fx-font-size: 11px;" />
+                                <fx:reference source="selectButton" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="505" layoutY="80" prefWidth="125" prefHeight="48" spacing="2">
+                            <fx:define>
+                                <TextField fx:id="startButton" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="start" />
+                            </fx:define>
+                            <children>
+                                <Label text="start" labelFor="$startButton" style="-fx-font-size: 11px;" />
+                                <fx:reference source="startButton" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="345" layoutY="555" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="directionVertical" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="arrow-up-down" />
+                                <Label text="arrow-up-down" labelFor="$directionVertical" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="155" layoutY="555" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="directionHorizontal" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="arrow-left-right" />
+                                <Label text="arrow-left-right" labelFor="$directionHorizontal" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="625" layoutY="555" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="rightVertical" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="r-joy-up-down" />
+                                <Label text="r-joy-up-down" labelFor="$rightVertical" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                        <VBox layoutX="815" layoutY="555" prefWidth="140" prefHeight="48" spacing="2">
+                            <children>
+                                <TextField fx:id="rightHorizontal" editable="false" focusTraversable="false" mouseTransparent="true" accessibleText="r-joy-left-right" />
+                                <Label text="r-joy-left-right" labelFor="$rightHorizontal" style="-fx-font-size: 11px;" />
+                            </children>
+                        </VBox>
+                    </children>
+                </Pane>
+            </content>
+        </ScrollPane>
+    </center>
+    <bottom>
+        <HBox alignment="CENTER_RIGHT" spacing="10">
+            <padding><Insets top="10" right="16" bottom="12" left="16" /></padding>
+            <Button text="%robot.controller.hardware.reset" onAction="#reset" />
+            <Button text="%robot.controller.hardware.cancel" onAction="#cancel" cancelButton="true" />
+            <Button fx:id="save" text="%robot.controller.hardware.save" onAction="#save" defaultButton="true" disable="true" />
+        </HBox>
+    </bottom>
+</BorderPane>
