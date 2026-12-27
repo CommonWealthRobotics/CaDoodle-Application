@@ -334,3 +334,9 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/Oper
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/Katapult/mappingControl.groovy"
 read_only = true
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod"
+read_only = false
+enabled = true

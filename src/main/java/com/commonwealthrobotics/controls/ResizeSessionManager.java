@@ -11,6 +11,7 @@ import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.SelectionSession.MeshHolder;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.Resize;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.RobotBodyTransforms;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import com.neuronrobotics.sdk.common.Log;
@@ -160,17 +161,14 @@ public class ResizeSessionManager {
 		}
 
 		TransformNR workplaneNR = TransformFactory.affineToNr(workplaneOffset);
-		Transform workplaneInverse = TransformFactory.nrToCSG(workplaneNR.inverse());
-		Transform workplaneTransform = TransformFactory.affineToCSG(workplaneOffset);
 
 		for (CSG c : session.getCurrentStateSelected()) {
-			// Transform the CSG to workplane coordinates
-			CSG workplaneCSG = c.transformed(workplaneInverse);
-			// Scale in workplane coordinates
+			TransformNR planeFromLocal = workplaneNR.inverse().times(RobotBodyTransforms.worldFromLocal(c));
+			CSG workplaneCSG = c.transformed(TransformFactory.nrToCSG(planeFromLocal));
 			CSG scaledCSG = workplaneCSG.transformed(xyzScale);
-			// Transform back to global coordinates
-			CSG globalCSG = scaledCSG.transformed(workplaneTransform);
-			regenerateMesh(c, globalCSG);
+			// Keep vertices local; the display mesh retains its original manipulator.
+			CSG localCSG = scaledCSG.transformed(TransformFactory.nrToCSG(planeFromLocal.inverse()));
+			regenerateMesh(c, localCSG);
 		}
 		resizeChanged = true;
 		lastAccepted = Optional.of(new ResizeSnapshot(controls, true));

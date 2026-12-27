@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 
 
 import com.commonwealthrobotics.ActiveProject;
+import com.commonwealthrobotics.robot.RobotCadScriptSession;
 import com.commonwealthrobotics.controls.bezier.BezierLoftDiagnostics;
 import com.commonwealthrobotics.controls.bezier.BezierLoftPicking;
 import com.commonwealthrobotics.controls.bezier.BezierSliceBindings;
@@ -53,8 +54,6 @@ import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.SplashManager;
 import com.neuronrobotics.bowlerstudio.assets.ConfigurationDatabase;
 import com.neuronrobotics.bowlerstudio.assets.FontSizeManager;
-import com.neuronrobotics.bowlerstudio.creature.LimbOption;
-import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
 import com.neuronrobotics.bowlerstudio.physics.TransformFactory;
 import com.neuronrobotics.bowlerstudio.scripting.CaDoodleLoader;
 import com.neuronrobotics.bowlerstudio.scripting.DownloadManager;
@@ -264,6 +263,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	private VBox parametrics;
 	private ActiveProject ap = null;
+	private Optional<RobotCadScriptSession> robotCadScripts = Optional.empty();
 	private HashMap<FileChangeWatcher, CaDoodleOperation> myWatchers = new HashMap<>();
 	private Button lockButton;
 	private ImageView lockImage;
@@ -620,76 +620,12 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			}
 		}
 
-		if (AddRobotLimb.class.isInstance(source)) {
-			AddRobotLimb op = (AddRobotLimb) source;
-			MobileBaseBuilder builder = op.getMobilBaseBuilder();
+		if (source instanceof AddRobotLimb) {
 			try {
-				LimbOption limb = op.getLimbOption();
-				DHParameterKinematics kin = op.getKinematics();
-				File configFile = ScriptingEngine.fileFromGit(limb.getUrl(), limb.getSourceFile());
-				File cadFile = ScriptingEngine.fileFromGit(kin.getGitCadEngine());
-
-				FileChangeWatcher fileChangeWatcher = null;
-				for (FileChangeWatcher w : myWatchers.keySet()) {
-					if (myWatchers.get(w) == source)
-						fileChangeWatcher = w;
-
-					if (w.getFileToWatch().toPath().compareTo(configFile.toPath()) == 0)
-						fileChangeWatcher = w;
-
-					if (w.getFileToWatch().toPath().compareTo(cadFile.toPath()) == 0)
-						fileChangeWatcher = w;
-				}
-
-				if (fileChangeWatcher == null) {
-
-					IFileChangeListener l = new IFileChangeListener() {
-						boolean active = false;
-
-						@Override
-						public void onFileDelete(File fileThatIsDeleted) {
-						}
-
-						@Override
-						public void onFileChange(File fileThatChanged, @SuppressWarnings("rawtypes") WatchEvent event) {
-							if (ap.get().isRegenerating() || active) {
-								Log.error("Failed regenerate because still running");
-								return;
-							}
-
-							active = true;
-							try {
-								Log.debug("File Change updating " + source.getType() + " because of "
-										+ fileThatChanged.getAbsolutePath());
-								builder.clear(op);
-								Thread tr = myRegenerate(source, this, fileThatChanged);
-								if (tr != null)
-									tr.join();
-
-							} catch (Exception ex) {
-								Log.error(ex);
-							}
-							active = false;
-						}
-
-					};
-
-					try {
-						FileChangeWatcher w1 = FileChangeWatcher.watch(configFile);
-						myWatchers.put(w1, source);
-						w1.addIFileChangeListener(l);
-						FileChangeWatcher w = FileChangeWatcher.watch(cadFile);
-						w.removeIFileChangeListeners();
-						myWatchers.put(w, source);
-						w.addIFileChangeListener(l);
-					} catch (IOException e) {
-						Log.error(e);
-					}
-				}
-			} catch (Exception e) {
-				Log.error(e);
+				robotCadScripts.get().register(ap.get(), (AddRobotLimb) source);
+			} catch (Exception failure) {
+				Log.error(failure);
 			}
-
 		}
 
 		if (AbstractAddFrom.class.isInstance(source)) {
@@ -4248,6 +4184,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		if (this.ap == null) {
 			setControls(new ControlSprites(this, engine, selection, manipulation, ap, ruler, workplane));
 			getControls().setSnapGrid(getSnapGridValue());
+		}
+		if (this.ap != ap || !robotCadScripts.isPresent()) {
+			robotCadScripts.ifPresent(RobotCadScriptSession::close);
+			robotCadScripts = Optional.of(new RobotCadScriptSession(ap));
 		}
 		this.ap = ap;
 	}
