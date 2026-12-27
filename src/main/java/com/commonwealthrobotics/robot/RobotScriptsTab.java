@@ -73,10 +73,10 @@ final class RobotScriptsTab {
 
 	void refresh(CaDoodleFile project, Optional<MobileBaseBuilder> builder) {
 		long requested = ++revision;
-		Consumer<Exception> errors = errors(Optional.of(project.getCsgDBinstance()));
 		render(Collections.emptyList());
 		if (!builder.isPresent() || !tab.isSelected())
 			return;
+		Consumer<Exception> errors = errors(Optional.of(project.getCsgDBinstance()));
 		worker.accept(() -> {
 			try {
 				List<RobotScriptCatalog.ScriptFile> scripts = RobotScriptCatalog

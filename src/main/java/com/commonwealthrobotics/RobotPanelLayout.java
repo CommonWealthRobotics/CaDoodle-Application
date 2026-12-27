@@ -10,7 +10,6 @@ import javafx.scene.shape.Rectangle;
 public final class RobotPanelLayout {
 	static final double DEFAULT_WIDTH = 360.0;
 	static final double MIN_WIDTH = 180.0;
-	static final double MAX_WIDTH = 520.0;
 	static final double HANDLE_WIDTH = 7.0;
 	private final AnchorPane holder;
 	private double startX;
@@ -43,7 +42,7 @@ public final class RobotPanelLayout {
 			event.consume();
 		});
 		handle.setOnMouseDragged(event -> {
-			holder.setPrefWidth(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, startWidth + event.getSceneX() - startX)));
+			holder.setPrefWidth(Math.max(MIN_WIDTH, startWidth + event.getSceneX() - startX));
 			event.consume();
 		});
 		holder.getChildren().add(handle);

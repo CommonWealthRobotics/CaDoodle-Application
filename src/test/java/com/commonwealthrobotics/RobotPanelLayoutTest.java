@@ -53,7 +53,7 @@ class RobotPanelLayoutTest {
 	}
 
 	@Test
-	void rightEdgeDragResizesWithTreeLimitsAndSurvivesClosing() throws Exception {
+	void rightEdgeDragCanExceedTreeWidthLimitAndSurvivesClosing() throws Exception {
 		onFx(() -> {
 			Fixture fixture = new Fixture();
 			fixture.layout();
@@ -69,9 +69,9 @@ class RobotPanelLayoutTest {
 			fixture.panel.setOpen(true);
 			fixture.layout();
 			assertEquals(400, fixture.holder.getWidth(), 0.01);
-			drag(handle, 100, 10000);
+			drag(handle, 100, 600);
 			fixture.layout();
-			assertEquals(RobotPanelLayout.MAX_WIDTH, fixture.holder.getWidth(), 0.01);
+			assertEquals(900, fixture.holder.getWidth(), 0.01);
 			drag(handle, 100, -10000);
 			fixture.layout();
 			assertEquals(RobotPanelLayout.MIN_WIDTH, fixture.holder.getWidth(), 0.01);

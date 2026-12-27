@@ -37,6 +37,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.RulerManager;
+import com.commonwealthrobotics.RobotPanelLayout;
 import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.ControlSprites;
 import com.commonwealthrobotics.controls.SelectionSession;
@@ -262,10 +263,11 @@ class RobotFeaturesComparisonTest {
 	}
 
 	@Test
-	void mainPanelContentForcesRobotLabWideEnoughForItsLabels() throws Exception {
+	void mainPanelLabelsFitWhenUserWidensStableDrawer() throws Exception {
 		FutureTask<Void> task = new FutureTask<>(() -> {
 			FXMLLoader loader = loadRobotLabHolder();
 			AnchorPane holder = loader.getRoot();
+			new RobotPanelLayout(holder, (TabPane) loader.getNamespace().get("robotLabTabPane"));
 			GridPane comparison = (GridPane) loader.getNamespace().get("robotFeaturesComparison");
 			VBox mainPanel = (VBox) loader.getNamespace().get("baseRobotBox");
 			mainPanel.getChildren().remove(loader.getNamespace().get("makeRobotButton"));
@@ -279,15 +281,20 @@ class RobotFeaturesComparisonTest {
 			ControllerFeatures all = features(json.append('}').toString());
 			RobotFeaturesView.renderSummary(all, Arrays.asList(all), comparison);
 			HBox window = new HBox(holder, new Region());
-			Scene scene = new Scene(window, 300, 700);
+			Scene scene = new Scene(window, 1400, 700);
 			scene.getStylesheets()
 					.add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
+			double chosenWidth = holder.getPrefWidth();
 			for (int fontPoints : new int[]{10, 14, 20}) {
 				window.setStyle("-fx-font-size: " + fontPoints + "pt;");
 				window.applyCss();
-				window.resize(300, 700);
+				window.resize(1400, 700);
 				window.layout();
-				assertTrue(holder.getWidth() >= comparison.prefWidth(-1), "RobotLab must honor the comparison width");
+				assertEquals(chosenWidth, holder.getWidth(), 0.01);
+				chosenWidth = 1200;
+				holder.setPrefWidth(chosenWidth);
+				window.layout();
+				assertEquals(chosenWidth, holder.getWidth(), 0.01);
 				assertTrue(comparison.getWidth() >= comparison.prefWidth(-1));
 				assertLabelsFit(comparison);
 			}
@@ -299,12 +306,14 @@ class RobotFeaturesComparisonTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = {false, true})
-	void lateControllerInformationResizesDrawerWithoutSwitchingTabs(boolean initiallyNoRobot) throws Exception {
+	void lateControllerInformationPreservesChosenDrawerWidthWithoutSwitchingTabs(boolean initiallyNoRobot)
+			throws Exception {
 		FutureTask<Void> task = new FutureTask<>(() -> {
 			FXMLLoader loader = loadRobotLabHolder();
 			AnchorPane holder = loader.getRoot();
 			GridPane comparison = (GridPane) loader.getNamespace().get("robotFeaturesComparison");
 			TabPane tabs = (TabPane) loader.getNamespace().get("robotLabTabPane");
+			new RobotPanelLayout(holder, tabs);
 			Tab body = (Tab) loader.getNamespace().get("bodyTab");
 			RobotLab lab = createRobotLab(loader);
 			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
@@ -320,7 +329,7 @@ class RobotFeaturesComparisonTest {
 			refreshPanels(lab);
 			HBox window = new HBox(holder, new Region());
 			window.setStyle("-fx-font-size: 14pt;");
-			Scene scene = new Scene(window, 1000, 700);
+			Scene scene = new Scene(window, 1400, 700);
 			scene.getStylesheets()
 					.add(RobotLab.class.getResource("/com/commonwealthrobotics/stylesheet.css").toExternalForm());
 			Stage stage = new Stage();
@@ -329,7 +338,8 @@ class RobotFeaturesComparisonTest {
 				stage.show();
 				window.applyCss();
 				window.layout();
-				double initialPreferredWidth = tabs.prefWidth(-1);
+				double initialPreferredWidth = comparison.prefWidth(-1);
+				double chosenWidth = holder.getWidth();
 				assertSame(body, tabs.getSelectionModel().getSelectedItem());
 				controller.setController(new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(
 						"{type:'Micro:BIT ElecFreak',provides:{servoChannels:8,analogSensorChannels:8,inertialSensors:1,batteryPeakWatt:4.44,batteryWattHour:1.48,voltages:[3.7,5]}}",
@@ -341,9 +351,11 @@ class RobotFeaturesComparisonTest {
 				assertTrue(comparison.prefWidth(-1) > initialPreferredWidth,
 						"Fixture must require a wider drawer after population");
 				assertSame(body, tabs.getSelectionModel().getSelectedItem());
-				assertTrue(holder.getWidth() >= comparison.prefWidth(-1),
-						"Information tab must grow without a tab switch; holder=" + holder.getWidth() + ", required="
-								+ comparison.prefWidth(-1));
+				assertEquals(chosenWidth, holder.getWidth(), 0.01);
+				holder.setPrefWidth(1200);
+				window.layout();
+				assertEquals(1200, holder.getWidth(), 0.01);
+				assertSame(body, tabs.getSelectionModel().getSelectedItem());
 				assertLabelsFit(comparison);
 			} finally {
 				stage.close();

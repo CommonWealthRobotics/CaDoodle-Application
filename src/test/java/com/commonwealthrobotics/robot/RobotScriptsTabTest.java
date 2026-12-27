@@ -27,6 +27,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 
+import eu.mihosoft.vrl.v3d.parametrics.CSGDatabaseInstance;
+
 import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.ScrollPane;
@@ -142,6 +144,7 @@ class RobotScriptsTabTest {
 					failure -> fail(failure));
 			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
 			CaDoodleFile project = mock(CaDoodleFile.class);
+			when(project.getCsgDBinstance()).thenReturn(mock(CSGDatabaseInstance.class));
 			when(builder.getControllerScript(project)).thenReturn(source);
 			panel.refresh(project, Optional.of(builder));
 			assertTrue(workers.isEmpty());

@@ -87,14 +87,16 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 	}
 
 	private void clearActive() {
+		Optional<Target> previousTarget = active;
+		Optional<File> previousFile = localFile;
 		revision++;
 		phase = Phase.INACTIVE;
 		active = Optional.empty();
 		localFile = Optional.empty();
 		Optional<AutoCloseable> previousWatch = watch;
 		watch = Optional.empty();
-		previousWatch.ifPresent(this::closeResource);
-		stopMapping();
+		previousWatch.ifPresent(resource -> closeResource(resource, previousTarget, previousFile));
+		stopMapping(previousTarget, previousFile);
 	}
 
 	private void prepare(Target target, long token) {
@@ -122,7 +124,7 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 			return;
 		long token = ++revision;
 		phase = Phase.LOADING;
-		stopMapping();
+		stopMapping(active, localFile);
 		resetInput(token);
 		File file = localFile.get();
 		// Reload the existing project file; deletion must not replace a user's script with upstream content;
@@ -137,9 +139,9 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 		try {
 			ControllerMapping mapping = loader.load(file, target.base, target.project.getCsgDBinstance());
 			try {
-				ui.accept(() -> publish(target, token, mapping));
+				ui.accept(() -> publish(target, token, file, mapping));
 			} catch (RuntimeException | AssertionError failure) {
-				closeResource(mapping);
+				closeResource(mapping, Optional.of(target), Optional.of(file));
 				throw failure;
 			}
 		} catch (Exception | AssertionError failure) {
@@ -149,26 +151,26 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 		}
 	}
 
-	private synchronized void publish(Target target, long token, ControllerMapping mapping) {
+	private synchronized void publish(Target target, long token, File file, ControllerMapping mapping) {
 		if (!current(target, token)) {
-			closeResource(mapping);
+			closeResource(mapping, Optional.of(target), Optional.of(file));
 			return;
 		}
 		try {
 			resetInput.run();
 			if (!current(target, token)) {
-				closeResource(mapping);
+				closeResource(mapping, Optional.of(target), Optional.of(file));
 				return;
 			}
 			mapping.reset();
 		} catch (Exception | AssertionError failure) {
-			closeResource(mapping);
+			closeResource(mapping, Optional.of(target), Optional.of(file));
 			failed(target, token);
-			report(target, Optional.empty(), failure);
+			report(target, Optional.of(file), failure);
 			return;
 		}
 		if (!current(target, token)) {
-			closeResource(mapping);
+			closeResource(mapping, Optional.of(target), Optional.of(file));
 			return;
 		}
 		try {
@@ -177,7 +179,7 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 				phase = controller.getMobileBase().isPresent() ? Phase.READY : Phase.FAILED;
 		} catch (Exception | AssertionError failure) {
 			failed(target, token);
-			report(target, Optional.empty(), failure);
+			report(target, Optional.of(file), failure);
 		}
 	}
 
@@ -200,30 +202,29 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 		});
 	}
 
-	private void stopMapping() {
+	private void stopMapping(Optional<Target> target, Optional<File> source) {
 		try {
 			controller.unbind();
 		} catch (Exception | AssertionError failure) {
-			report(failure);
+			report(target, source, failure);
 		}
 	}
 
-	private void closeResource(AutoCloseable resource) {
+	private void closeResource(AutoCloseable resource, Optional<Target> target, Optional<File> source) {
 		try {
 			resource.close();
 		} catch (Exception | AssertionError failure) {
-			report(failure);
+			report(target, source, failure);
 		}
 	}
 
-	private void report(Throwable failure) {
+	private void report(Optional<Target> target, Optional<File> source, Throwable failure) {
 		Log.error(failure);
-		ScriptErrorReporter.report(Optional.empty(), Optional.empty(), failure);
+		ScriptErrorReporter.report(target.map(origin -> origin.project.getCsgDBinstance()), source, failure);
 	}
 
 	private void report(Target target, Optional<File> source, Throwable failure) {
-		Log.error(failure);
-		ScriptErrorReporter.report(Optional.of(target.project.getCsgDBinstance()), source, failure);
+		report(Optional.of(target), source, failure);
 	}
 
 	@Override
