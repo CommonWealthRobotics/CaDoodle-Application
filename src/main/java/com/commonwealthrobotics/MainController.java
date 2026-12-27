@@ -116,6 +116,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	private TimelineManager timelineManager = new TimelineManager(ap);
 	private CaDoodleOperation source;
 	private RobotLab robotLab;
+	private RobotPanelLayout robotPanelLayout;
 	private boolean componentTreeOpen = true;
 	private boolean resetArmed;
 	private long timeOfClick;
@@ -694,10 +695,10 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 		c.clear();
 		if (tm) {
 			c.add("open-drawer");
-			RobotLabHolder.getChildren().add(robotLabTabPane);
+			robotPanelLayout.setOpen(true);
 		} else {
 			c.add("close-drawer");
-			RobotLabHolder.getChildren().remove(robotLabTabPane);
+			robotPanelLayout.setOpen(false);
 			BowlerKernel.runLater(() -> RobotLabDrawer.setDisable(session.numberSelected() == 0));
 
 		}
@@ -1113,6 +1114,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 
 	@FXML // This method is called by the FXMLLoader when initialization is complete
 	void initialize() {
+		robotPanelLayout = new RobotPanelLayout(RobotLabHolder, robotLabTabPane);
 		assert anchorPanForConfiguration != null
 				: "fx:id=\"anchorPanForConfiguration\" was not injected: check your FXML file 'MainWindow.fxml'.";
 		assert buttonGrid != null : "fx:id=\"buttonGrid\" was not injected: check your FXML file 'MainWindow.fxml'.";
@@ -1298,7 +1300,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 				timeline.getChildren().clear();
 				// RobotLabDrawerImage
 				if (!session.isRobotLabOpen()) {
-					RobotLabHolder.getChildren().remove(robotLabTabPane);
+					robotPanelLayout.setOpen(false);
 				}
 				if (!timelineOpen) {
 					timelineHolder.getChildren().remove(timelineScroll);

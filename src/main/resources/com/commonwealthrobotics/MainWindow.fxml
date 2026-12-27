@@ -44,9 +44,9 @@
                <children>
                   <HBox fx:id="drawerHolder" minHeight="-Infinity" minWidth="-Infinity" pickOnBounds="false" spacing="3.0" VBox.vgrow="ALWAYS">
                      <children>
-                        <AnchorPane fx:id="RobotLabHolder" minWidth="-Infinity">
+                        <AnchorPane fx:id="RobotLabHolder" minWidth="360.0" prefWidth="360.0" maxWidth="360.0">
                            <children>
-                              <TabPane fx:id="robotLabTabPane" minWidth="-Infinity" style="-fx-border-width: 0;" tabClosingPolicy="UNAVAILABLE" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
+                              <TabPane fx:id="robotLabTabPane" minWidth="0.0" style="-fx-border-width: 0;" tabClosingPolicy="UNAVAILABLE" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
                                 <tabs>
                                   <Tab fx:id="bodyTab">
                                     <content>
