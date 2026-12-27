@@ -95,11 +95,8 @@ public class RobotLab {
 		this.headTab = headTab;
 		this.advancedTab = advancedTab;
 		scriptsTab = new RobotScriptsTab(robotScriptsTab, robotScriptsContent, work -> session.submit(work),
-				BowlerStudio::runLater,
-				(file, button) -> new GroovyEclipseExternalEditor()
-						.launch(file, button, () -> {
-						}),
-				Log::error, () -> ap.isOpen() ? Optional.of(ap.get().getCsgDBinstance()) : Optional.empty());
+				BowlerStudio::runLater, (file, button) -> new GroovyEclipseExternalEditor().launch(file, button, () -> {
+				}), Log::error, () -> ap.isOpen() ? Optional.of(ap.get().getCsgDBinstance()) : Optional.empty());
 		robotLabTabPane.sceneProperty().addListener((observable, oldScene, newScene) -> {
 			if (newScene == null)
 				scriptsTab.diagnostics().close();

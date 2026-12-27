@@ -48,7 +48,8 @@ class ScriptErrorPanelLifecycleTest {
 				assertTrue(trace.getText().contains(source.getAbsolutePath()));
 				assertTrue(trace.getText().contains(failure.toString()));
 				assertTrue(trace.getText().contains("Caused by: " + cause));
-				assertTrue(trace.getText().contains("Suppressed: java.lang.IllegalStateException: Additional script diagnostic"));
+				assertTrue(trace.getText()
+						.contains("Suppressed: java.lang.IllegalStateException: Additional script diagnostic"));
 				assertTrue(trace.getText().contains(failure.getStackTrace()[0].toString()));
 				trace.selectAll();
 				assertEquals(trace.getText(), trace.getSelectedText());
@@ -104,10 +105,12 @@ class ScriptErrorPanelLifecycleTest {
 				project.set(Optional.of(second));
 				drain(ui);
 				assertTrue(trace(panel).getText().isEmpty());
-				ScriptErrorReporter.report(Optional.of(first), Optional.empty(), new RuntimeException("Late old project"));
+				ScriptErrorReporter.report(Optional.of(first), Optional.empty(),
+						new RuntimeException("Late old project"));
 				drain(ui);
 				assertTrue(trace(panel).getText().isEmpty());
-				ScriptErrorReporter.report(Optional.of(second), Optional.empty(), new RuntimeException("Current project"));
+				ScriptErrorReporter.report(Optional.of(second), Optional.empty(),
+						new RuntimeException("Current project"));
 				drain(ui);
 				assertTrue(trace(panel).getText().contains("Current project"));
 				project.set(Optional.of(first));
@@ -122,10 +125,12 @@ class ScriptErrorPanelLifecycleTest {
 		onFx(() -> {
 			Deque<Runnable> ui = new ArrayDeque<>();
 			try (ScriptErrorPanel panel = new ScriptErrorPanel(ui::add, Optional::empty)) {
-				ScriptErrorReporter.report(Optional.empty(), Optional.empty(), new RuntimeException("Queued before close"));
+				ScriptErrorReporter.report(Optional.empty(), Optional.empty(),
+						new RuntimeException("Queued before close"));
 				panel.close();
 				int queued = ui.size();
-				ScriptErrorReporter.report(Optional.empty(), Optional.empty(), new RuntimeException("While disconnected"));
+				ScriptErrorReporter.report(Optional.empty(), Optional.empty(),
+						new RuntimeException("While disconnected"));
 				assertEquals(queued, ui.size());
 				panel.connect();
 				drain(ui);

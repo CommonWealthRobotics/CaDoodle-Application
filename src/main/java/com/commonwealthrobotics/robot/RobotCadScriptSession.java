@@ -62,8 +62,7 @@ public final class RobotCadScriptSession implements AutoCloseable {
 				refresh();
 			} catch (Exception failure) {
 				Log.error(failure);
-				ScriptErrorReporter.report(Optional.empty(), Optional.empty(),
-						failure);
+				ScriptErrorReporter.report(Optional.empty(), Optional.empty(), failure);
 			}
 		}, 100, 100, TimeUnit.MILLISECONDS);
 	}
@@ -162,8 +161,7 @@ public final class RobotCadScriptSession implements AutoCloseable {
 			Log.error(interrupted);
 		} catch (Exception failure) {
 			Log.error(failure);
-			ScriptErrorReporter.report(Optional.of(file.getCsgDBinstance()),
-					Optional.empty(), failure);
+			ScriptErrorReporter.report(Optional.of(file.getCsgDBinstance()), Optional.empty(), failure);
 		} finally {
 			synchronized (this) {
 				running = false;
@@ -206,8 +204,7 @@ public final class RobotCadScriptSession implements AutoCloseable {
 			resource.close();
 		} catch (Exception failure) {
 			Log.error(failure);
-			ScriptErrorReporter.report(Optional.empty(), Optional.empty(),
-					failure);
+			ScriptErrorReporter.report(Optional.empty(), Optional.empty(), failure);
 		}
 	}
 

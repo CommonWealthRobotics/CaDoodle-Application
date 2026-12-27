@@ -144,7 +144,8 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 			}
 		} catch (Exception | AssertionError failure) {
 			failed(target, token);
-			report(target, Optional.of(file), new IllegalStateException("Unable to load controller mapping " + file, failure));
+			report(target, Optional.of(file),
+					new IllegalStateException("Unable to load controller mapping " + file, failure));
 		}
 	}
 
@@ -216,14 +217,14 @@ public final class RobotControllerScriptSession implements AutoCloseable {
 	}
 
 	private void report(Throwable failure) {
-        Log.error(failure);
-        ScriptErrorReporter.report(Optional.empty(), Optional.empty(), failure);
-    }
+		Log.error(failure);
+		ScriptErrorReporter.report(Optional.empty(), Optional.empty(), failure);
+	}
 
-    private void report(Target target, Optional<File> source, Throwable failure) {
-        Log.error(failure);
-        ScriptErrorReporter.report(Optional.of(target.project.getCsgDBinstance()), source, failure);
-    }
+	private void report(Target target, Optional<File> source, Throwable failure) {
+		Log.error(failure);
+		ScriptErrorReporter.report(Optional.of(target.project.getCsgDBinstance()), source, failure);
+	}
 
 	@Override
 	public void close() {

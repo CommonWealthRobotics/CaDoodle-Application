@@ -1,6 +1,5 @@
 package com.commonwealthrobotics;
 
-import com.neuronrobotics.bowlerstudio.scripting.ScriptErrorReporter;
 
 import java.util.Locale;
 import java.util.Map;

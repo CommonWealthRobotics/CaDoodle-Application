@@ -55,8 +55,7 @@ final class RobotScriptsTab {
 	}
 
 	RobotScriptsTab(Tab tab, VBox content, Consumer<Runnable> worker, Consumer<Runnable> ui, Editor editor,
-			Consumer<Exception> errors,
-			Supplier<Optional<CSGDatabaseInstance>> project) {
+			Consumer<Exception> errors, Supplier<Optional<CSGDatabaseInstance>> project) {
 		this.tab = tab;
 		this.content = content;
 		this.worker = worker;
@@ -173,11 +172,11 @@ final class RobotScriptsTab {
 	}
 
 	private Consumer<Exception> errors(Optional<CSGDatabaseInstance> project) {
-        return failure -> {
-            errors.accept(failure);
-            ScriptErrorReporter.report(project, Optional.empty(), failure);
-        };
-    }
+		return failure -> {
+			errors.accept(failure);
+			ScriptErrorReporter.report(project, Optional.empty(), failure);
+		};
+	}
 
 	private static ImageView icon(String styleClass) {
 		ImageView icon = new ImageView();
