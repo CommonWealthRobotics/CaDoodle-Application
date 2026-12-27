@@ -4,9 +4,11 @@ import java.io.File;
 import java.util.Collections;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
@@ -97,24 +99,22 @@ final class RobotScriptsTab {
 		}
 		for (RobotScriptCatalog.ScriptFile file : scripts) {
 			VBox card = new VBox(5);
-			List<RobotScriptCatalog.Script> roles = new ArrayList<>();
+			Set<String> roles = new HashSet<>();
 			for (RobotScriptCatalog.Script script : file.scripts) {
-				if (roles.stream().anyMatch(role -> role.type.equals(script.type) && role.owner.equals(script.owner)))
+				if (!roles.add(script.type))
 					continue;
-				roles.add(script);
 				String description = RobotText.text("robot.scripts." + script.type + ".description");
-				Label title = new Label(RobotText.text("robot.scripts." + script.type)
-						+ (script.owner.isEmpty() ? "" : ": " + script.owner));
+				Label title = new Label(RobotText.text("robot.scripts." + script.type));
 				title.setTooltip(new Tooltip(description));
 				Label detail = new Label(description);
 				detail.setWrapText(true);
 				card.getChildren().addAll(title, detail);
 			}
 			Label filename = new Label(RobotText.text("robot.scripts.filename") + ": "
-					+ file.file.map(File::getPath).orElseGet(() -> file.scripts.get(0).filename
-							.orElseGet(() -> RobotText.text("robot.scripts.unavailable"))));
+					+ file.file.map(File::getName)
+							.orElseGet(() -> file.scripts.get(0).filename.map(path -> new File(path).getName())
+									.orElseGet(() -> RobotText.text("robot.scripts.unavailable"))));
 			filename.setWrapText(true);
-			file.file.ifPresent(actual -> filename.setTooltip(new Tooltip(actual.getAbsolutePath())));
 			Button eclipse = new Button(RobotText.text("robot.scripts.eclipse"));
 			eclipse.setGraphic(icon("robot-script-eclipse-icon"));
 			eclipse.setTooltip(new Tooltip(RobotText.text("robot.scripts.eclipse.tooltip")));

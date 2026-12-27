@@ -70,31 +70,29 @@ class GroovyControllerMappingTest {
 	}
 
 	@Test
-	void missingFactoryDoesNotExecuteStandaloneBody() throws Exception {
+	void factoryOnlyScriptIsNotExtracted() throws Exception {
 		MobileBase base = mock(MobileBase.class);
-		File file = script("args[0].connect(); throw new AssertionError('standalone body ran')");
-		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-				() -> GroovyControllerMapping.load(file, base, database));
-		assertTrue(error.getMessage().contains("createControllerMapping"));
+		File file = script("def createControllerMapping(base) { base.connect() }\nreturn null");
+		assertThrows(IllegalArgumentException.class, () -> GroovyControllerMapping.load(file, base, database));
 		verifyZeroInteractions(base);
 	}
 
 	@Test
-	void factoryReceivesBaseArgsAndDatabaseWithoutRunningBody() throws Exception {
+	void scriptReceivesBaseArgsAndDatabaseAndExecutesTopLevelBody() throws Exception {
 		MobileBase base = mock(MobileBase.class);
-		String source = profile(1).replace("return new Profile(base: base)",
-				"assert args[0].is(base); assert csgdb != null; return new Profile(base: base)");
+		String source = profile(1).replace("return new Profile(base: args[0])",
+				"assert args.size() == 1; assert csgdb != null; args[0].connect(); return new Profile(base: args[0])");
 		try (ControllerMapping mapping = GroovyControllerMapping.load(script(source), base, database)) {
 			assertFalse(mapping.isMoving());
-			verify(base, never()).connect();
+			verify(base).connect();
 		}
 	}
 
 	@Test
-	void invalidCoreContractClosesFactoryCandidate() throws Exception {
+	void invalidCoreContractClosesScriptCandidate() throws Exception {
 		MobileBase base = mock(MobileBase.class);
 		File file = script("class Invalid implements AutoCloseable { def base; void close() { base.stopDrive() } }\n"
-				+ "def createControllerMapping(base) { new Invalid(base: base) }\n");
+				+ "return new Invalid(base: args[0])\n");
 		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 				() -> GroovyControllerMapping.load(file, base, database));
 		assertTrue(error.getMessage().contains("IGameControlEvent"));
@@ -102,7 +100,7 @@ class GroovyControllerMappingTest {
 	}
 
 	@Test
-	void missingResetAndInvalidMovingResultCloseFactoryCandidates() throws Exception {
+	void missingResetAndInvalidMovingResultCloseScriptCandidates() throws Exception {
 		for (String source : new String[]{profile(1).replace("void reset() { value = 0 }", "void other() {}"),
 				profile(1).replace("boolean isMoving() { value != 0 }", "def isMoving() { 'invalid' }")}) {
 			MobileBase base = mock(MobileBase.class);
@@ -113,21 +111,19 @@ class GroovyControllerMappingTest {
 	}
 
 	@Test
-	void factoryFailureIsReportedWithoutRunningBody() throws Exception {
+	void scriptFailureIsReported() throws Exception {
 		MobileBase base = mock(MobileBase.class);
-		File file = script("def createControllerMapping(base) { throw new IllegalStateException('factory failed') }\n"
-				+ "args[0].connect()\n");
+		File file = script("throw new IllegalStateException('script failed')\n" + "args[0].connect()\n");
 		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 				() -> GroovyControllerMapping.load(file, base, database));
-		assertTrue(error.getMessage().contains("createControllerMapping"));
+		assertTrue(error.getMessage().contains(file.toString()));
 		verifyZeroInteractions(base);
 	}
 
 	@Test
-	void factoryAssertionsAreReportedWithoutRunningTheStandaloneBody() throws Exception {
+	void scriptAssertionsAreReported() throws Exception {
 		MobileBase base = mock(MobileBase.class);
-		File file = script(
-				"def createControllerMapping(base) { assert false: 'factory assertion' }\n" + "args[0].connect()\n");
+		File file = script("assert false: 'script assertion'\n" + "args[0].connect()\n");
 		assertThrows(IllegalArgumentException.class, () -> GroovyControllerMapping.load(file, base, database));
 		verifyZeroInteractions(base);
 	}
@@ -273,7 +269,7 @@ class GroovyControllerMappingTest {
 	}
 
 	private File script(String source) throws IOException {
-		Path path = directory.resolve("launch.groovy");
+		Path path = directory.resolve("mappingControl.groovy");
 		Files.write(path, source.getBytes(StandardCharsets.UTF_8));
 		return path.toFile();
 	}
@@ -285,8 +281,6 @@ class GroovyControllerMappingTest {
 				+ "  def base; float value = 0\n" + "  void onEvent(String name, float input) { value = input }\n"
 				+ "  void run() { base.DriveArc(new TransformNR(value * " + scale + ", 0, 0), 0.01d) }\n"
 				+ "  void reset() { value = 0 }\n" + "  boolean isMoving() { value != 0 }\n"
-				+ "  void close() { base.stopDrive() }\n" + "}\n"
-				+ "def createControllerMapping(base) { return new Profile(base: base) }\n"
-				+ "args[0].connect(); throw new AssertionError('standalone body ran')\n";
+				+ "  void close() { base.stopDrive() }\n" + "}\n" + "return new Profile(base: args[0])\n";
 	}
 }

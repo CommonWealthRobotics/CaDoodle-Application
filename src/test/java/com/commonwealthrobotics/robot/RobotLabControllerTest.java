@@ -177,8 +177,8 @@ class RobotLabControllerTest {
 	void walkingSpeedEditorTracksProfileCapabilityAndSelectedRobotsMotion() throws Exception {
 		onFx(() -> {
 			Fixture f = fixture();
-			when(f.firstBuilder.getControllerScript(f.file))
-					.thenReturn(new File("src/test/resources/robot-controller/launch-speed.groovy").getAbsoluteFile());
+			when(f.firstBuilder.getControllerScript(f.file)).thenReturn(
+					new File("src/test/resources/robot-controller/mappingControl.groovy").getAbsoluteFile());
 			f.select("first");
 			f.refresh();
 			TextField speed = (TextField) f.widget.getNode().lookup("#walkingSpeedInput");
@@ -729,8 +729,9 @@ class RobotLabControllerTest {
 	void projectScriptEditsChangeTheMappingResetHeldInputAndWatchOnlyTheActiveTab() throws Exception {
 		onFx(() -> {
 			Fixture f = fixture();
-			File local = directory.resolve("first-launch.groovy").toFile();
-			Files.copy(new File("src/test/resources/robot-controller/launch.groovy").toPath(), local.toPath());
+			File local = directory.resolve("first-mappingControl-legacy.groovy").toFile();
+			Files.copy(new File("src/test/resources/robot-controller/mappingControl-legacy.groovy").toPath(),
+					local.toPath());
 			when(f.firstBuilder.getControllerScript(f.file)).thenReturn(local);
 			f.select("first");
 			f.refresh();
@@ -880,7 +881,7 @@ class RobotLabControllerTest {
 			when(file.isInitialized()).thenReturn(true);
 			when(file.getSelf()).thenReturn(new File("temp/robot-lab-controller.doodle").getAbsoluteFile());
 			when(file.getCsgDBinstance()).thenReturn(new CaDoodleFile().getCsgDBinstance());
-			File source = new File("src/test/resources/robot-controller/launch.groovy").getAbsoluteFile();
+			File source = new File("src/test/resources/robot-controller/mappingControl-legacy.groovy").getAbsoluteFile();
 			when(firstBuilder.getControllerScript(file)).thenReturn(source);
 			when(secondBuilder.getControllerScript(file)).thenReturn(source);
 			when(file.getRobots()).thenReturn(robots);

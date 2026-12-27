@@ -12,14 +12,10 @@ import com.neuronrobotics.sdk.addons.gamepad.IGameControlEvent;
 import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
 
 import eu.mihosoft.vrl.v3d.parametrics.CSGDatabaseInstance;
-import groovy.lang.Binding;
-import groovy.lang.GroovyClassLoader;
-import groovy.lang.GroovyShell;
-import groovy.lang.Script;
-import groovy.lang.MetaMethod;
+import com.neuronrobotics.bowlerstudio.scripting.ScriptingEngine;
 
 /**
- * Loads only the mapping factory; the script's standalone entry point is never run.
+ * Runs a mapping script with the selected MobileBase in args[0].
  * Profiles may expose public getControllerMode() returning "drive", "pose", or
  * "unavailable" for their committed mode, and optional public getDriveModeButton()
  * and getPoseModeButton() returning nonblank display labels. Legacy profiles need
@@ -31,18 +27,16 @@ public final class GroovyControllerMapping implements ControllerMapping {
 	private final Object delegate;
 	private final Method reset;
 	private final Method isMoving;
-	private final GroovyClassLoader loader;
 	private final Optional<Method> controllerMode;
 	private final Optional<Method> driveButton;
 	private final Optional<Method> poseButton;
 	private final Optional<Method> walkingSpeed;
 	private boolean closed;
 
-	private GroovyControllerMapping(Object delegate, Method reset, Method isMoving, GroovyClassLoader loader) {
+	private GroovyControllerMapping(Object delegate, Method reset, Method isMoving) {
 		this.delegate = delegate;
 		this.reset = reset;
 		this.isMoving = isMoving;
-		this.loader = loader;
 		this.controllerMode = optionalMethod(delegate, "getControllerMode");
 		this.driveButton = optionalMethod(delegate, "getDriveModeButton");
 		this.poseButton = optionalMethod(delegate, "getPoseModeButton");
@@ -53,46 +47,31 @@ public final class GroovyControllerMapping implements ControllerMapping {
 		Objects.requireNonNull(file, "file");
 		Objects.requireNonNull(base, "base");
 		Objects.requireNonNull(db, "db");
-		Binding binding = new Binding();
-		binding.setVariable("args", new ArrayList<Object>(Collections.singletonList(base)));
-		binding.setVariable("csgdb", db);
-		GroovyShell shell = new GroovyShell(GroovyControllerMapping.class.getClassLoader(), binding);
+		ArrayList<Object> args = new ArrayList<Object>(Collections.singletonList(base));
 		Optional<AutoCloseable> cleanupCandidate = Optional.empty();
 		try {
-			Script script = shell.parse(file);
-			Object[] arguments = {base};
-			MetaMethod factory = script.getMetaClass().getMetaMethod("createControllerMapping", arguments);
-			if (factory == null || !factory.isPublic())
-				throw new IllegalArgumentException("Missing public createControllerMapping(base) factory");
-			Object candidate = factory.invoke(script, arguments);
+			Object candidate = ScriptingEngine.inlineFileScriptRun(db, file, args);
 			if (candidate instanceof AutoCloseable)
 				cleanupCandidate = Optional.of((AutoCloseable) candidate);
 			if (!(candidate instanceof IGameControlEvent) || !(candidate instanceof Runnable)
 					|| !(candidate instanceof AutoCloseable))
-				throw new IllegalArgumentException("Factory must return IGameControlEvent, Runnable and AutoCloseable");
+				throw new IllegalArgumentException("Script must return IGameControlEvent, Runnable and AutoCloseable");
 			Method reset = candidate.getClass().getMethod("reset");
 			Method moving = candidate.getClass().getMethod("isMoving");
 			if (!(invoke(moving, candidate) instanceof Boolean))
 				throw new IllegalArgumentException("Mapping isMoving() must return boolean");
-			GroovyControllerMapping mapping = new GroovyControllerMapping(candidate, reset, moving,
-					shell.getClassLoader());
+			GroovyControllerMapping mapping = new GroovyControllerMapping(candidate, reset, moving);
 			mapping.getModeStatus();
 			return mapping;
 		} catch (Exception | AssertionError failure) {
 			IllegalArgumentException error = new IllegalArgumentException(
-					"Invalid controller mapping (createControllerMapping) in " + file + ": " + failure.getMessage(),
-					failure);
+					"Invalid controller mapping in " + file + ": " + failure.getMessage(), failure);
 			if (cleanupCandidate.isPresent()) {
 				try {
 					cleanupCandidate.get().close();
 				} catch (Exception | AssertionError cleanup) {
 					error.addSuppressed(cleanup);
 				}
-			}
-			try {
-				shell.getClassLoader().close();
-			} catch (Exception | AssertionError cleanup) {
-				error.addSuppressed(cleanup);
 			}
 			throw error;
 		}
@@ -191,7 +170,7 @@ public final class GroovyControllerMapping implements ControllerMapping {
 		if (closed)
 			return;
 		closed = true;
-		try (GroovyClassLoader resource = loader) {
+		try {
 			((AutoCloseable) delegate).close();
 		} catch (Exception | AssertionError exception) {
 			throw new IllegalStateException("Controller mapping close failed", exception);

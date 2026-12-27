@@ -529,8 +529,10 @@ class MobileBaseJogControllerTest {
 
 	private MobileBase bindFixture() {
 		MobileBase base = base();
-		controller.bind(base, GroovyControllerMapping.load(
-				new File("src/test/resources/robot-controller/launch.groovy"), base, mock(CSGDatabaseInstance.class)));
+		controller.bind(base,
+				GroovyControllerMapping.load(
+						new File("src/test/resources/robot-controller/mappingControl-legacy.groovy"), base,
+						mock(CSGDatabaseInstance.class)));
 		return base;
 	}
 

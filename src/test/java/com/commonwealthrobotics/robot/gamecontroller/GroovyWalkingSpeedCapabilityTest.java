@@ -20,7 +20,7 @@ class GroovyWalkingSpeedCapabilityTest {
 	void hostCapabilityScalesPartialInputAndSurvivesReset() {
 		MobileBase base = mock(MobileBase.class);
 		when(base.getLegs()).thenReturn(new ArrayList<DHParameterKinematics>());
-		try (ControllerMapping mapping = load("launch-speed.groovy", base)) {
+		try (ControllerMapping mapping = load("mappingControl.groovy", base)) {
 			assertTrue(mapping.supportsWalkingSpeedOverride());
 			mapping.setWalkingSpeedMetersPerSecond(.25);
 			mapping.onEvent("r-joy-up-down", -.5f);
@@ -40,7 +40,7 @@ class GroovyWalkingSpeedCapabilityTest {
 	@Test
 	void legacyMappingRemainsUsableAndExplicitlyReportsNoCapability() {
 		MobileBase base = mock(MobileBase.class);
-		try (ControllerMapping mapping = load("launch.groovy", base)) {
+		try (ControllerMapping mapping = load("mappingControl-legacy.groovy", base)) {
 			assertFalse(mapping.supportsWalkingSpeedOverride());
 			assertThrows(UnsupportedOperationException.class, () -> mapping.setWalkingSpeedMetersPerSecond(.1));
 			mapping.onEvent("r-joy-up-down", -.5f);
@@ -54,7 +54,7 @@ class GroovyWalkingSpeedCapabilityTest {
 	@Test
 	void closedMappingCannotReceiveAnOverride() {
 		MobileBase base = mock(MobileBase.class);
-		ControllerMapping mapping = load("launch-speed.groovy", base);
+		ControllerMapping mapping = load("mappingControl.groovy", base);
 		mapping.close();
 		assertFalse(mapping.supportsWalkingSpeedOverride());
 		assertThrows(IllegalStateException.class, () -> mapping.setWalkingSpeedMetersPerSecond(.2));

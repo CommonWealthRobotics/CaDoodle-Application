@@ -99,18 +99,16 @@ class RobotScriptsTabTest {
 			assertTrue(button(panel, 0).isDisabled());
 			button(panel, 0).fire();
 			assertTrue(opened.isEmpty());
-			panel.render(
-					RobotScriptCatalog.resolveAndGroup(
-							Collections.singletonList(
-									new RobotScriptCatalog.Script("cad", "body", Optional.of("missing.groovy"),
-											Optional.of(() -> directory.resolve("missing.groovy").toFile()))),
-							errors::add));
+			panel.render(RobotScriptCatalog.resolveAndGroup(Collections.singletonList(
+					new RobotScriptCatalog.Script("cad", "body", Optional.of("generators/missing.groovy"),
+							Optional.of(() -> directory.resolve("missing.groovy").toFile()))),
+					errors::add));
 			Button retry = button(panel, 0);
 			javafx.scene.control.Label filename = (javafx.scene.control.Label) ((VBox) content(panel).getChildren()
 					.get(0)).getChildren().get(2);
-			assertTrue(filename.getText().endsWith("missing.groovy"));
+			assertEquals(RobotText.text("robot.scripts.filename") + ": missing.groovy", filename.getText());
 			retry.fire();
-			assertTrue(filename.getText().endsWith("missing.groovy"));
+			assertEquals(RobotText.text("robot.scripts.filename") + ": missing.groovy", filename.getText());
 			assertEquals(2, errors.size());
 			assertTrue(opened.isEmpty());
 			assertFalse(retry.isDisabled());
@@ -149,12 +147,12 @@ class RobotScriptsTabTest {
 	}
 
 	@Test
-	void sharedFileHasOneCardFilenameAndActionWithAllLocalizedRoles() throws Exception {
+	void sharedFileShowsEachDescriptionOnceWithoutLimbNames() throws Exception {
 		File source = Files.createFile(directory.resolve("shared.groovy")).toFile().getCanonicalFile();
 		List<RobotScriptCatalog.Script> references = Arrays.asList(
 				new RobotScriptCatalog.Script("cad", "body", Optional.of("alias.groovy"), Optional.of(() -> source)),
 				new RobotScriptCatalog.Script("ik", "arm", Optional.of("solver.groovy"), Optional.of(() -> source)),
-				new RobotScriptCatalog.Script("ik", "arm", Optional.of("alias-again.groovy"),
+				new RobotScriptCatalog.Script("ik", "leg", Optional.of("alias-again.groovy"),
 						Optional.of(() -> source)));
 		List<RobotScriptCatalog.ScriptFile> files = RobotScriptCatalog.resolveAndGroup(references,
 				failure -> fail(failure));
@@ -171,14 +169,17 @@ class RobotScriptsTabTest {
 				RobotScriptCatalog.Script reference = references.get(i);
 				javafx.scene.control.Label title = (javafx.scene.control.Label) card.getChildren().get(i * 2);
 				javafx.scene.control.Label description = (javafx.scene.control.Label) card.getChildren().get(i * 2 + 1);
-				assertTrue(title.getText().contains(reference.owner));
-				assertTrue(title.getText().contains(RobotText.text("robot.scripts." + reference.type)));
+				assertEquals(RobotText.text("robot.scripts." + reference.type), title.getText());
 				assertEquals(RobotText.text("robot.scripts." + reference.type + ".description"), description.getText());
+				assertEquals(1L,
+						card.getChildren().stream().filter(javafx.scene.control.Label.class::isInstance)
+								.map(javafx.scene.control.Label.class::cast)
+								.filter(label -> label.getText().equals(description.getText())).count());
 				assertEquals(description.getText(), title.getTooltip().getText());
 			}
 			javafx.scene.control.Label filename = (javafx.scene.control.Label) card.getChildren().get(4);
-			assertTrue(filename.getText().endsWith(source.getPath()));
-			assertEquals(source.getAbsolutePath(), filename.getTooltip().getText());
+			assertEquals(RobotText.text("robot.scripts.filename") + ": " + source.getName(), filename.getText());
+			assertNull(filename.getTooltip());
 			button(panel, 0).fire();
 			assertEquals(Collections.singletonList(source), opened);
 		});

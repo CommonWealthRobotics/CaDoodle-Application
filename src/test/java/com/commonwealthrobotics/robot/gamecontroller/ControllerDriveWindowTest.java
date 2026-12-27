@@ -21,7 +21,8 @@ class ControllerDriveWindowTest {
 	void heldInputUsesBowlerJogWindowWithCorrectLinearAndAngularVelocities(float value) {
 		MobileBase base = mock(MobileBase.class);
 		try (ControllerMapping mapping = GroovyControllerMapping.load(
-				new File("src/test/resources/robot-controller/launch.groovy"), base, mock(CSGDatabaseInstance.class))) {
+				new File("src/test/resources/robot-controller/mappingControl-legacy.groovy"), base,
+				mock(CSGDatabaseInstance.class))) {
 			mapping.onEvent("r-joy-up-down", value);
 			mapping.onEvent("l-joy-left-right", value);
 			mapping.onEvent("r-joy-left-right", value);

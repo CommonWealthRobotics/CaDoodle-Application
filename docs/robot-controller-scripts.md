@@ -7,10 +7,10 @@ Robot Lab loads its joystick mapping from a project-local Groovy file. The mappi
 `MobileBaseBuilder.getControllerScript(project)` resolves the builder's registered name in `project.getRobots()` and returns:
 
 ```text
-<directory containing project.getSelf()>/<builder-name>-launch.groovy
+<directory containing project.getSelf()>/<builder-name>-mappingControl.groovy
 ```
 
-When this file is missing, the builder copies `launch.groovy` from `https://github.com/OperationSmallKat/Katapult.git`, resolved through `ScriptingEngine.fileFromGit`. A copy matching the exact checksum of the known unmodified legacy default is upgraded from the same URL resolver. The kernel stores the checksum, instead of bundling Groovy scripts. Customized copies, including empty or invalid files, are preserved. A different project location resolves a different local file.
+When this file is missing, the builder copies `mappingControl.groovy` from `https://github.com/OperationSmallKat/Katapult.git`, resolved through `ScriptingEngine.fileFromGit`. Existing mapping copies, including empty or invalid files, are preserved. Old `<builder-name>-launch.groovy` files are left untouched and are not loaded by the virtual controller; transfer any custom mapping behavior into the new mapping script explicitly. A different project location resolves a different local file.
 
 Editing the shared Git-cache template affects future copies. Edit the file beside the doodle to change an existing robot's mapping.
 
@@ -24,18 +24,17 @@ The default profile uses `WalkingSpeedLimits.driveDelta` to convert normalized f
 
 Translation and rotation have independent limits; combined translation and turning can produce a higher speed at a foot than either limit alone. If there are no legs or their home tips have zero planar radius, yaw is zero rather than using an invented radius. Translation still works. Customized profiles can use the same helper while retaining their own input and pose policies.
 
-## Mapping factory
+## Mapping script
 
-The local script must expose a public factory:
+The local script receives the selected `MobileBase` in `args[0]` and returns its mapping object:
 
 ```groovy
-def createControllerMapping(MobileBase base) {
-    return new KatapultControllerMapping(base,
-        { robot -> attachmentPivot(robot) },
-        { robot, origin, pivot, delta, tips ->
-            poseAtAttachmentCenter(robot, origin, pivot, delta, tips)
-        })
-}
+def base = args[0]
+return new KatapultControllerMapping(base,
+    { robot -> attachmentPivot(robot) },
+    { robot, origin, pivot, delta, tips ->
+        poseAtAttachmentCenter(robot, origin, pivot, delta, tips)
+    })
 ```
 
 The returned object implements the existing `IGameControlEvent`, `Runnable`, and `AutoCloseable` interfaces and exposes these public methods:
@@ -48,20 +47,20 @@ The returned object implements the existing `IGameControlEvent`, `Runnable`, and
 | `boolean isMoving()` | Controls temporary hiding of editing handles. |
 | `close()` | Releases the mapping when replaced, deactivated, or rejected. |
 
-The application parses a fresh script instance and invokes the factory instead of running the script's top-level launcher body. The binding supplies `args = [base]` and the active project's `csgdb`. Initialize mapping configuration in the factory or mapping class, rather than relying on top-level launcher statements.
+The application runs the mapping script using `ScriptingEngine.inlineFileScriptRun(db, file, args)`, with `args = [base]` and the active project's `csgdb`. Its top-level code executes normally; no factory is extracted from standalone launchers.
 
-Keep the factory free of motion commands. A load can become obsolete before installation, and its object will then be closed without receiving input. Make `close()` idempotent and release only resources and motion owned by that mapping. Let the host schedule `run()` instead of creating another polling loop.
+Keep script initialization free of motion commands. A load can become obsolete before installation, and its object will then be closed without receiving input. Make `close()` idempotent and release only resources and motion owned by that mapping. Let the host schedule `run()` instead of creating another polling loop.
 
-The default Katapult script retains its standalone device-discovery and gamepad loop. Both the standalone loop and Robot Lab use the same mapping factory, without importing application-specific interfaces into the script.
+Katapult's separate `launch.groovy` owns standalone device discovery and the physical gamepad loop; Robot Lab loads only `mappingControl.groovy`.
 
 ## Editing and reload
 
 The active controller tab watches its local file for edits, creation, deletion, and replacement saves. On a change, it detaches the old mapping, clears held widget input, and loads a fresh mapping in the background. A superseded load is closed instead of being attached to a different robot or a closed tab.
 
-Compilation, factory, contract, or reset failures leave the controller unbound and report the filename and error. The watcher remains available so a corrected save can reload the mapping. Deleting an active script does not replace it with the upstream template during reload.
+Compilation, script execution, contract, or reset failures leave the controller unbound and report the filename and error. The watcher remains available so a corrected save can reload the mapping. Deleting an active script does not replace it with the upstream template during reload.
 
 Leaving the controller tab, changing its robot, closing Robot Lab, or starting an operation releases that context's mapping and watcher. Activating the tab again reads its local file afresh. Input that arrives while loading is discarded; fresh input is required after the reset.
 
 ## Tests
 
-The application tests cover script loading and isolation, editable mapping behavior, stale loads and ticks, reset ordering, watcher ownership, and walking-speed editing. Kernel tests cover speed conversion, home-tip geometry, builder-local copying, exact-default upgrades, and preservation of user edits. `src/test/resources/robot-controller/launch.groovy` preserves the legacy profile for compatibility tests; `launch-speed.groovy` exercises the speed-aware template. Neither fixture is a production fallback.
+The application tests cover script loading and isolation, editable mapping behavior, stale loads and ticks, reset ordering, watcher ownership, and walking-speed editing. Kernel tests cover speed conversion, home-tip geometry, builder-local copying, exact-default upgrades, and preservation of user edits. `src/test/resources/robot-controller/mappingControl.groovy` and `mappingControl-legacy.groovy` exercise mapping-only loading. The `launch.groovy` and `launch-speed.groovy` fixtures remain for legacy behavior and migration tests. No fixture is a production fallback.
