@@ -53,13 +53,13 @@ class ScriptErrorRoutesTest extends JavaFxTest {
 			});
 			Files.write(script.toPath(), ("throw new IllegalArgumentException('runtime failure', "
 					+ "new IllegalStateException('underlying cause'))").getBytes(StandardCharsets.UTF_8));
-			assertThrows(IllegalArgumentException.class,
+			IllegalArgumentException runtime = assertThrows(IllegalArgumentException.class,
 					() -> ScriptingEngine.inlineFileScriptRun(database, script, null));
 			onFx(() -> {
 				String text = trace(panel.get()).getText();
 				assertTrue(text.contains("IllegalArgumentException: runtime failure"));
 				assertTrue(text.contains("Caused by: java.lang.IllegalStateException: underlying cause"));
-				assertTrue(text.contains("broken.groovy:"));
+				assertTrue(text.contains(runtime.getStackTrace()[0].toString()));
 			});
 		} finally {
 			onFx(() -> panel.get().close());

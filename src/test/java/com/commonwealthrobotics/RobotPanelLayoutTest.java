@@ -25,7 +25,8 @@ import javafx.scene.layout.VBox;
 class RobotPanelLayoutTest {
 	@BeforeAll
 	static void startFx() {
-		com.sun.javafx.application.PlatformImpl.startup(() -> {});
+		com.sun.javafx.application.PlatformImpl.startup(() -> {
+		});
 		Platform.setImplicitExit(false);
 	}
 
@@ -36,7 +37,8 @@ class RobotPanelLayoutTest {
 			fixture.layout();
 			double viewportWidth = fixture.viewport.getWidth();
 			StringBuilder trace = new StringBuilder();
-			for (int i = 0; i < 2000; i++) trace.append("at script.Cad.generate(Cad.groovy:123) ");
+			for (int i = 0; i < 2000; i++)
+				trace.append("at script.Cad.generate(Cad.groovy:123) ");
 			fixture.trace.setText(trace.toString());
 			fixture.content.getChildren().add(new Label(trace.toString()));
 			fixture.layout();
@@ -85,8 +87,8 @@ class RobotPanelLayoutTest {
 	}
 
 	private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type, double x) {
-		return new MouseEvent(type, x, 10, x, 10, MouseButton.PRIMARY, 1,
-				false, false, false, false, true, false, false, false, false, false, null);
+		return new MouseEvent(type, x, 10, x, 10, MouseButton.PRIMARY, 1, false, false, false, false, true, false,
+				false, false, false, false, null);
 	}
 
 	private static class Fixture {

@@ -9,6 +9,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
+import com.neuronrobotics.bowlerstudio.scripting.ScriptErrorReporter;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
 
@@ -246,6 +248,29 @@ class RobotControllerScriptSessionTest {
 		assertFalse(runtime.getMobileBase().isPresent());
 		verify(mappings.get(0)).close();
 		assertEquals(1, watches.get(0).closes);
+	}
+
+	@Test
+	void staleMappingCleanupFailureRetainsItsOriginatingProjectAndSource() throws Exception {
+		session.activate(project, builder);
+		background.drain();
+		IllegalStateException failure = new IllegalStateException("Old mapping cleanup failed");
+		doThrow(failure).when(mappings.get(0)).close();
+		CaDoodleFile nextProject = mock(CaDoodleFile.class);
+		when(nextProject.getSelf()).thenReturn(directory.resolve("next-project.doodle").toFile());
+		when(nextProject.getCsgDBinstance()).thenReturn(mock(CSGDatabaseInstance.class));
+		MobileBaseBuilder nextBuilder = mock(MobileBaseBuilder.class);
+		MobileBase nextBase = availableBase();
+		when(nextBuilder.getMobileBase()).thenReturn(nextBase);
+		List<ScriptErrorReporter.Failure> received = new ArrayList<>();
+		try (ScriptErrorReporter.Subscription ignored = ScriptErrorReporter.subscribe(received::add)) {
+			session.activate(nextProject, nextBuilder);
+			ui.drain();
+			ScriptErrorReporter.Failure reported = received.stream().filter(event -> event.cause == failure).findFirst()
+					.get();
+			assertEquals(Optional.of(database), reported.database);
+			assertEquals(Optional.of(local), reported.source);
+		}
 	}
 
 	@Test
