@@ -37,6 +37,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.PerspectiveCamera;
 import javafx.scene.control.Button;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.layout.GridPane;
@@ -98,12 +99,15 @@ class CaDoodleFreeBodyDisplayTest {
 				when(engine.getOverlayPane()).thenReturn(new Pane());
 				Tab body = new Tab("Body", new VBox());
 				Tab head = new Tab("Head", new VBox());
+				VBox scriptsContent = new VBox();
+				Tab scripts = new Tab("Scripts", new ScrollPane(scriptsContent));
 				advanced.set(new Tab("Advanced"));
-				TabPane tabs = new TabPane(body, head, advanced.get());
-				lab.set(new RobotLab(session, project, new VBox(), new Button(), tabs, body, head, advanced.get(),
-						new GridPane(), new GridPane(), new GridPane(), mock(WorkplaneManager.class), new VBox(),
-						new GridPane(), new VBox(), new VBox(), new GridPane(), new GridPane(), new GridPane(), engine,
-						mock(RulerManager.class), mock(ControlSprites.class)));
+				TabPane tabs = new TabPane(body, head, scripts, advanced.get());
+				lab.set(new RobotLab(session, project, new VBox(), new Button(), tabs, body, head, scripts,
+						scriptsContent, advanced.get(), new GridPane(), new GridPane(), new GridPane(),
+						mock(WorkplaneManager.class), new VBox(), new GridPane(), new VBox(), new VBox(),
+						new GridPane(), new GridPane(), new GridPane(), engine, mock(RulerManager.class),
+						mock(ControlSprites.class)));
 				verify(session).submit(any(Runnable.class));
 			});
 			onFx(() -> {

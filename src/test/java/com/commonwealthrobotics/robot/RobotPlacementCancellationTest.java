@@ -46,6 +46,7 @@ import javafx.scene.Group;
 import javafx.scene.PerspectiveCamera;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.image.WritableImage;
@@ -289,11 +290,13 @@ class RobotPlacementCancellationTest {
 			previewGrid.add(consumed, 1, 1);
 			Tab body = new Tab("Body", new VBox());
 			Tab options = new Tab("Options", new VBox(controllerGrid, limbGrid, previewGrid));
+			VBox scriptsContent = new VBox();
+			Tab scripts = new Tab("Scripts", new ScrollPane(scriptsContent));
 			Tab advanced = new Tab("Advanced", new VBox());
-			TabPane tabs = new TabPane(body, options, advanced);
-			lab = new RobotLab(session, project, new VBox(), new Button(), tabs, body, options, advanced,
-					new GridPane(), controllerGrid, previewGrid, workplane, new VBox(), new GridPane(), provided,
-					consumed, new GridPane(), new GridPane(), limbGrid, engine, mock(RulerManager.class),
+			TabPane tabs = new TabPane(body, options, scripts, advanced);
+			lab = new RobotLab(session, project, new VBox(), new Button(), tabs, body, options, scripts, scriptsContent,
+					advanced, new GridPane(), controllerGrid, previewGrid, workplane, new VBox(), new GridPane(),
+					provided, consumed, new GridPane(), new GridPane(), limbGrid, engine, mock(RulerManager.class),
 					mock(ControlSprites.class));
 			// Supply test options directly; skip asynchronous catalog loading.
 			queued.clear();

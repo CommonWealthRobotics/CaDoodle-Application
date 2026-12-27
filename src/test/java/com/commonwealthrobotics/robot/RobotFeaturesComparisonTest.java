@@ -54,6 +54,7 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javafx.scene.control.Button;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.PerspectiveCamera;
@@ -90,6 +91,40 @@ class RobotFeaturesComparisonTest {
 			assertEquals("4", grid.getAttribute("GridPane.rowIndex"));
 		}
 		assertEquals(1, matches);
+	}
+
+	@Test
+	void mainWindowDeclaresScriptsBetweenOptionsAndAdvancedAndControllerPreservesThoseNodes() throws Exception {
+		FutureTask<Void> task = new FutureTask<>(() -> {
+			FXMLLoader loader = loadRobotLabHolder();
+			TabPane tabs = (TabPane) loader.getNamespace().get("robotLabTabPane");
+			Tab head = (Tab) loader.getNamespace().get("headTab");
+			Tab scripts = (Tab) loader.getNamespace().get("robotScriptsTab");
+			Tab advanced = (Tab) loader.getNamespace().get("advancedTab");
+			VBox content = (VBox) loader.getNamespace().get("robotScriptsContent");
+			assertNotNull(scripts);
+			assertNotNull(content);
+			int headIndex = tabs.getTabs().indexOf(head);
+			assertTrue(headIndex >= 0);
+			assertSame(scripts, tabs.getTabs().get(headIndex + 1));
+			assertSame(advanced, tabs.getTabs().get(headIndex + 2));
+			assertTrue(scripts.getContent() instanceof ScrollPane);
+			ScrollPane scroll = (ScrollPane) scripts.getContent();
+			assertSame(content, scroll.getContent());
+			List<Tab> declaredTabs = new ArrayList<>(tabs.getTabs());
+			RobotLab lab = createRobotLab(loader);
+			assertEquals(declaredTabs, tabs.getTabs(), "Controller must not append a duplicate Scripts tab");
+			assertSame(scroll, scripts.getContent());
+			assertSame(content, scroll.getContent());
+			assertFalse(content.getChildren().isEmpty(), "Controller must render into the declared content");
+			refreshPanels(lab);
+			assertEquals(declaredTabs, tabs.getTabs());
+			assertSame(scroll, scripts.getContent());
+			assertSame(content, scroll.getContent());
+			return null;
+		});
+		Platform.runLater(task);
+		task.get(30, TimeUnit.SECONDS);
 	}
 
 	@ParameterizedTest
@@ -338,7 +373,8 @@ class RobotFeaturesComparisonTest {
 		return new RobotLab(session, mock(ActiveProject.class), (VBox) loader.getNamespace().get("baseRobotBox"),
 				(Button) loader.getNamespace().get("makeRobotButton"),
 				(TabPane) loader.getNamespace().get("robotLabTabPane"), (Tab) loader.getNamespace().get("bodyTab"),
-				(Tab) loader.getNamespace().get("headTab"), (Tab) loader.getNamespace().get("advancedTab"),
+				(Tab) loader.getNamespace().get("headTab"), (Tab) loader.getNamespace().get("robotScriptsTab"),
+				(VBox) loader.getNamespace().get("robotScriptsContent"), (Tab) loader.getNamespace().get("advancedTab"),
 				(GridPane) loader.getNamespace().get("RobotBasePanel"),
 				(GridPane) loader.getNamespace().get("controllerGrid"),
 				(GridPane) loader.getNamespace().get("controllerFeaturesGrid"), mock(WorkplaneManager.class),

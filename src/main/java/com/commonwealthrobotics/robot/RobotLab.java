@@ -80,11 +80,11 @@ public class RobotLab {
 	private boolean headDisabledBeforePhysics;
 
 	public RobotLab(SelectionSession session, ActiveProject ap, VBox baseRobotBox, Button makeRobotButton,
-			TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab advancedTab, GridPane robotBasePanel,
-			GridPane controllerGrid, GridPane controllerFeaturesGrid, WorkplaneManager workplane, VBox controllersVBox,
-			GridPane robotFeaturesComparison, VBox optionProvide, VBox optionsConsume, GridPane wheelOptionGrid,
-			GridPane legsOptionGrid, GridPane armsOptionGrid, BowlerStudio3dEngine engine, RulerManager ruler,
-			ControlSprites controlSprites) {
+			TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab robotScriptsTab, VBox robotScriptsContent,
+			Tab advancedTab, GridPane robotBasePanel, GridPane controllerGrid, GridPane controllerFeaturesGrid,
+			WorkplaneManager workplane, VBox controllersVBox, GridPane robotFeaturesComparison, VBox optionProvide,
+			VBox optionsConsume, GridPane wheelOptionGrid, GridPane legsOptionGrid, GridPane armsOptionGrid,
+			BowlerStudio3dEngine engine, RulerManager ruler, ControlSprites controlSprites) {
 		this.session = session;
 		this.ap = ap;
 		this.baseRobotBox = baseRobotBox;
@@ -93,8 +93,7 @@ public class RobotLab {
 		this.bodyTab = bodyTab;
 		this.headTab = headTab;
 		this.advancedTab = advancedTab;
-		scriptsTab = new RobotScriptsTab(work -> session.submit(work));
-		robotLabTabPane.getTabs().add(scriptsTab.getTab());
+		scriptsTab = new RobotScriptsTab(robotScriptsTab, robotScriptsContent, work -> session.submit(work));
 		scriptsTab.getTab().selectedProperty().addListener((observable, oldValue, selected) -> {
 			if (selected)
 				scriptsTab.refresh(ap.get(), selectedBuilder());

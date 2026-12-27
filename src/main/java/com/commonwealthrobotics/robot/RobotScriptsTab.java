@@ -15,10 +15,8 @@ import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.external.GroovyEclipseExternalEditor;
 import com.neuronrobotics.sdk.common.Log;
 
-import javafx.geometry.Insets;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
@@ -29,8 +27,8 @@ final class RobotScriptsTab {
 		void open(File file, Button button);
 	}
 
-	private final Tab tab = new Tab(RobotText.text("robot.scripts.tab"));
-	private final VBox content = new VBox(12);
+	private final Tab tab;
+	private final VBox content;
 	private final Consumer<Runnable> worker;
 	private final Consumer<Runnable> ui;
 	private final Editor editor;
@@ -39,23 +37,20 @@ final class RobotScriptsTab {
 	private List<RobotScriptCatalog.ScriptFile> displayed = Collections.emptyList();
 	private final Map<RobotScriptCatalog.ScriptFile, Button> actions = new IdentityHashMap<>();
 
-	RobotScriptsTab(Consumer<Runnable> worker) {
-		this(worker, BowlerStudio::runLater,
+	RobotScriptsTab(Tab tab, VBox content, Consumer<Runnable> worker) {
+		this(tab, content, worker, BowlerStudio::runLater,
 				(file, button) -> new GroovyEclipseExternalEditor().launch(file, button, () -> {
 				}), Log::error);
 	}
 
-	RobotScriptsTab(Consumer<Runnable> worker, Consumer<Runnable> ui, Editor editor, Consumer<Exception> errors) {
+	RobotScriptsTab(Tab tab, VBox content, Consumer<Runnable> worker, Consumer<Runnable> ui, Editor editor,
+			Consumer<Exception> errors) {
+		this.tab = tab;
+		this.content = content;
 		this.worker = worker;
 		this.ui = ui;
 		this.editor = editor;
 		this.errors = errors;
-		tab.setClosable(false);
-		tab.setGraphic(icon("robot-scripts-icon"));
-		content.setPadding(new Insets(10));
-		ScrollPane scroll = new ScrollPane(content);
-		scroll.setFitToWidth(true);
-		tab.setContent(scroll);
 		render(Collections.emptyList());
 	}
 

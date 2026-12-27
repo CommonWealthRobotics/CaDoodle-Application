@@ -63,6 +63,7 @@ import javafx.scene.Node;
 import javafx.scene.image.WritableImage;
 import javafx.scene.control.Button;
 import javafx.scene.control.RadioButton;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
@@ -869,8 +870,10 @@ class RobotLabControllerTest {
 		final MobileBase secondBase = mock(MobileBase.class);
 		final Tab body = new Tab("Body", new VBox());
 		final Tab head = new Tab("Head", new VBox());
+		final VBox scriptsContent = new VBox();
+		final Tab scripts = new Tab("Scripts", new ScrollPane(scriptsContent));
 		final Tab advanced = new Tab("Advanced");
-		final TabPane tabs = new TabPane(body, head, advanced);
+		final TabPane tabs = new TabPane(body, head, scripts, advanced);
 		final VBox root = new VBox(tabs);
 		final RobotLab lab;
 		final FxmlJogWidget widget;
@@ -926,7 +929,7 @@ class RobotLabControllerTest {
 			when(camera.getCamera()).thenReturn(new PerspectiveCamera());
 			when(engine.getFlyingCamera()).thenReturn(camera);
 			when(engine.getOverlayPane()).thenReturn(new Pane());
-			lab = new RobotLab(session, project, new VBox(), new Button(), tabs, body, head, advanced, new GridPane(),
+			lab = new RobotLab(session, project, new VBox(), new Button(), tabs, body, head, scripts, scriptsContent, advanced, new GridPane(),
 					new GridPane(), new GridPane(), mock(WorkplaneManager.class), new VBox(), new GridPane(),
 					new VBox(), new VBox(), new GridPane(), new GridPane(), new GridPane(), engine,
 					mock(RulerManager.class), mock(ControlSprites.class));

@@ -175,6 +175,11 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	private Tab headTab;
 
 	@FXML
+	private Tab robotScriptsTab;
+	@FXML
+	private VBox robotScriptsContent;
+
+	@FXML
 	private TabPane robotLabTabPane;
 
 	@FXML // fx:id="Button"
@@ -1709,9 +1714,9 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 		session.workplane.placeWorkplaneVisualization();
 		selectionBox.setWorkplaneManager(session.workplane);
 		robotLab = new RobotLab(session, ap, baseRobotBox, makeRobotButton, robotLabTabPane, bodyTab, headTab,
-				advancedTab, RobotBasePanel, controllerGrid, controllerFeaturesGrid, session.workplane, controllersVBox,
-				robotFeaturesComparison, optionProvide, optionsConsume, wheelOptionGrid, legsOptionGrid, armsOptionGrid,
-				engine, ruler, session.getControls());
+				robotScriptsTab, robotScriptsContent, advancedTab, RobotBasePanel, controllerGrid,
+				controllerFeaturesGrid, session.workplane, controllersVBox, robotFeaturesComparison, optionProvide,
+				optionsConsume, wheelOptionGrid, legsOptionGrid, armsOptionGrid, engine, ruler, session.getControls());
 		BowlerStudio.runLater(() -> {
 			onChange(engine.getFlyingCamera());
 		});

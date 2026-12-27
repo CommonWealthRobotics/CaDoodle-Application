@@ -15,10 +15,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
@@ -26,6 +29,7 @@ import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.layout.VBox;
 
@@ -47,7 +51,7 @@ class RobotScriptsTabTest {
 			Deque<Runnable> workers = new ArrayDeque<>();
 			Deque<Runnable> ui = new ArrayDeque<>();
 			List<File> opened = new ArrayList<>();
-			RobotScriptsTab panel = new RobotScriptsTab(workers::add, ui::add, (file, button) -> opened.add(file),
+			RobotScriptsTab panel = createPanel(workers::add, ui::add, (file, button) -> opened.add(file),
 					failure -> fail(failure));
 			render(panel, Collections.singletonList(new RobotScriptCatalog.Script("controller", "robot",
 					Optional.of(source.getName()), Optional.of(() -> source))));
@@ -74,7 +78,7 @@ class RobotScriptsTabTest {
 		File source = Files.createFile(directory.resolve("controller.groovy")).toFile();
 		onFx(() -> {
 			List<Exception> errors = new ArrayList<>();
-			RobotScriptsTab panel = new RobotScriptsTab(Runnable::run, Runnable::run, (file, button) -> {
+			RobotScriptsTab panel = createPanel(Runnable::run, Runnable::run, (file, button) -> {
 				throw new IllegalStateException("Editor startup failed");
 			}, errors::add);
 			render(panel, Collections.singletonList(new RobotScriptCatalog.Script("controller", "robot",
@@ -93,8 +97,8 @@ class RobotScriptsTabTest {
 		onFx(() -> {
 			List<File> opened = new ArrayList<>();
 			List<Exception> errors = new ArrayList<>();
-			RobotScriptsTab panel = new RobotScriptsTab(Runnable::run, Runnable::run,
-					(file, button) -> opened.add(file), errors::add);
+			RobotScriptsTab panel = createPanel(Runnable::run, Runnable::run, (file, button) -> opened.add(file),
+					errors::add);
 			render(panel, Collections.singletonList(RobotScriptCatalog.git("ik", "arm", null)));
 			assertTrue(button(panel, 0).isDisabled());
 			button(panel, 0).fire();
@@ -123,8 +127,8 @@ class RobotScriptsTabTest {
 		onFx(() -> {
 			Deque<Runnable> workers = new ArrayDeque<>();
 			Deque<Runnable> ui = new ArrayDeque<>();
-			RobotScriptsTab panel = new RobotScriptsTab(workers::add, ui::add,
-					(file, button) -> fail("Unexpected launch"), failure -> fail(failure));
+			RobotScriptsTab panel = createPanel(workers::add, ui::add, (file, button) -> fail("Unexpected launch"),
+					failure -> fail(failure));
 			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
 			CaDoodleFile project = mock(CaDoodleFile.class);
 			when(builder.getControllerScript(project)).thenReturn(source);
@@ -159,8 +163,8 @@ class RobotScriptsTabTest {
 				failure -> fail(failure));
 		onFx(() -> {
 			List<File> opened = new ArrayList<>();
-			RobotScriptsTab panel = new RobotScriptsTab(Runnable::run, Runnable::run,
-					(file, button) -> opened.add(file), failure -> fail(failure));
+			RobotScriptsTab panel = createPanel(Runnable::run, Runnable::run, (file, button) -> opened.add(file),
+					failure -> fail(failure));
 			panel.render(files);
 			assertEquals(1, content(panel).getChildren().size());
 			VBox card = (VBox) content(panel).getChildren().get(0);
@@ -194,8 +198,8 @@ class RobotScriptsTabTest {
 		assertEquals(1, errors.size());
 		onFx(() -> {
 			List<File> opened = new ArrayList<>();
-			RobotScriptsTab panel = new RobotScriptsTab(Runnable::run, Runnable::run,
-					(file, button) -> opened.add(file), errors::add);
+			RobotScriptsTab panel = createPanel(Runnable::run, Runnable::run, (file, button) -> opened.add(file),
+					errors::add);
 			panel.render(files);
 			assertEquals(2, content(panel).getChildren().size());
 			String initialDescription = ((javafx.scene.control.Label) ((VBox) content(panel).getChildren().get(0))
@@ -211,6 +215,42 @@ class RobotScriptsTabTest {
 			assertTrue(button(panel, 0).isDisabled());
 			assertEquals(1, errors.size());
 		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void preservesSuppliedTabScrollAndContentWhenRenderingAndClearing(boolean defaultServices) throws Exception {
+		onFx(() -> {
+			VBox content = new VBox();
+			ScrollPane scroll = new ScrollPane(content);
+			Tab tab = new Tab("Scripts", scroll);
+			Tab head = new Tab("Options");
+			Tab advanced = new Tab("Advanced");
+			TabPane tabs = new TabPane(head, tab, advanced);
+			RobotScriptsTab panel = defaultServices
+					? new RobotScriptsTab(tab, content, Runnable::run)
+					: new RobotScriptsTab(tab, content, Runnable::run, Runnable::run,
+							(file, button) -> fail("Unexpected launch"), failure -> fail(failure));
+			assertSame(tab, panel.getTab());
+			assertSame(scroll, tab.getContent());
+			assertSame(content, scroll.getContent());
+			assertFalse(content.getChildren().isEmpty());
+			render(panel, Collections.singletonList(RobotScriptCatalog.git("ik", "arm", null)));
+			assertTrue(content.getChildren().get(0) instanceof VBox);
+			assertTrue(button(panel, 0).isDisabled());
+			panel.clear();
+			assertFalse(content.getChildren().get(0) instanceof VBox);
+			assertSame(scroll, tab.getContent());
+			assertSame(content, scroll.getContent());
+			assertEquals(Arrays.asList(head, tab, advanced), tabs.getTabs());
+		});
+	}
+
+	private static RobotScriptsTab createPanel(Consumer<Runnable> worker, Consumer<Runnable> ui,
+			RobotScriptsTab.Editor editor, Consumer<Exception> errors) {
+		VBox content = new VBox();
+		Tab tab = new Tab("Scripts", new ScrollPane(content));
+		return new RobotScriptsTab(tab, content, worker, ui, editor, errors);
 	}
 
 	private static void render(RobotScriptsTab panel, List<RobotScriptCatalog.Script> scripts) {
