@@ -346,3 +346,21 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madh
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod/ThreeDPrintCad.groovy"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-228-Beaming_Hologram/Doodle-228-Beaming_Hologram.doodle"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-228-Beaming_Hologram/Doodle-228-Beaming_Hologram.doodle"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/.local/bin"
+dest = "/home/hephaestus/.local/bin"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com/3f9fef17b23acfadf3f7/servo.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com/3f9fef17b23acfadf3f7/servo.groovy"
+read_only = true
+enabled = true
