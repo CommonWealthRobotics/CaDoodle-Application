@@ -847,6 +847,28 @@ class RobotLabControllerTest {
 		});
 	}
 
+	@Test
+	void devicePanelStaysBelowMainPanelWhenRobotSelectionIsRestored() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			VBox page = (VBox) field("baseRobotBox").get(f.lab);
+			GridPane mainPanel = (GridPane) field("robotBasePanel").get(f.lab);
+			RobotDevicePanel devices = (RobotDevicePanel) field("devicePanel").get(f.lab);
+			f.select("first");
+			f.refresh();
+			assertSame(mainPanel, devices.getParent());
+			assertEquals(Integer.valueOf(7), GridPane.getRowIndex(devices));
+			assertEquals(Integer.valueOf(GridPane.REMAINING), GridPane.getColumnSpan(devices));
+			f.select("non-robot");
+			f.refresh();
+			assertFalse(page.getChildren().contains(mainPanel));
+			f.select("first");
+			f.refresh();
+			assertSame(mainPanel, devices.getParent());
+			assertTrue(page.getChildren().contains(mainPanel));
+		});
+	}
+
 	private static final class Fixture {
 		final SelectionSession session = mock(SelectionSession.class);
 		final ActiveProject project = mock(ActiveProject.class);

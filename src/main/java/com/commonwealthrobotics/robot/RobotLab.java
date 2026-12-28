@@ -60,6 +60,7 @@ public class RobotLab {
 	private GridPane legsOptionGrid;
 	private GridPane armsOptionGrid;
 	private final RobotOptionResources optionResources = new RobotOptionResources();
+	private final RobotDevicePanel devicePanel = new RobotDevicePanel();
 	private LimbControlManager manager;
 	private boolean updating;
 	private boolean updatePending;
@@ -89,6 +90,8 @@ public class RobotLab {
 		this.session = session;
 		this.ap = ap;
 		this.baseRobotBox = baseRobotBox;
+		robotBasePanel.add(devicePanel, 0, 7, GridPane.REMAINING, 1);
+		GridPane.setHgrow(devicePanel, javafx.scene.layout.Priority.ALWAYS);
 		this.makeRobotButton = makeRobotButton;
 		this.robotLabTabPane = robotLabTabPane;
 		this.bodyTab = bodyTab;
@@ -221,6 +224,7 @@ public class RobotLab {
 	public void onCancel() {
 		if (session.isPhysicsActive())
 			return;
+		session.cancelControllerMoveMode();
 		baseJog.reset();
 		jogController.reset();
 		placement.cancel();
@@ -275,20 +279,32 @@ public class RobotLab {
 	private void setupMainPanel() {
 		if (session.isPhysicsActive())
 			return;
+		MobileBaseBuilder displayedBuilder = builder;
+		if (displayedBuilder != null) {
+			for (AddRobotController controller : displayedBuilder.getControllers()) {
+				ControllerOption option = controller.getController();
+				optionResources.prepare(option, () -> option.build(ap.get()));
+			}
+			for (AddRobotLimb limb : displayedBuilder.getLimbs()) {
+				LimbOption option = limb.getLimbOption();
+				optionResources.prepare(option, () -> option.build(ap.get()));
+			}
+		}
 		BowlerStudio.runLater(() -> {
 			if (session.isPhysicsActive())
 				return;
 			controllersVBox.getChildren().clear();
+			devicePanel.clear();
 			robotFeaturesComparison.getChildren().clear();
 			robotFeaturesComparison.setVisible(false);
 			robotFeaturesComparison.setManaged(false);
-			if (builder == null) {
+			if (displayedBuilder == null) {
 				controllersVBox.getChildren().add(new Label(RobotText.text("robot.noBuilder")));
 				refreshOptions();
 				return;
 			}
 
-			ArrayList<AddRobotController> controllers2 = builder.getControllers();
+			ArrayList<AddRobotController> controllers2 = displayedBuilder.getControllers();
 			if (controllers2.size() == 0) {
 				controllersVBox.getChildren().add(new Label(RobotText.text("robot.noControllers")));
 
@@ -300,11 +316,14 @@ public class RobotLab {
 					ControllerOption controller = ac.getController();
 					combined.add(controller.getProvides());
 					requirements.add(RobotFeaturesView.orEmpty(controller.getConsumes()));
-					controllersVBox.getChildren().add(new Label(RobotText.text("robot.controller.summary", num,
-							RobotText.controllerType(controller.getType()))));
+					Label summary = new Label(RobotText.text("robot.controller.summary", num,
+							RobotText.controllerType(controller.getType())));
+					summary.setWrapText(true);
+					summary.setMinWidth(0);
+					controllersVBox.getChildren().add(summary);
 					num++;
 				}
-				for (AddRobotLimb c : builder.getLimbs()) {
+				for (AddRobotLimb c : displayedBuilder.getLimbs()) {
 					LimbOption controller = c.getLimbOption();
 					combined.add(controller.getProvides());
 					requirements.add(RobotFeaturesView.orEmpty(controller.getConsumes()));
@@ -312,6 +331,24 @@ public class RobotLab {
 
 				RobotFeaturesView.renderSummary(combined, requirements, robotFeaturesComparison);
 				controllersVBox.getChildren().add(RobotFeaturesView.summaryWarning(combined, requirements));
+			}
+			int controllerNumber = 1;
+			for (AddRobotController controller : controllers2) {
+				String name = RobotText.text("robot.controller.summary", controllerNumber++,
+						RobotText.controllerType(controller.getController().getType()));
+				devicePanel.addDevice(name, controller.getController().getImage(),
+						() -> session.isControllerMoveModeActive(controller), () -> {
+							stopController();
+							session.toggleControllerMoveMode(controller, controller.getNamesAddedInThisOperation());
+						});
+			}
+			int limbNumber = 1;
+			for (AddRobotLimb limb : displayedBuilder.getLimbs()) {
+				String name = limb.getLimbOption().getName() + " (" + RobotText.number(limbNumber++, 0) + ")";
+				devicePanel.addDevice(name, limb.getLimbOption().getImage(), () -> false, () -> {
+					session.cancelControllerMoveMode();
+					session.selectAll(limb.getNamesAddedInThisOperation());
+				});
 			}
 			refreshOptions();
 		});
@@ -543,7 +580,7 @@ public class RobotLab {
 				}
 
 				if (!baseRobotBox.getChildren().contains(robotBasePanel))
-					baseRobotBox.getChildren().add(robotBasePanel);
+					baseRobotBox.getChildren().add(0, robotBasePanel);
 				headTab.setDisable(false);
 			}
 			updateJogTarget();

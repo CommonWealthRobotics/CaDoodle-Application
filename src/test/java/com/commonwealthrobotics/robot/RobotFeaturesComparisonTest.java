@@ -89,7 +89,7 @@ class RobotFeaturesComparisonTest {
 			matches++;
 			Element parentGrid = (Element) grid.getParentNode().getParentNode();
 			assertEquals("RobotBasePanel", parentGrid.getAttribute("fx:id"));
-			assertEquals("4", grid.getAttribute("GridPane.rowIndex"));
+			assertEquals("5", grid.getAttribute("GridPane.rowIndex"));
 		}
 		assertEquals(1, matches);
 	}

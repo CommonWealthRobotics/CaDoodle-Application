@@ -122,11 +122,12 @@ final class RobotFeaturesView {
 		}
 		comparison.getChildren().clear();
 		comparison.getColumnConstraints().clear();
-		comparison.setMinWidth(Region.USE_PREF_SIZE);
+		comparison.setMinWidth(0);
 		comparison.setHgap(12);
 		comparison.setVgap(6);
 		for (int i = 0; i < 2; i++) {
 			ColumnConstraints column = new ColumnConstraints();
+			column.setMinWidth(0);
 			column.setHgrow(Priority.ALWAYS);
 			comparison.getColumnConstraints().add(column);
 		}
@@ -164,8 +165,11 @@ final class RobotFeaturesView {
 				? RobotText.number(provided.getBatteryWattHours() / peakWatts, 2) + " "
 						+ RobotText.text("robot.unit.hours")
 				: RobotText.text("robot.runtime.noLoad");
-		HBox row = new HBox(6, icon(Feature.CAPACITY, false), new Label(value),
-				new Label(RobotText.text("robot.feature.estimatedRuntime")));
+		Label amount = wrappingLabel(value);
+		Label name = wrappingLabel(RobotText.text("robot.feature.estimatedRuntime"));
+		HBox row = new HBox(6, icon(Feature.CAPACITY, false), amount, name);
+		row.setMinWidth(0);
+		HBox.setHgrow(name, Priority.ALWAYS);
 		row.setAlignment(Pos.CENTER_LEFT);
 		row.getStyleClass().addAll("robot-feature-row", "robot-estimated-runtime");
 		row.setUserData(Feature.CAPACITY);
@@ -284,9 +288,11 @@ final class RobotFeaturesView {
 
 	private static Node row(Feature feature, ControllerFeatures values, boolean unavailable, boolean warning,
 			String role) {
-		Label name = new Label(feature.label());
-		Label amount = new Label(feature.amount(values));
+		Label name = wrappingLabel(feature.label());
+		Label amount = wrappingLabel(feature.amount(values));
 		HBox row = new HBox(6, icon(feature, unavailable), amount, name);
+		row.setMinWidth(0);
+		HBox.setHgrow(name, Priority.ALWAYS);
 		row.setAlignment(Pos.CENTER_LEFT);
 		row.getStyleClass().add("robot-feature-row");
 		row.setUserData(feature);
@@ -300,6 +306,14 @@ final class RobotFeaturesView {
 		row.setAccessibleText(description);
 		Tooltip.install(row, new Tooltip(description));
 		return row;
+	}
+
+	private static Label wrappingLabel(String text) {
+		Label label = new Label(text);
+		label.setWrapText(true);
+		label.setMinWidth(0);
+		label.setMinHeight(Region.USE_PREF_SIZE);
+		return label;
 	}
 
 	private static Node badge(Feature feature, ControllerFeatures values, boolean unavailable, boolean warning,

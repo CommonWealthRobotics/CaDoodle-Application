@@ -175,6 +175,8 @@ class RobotBodySelectionRefreshTest {
 			set("ap", project);
 			set("meshes", new HashMap<>());
 			set("robotBodyPreview", preview);
+			set("controllerMoveMode", new ControllerMoveMode());
+			set("moveGate", new Object());
 			set("selectionListeners", Collections.singletonList(selectionChanged));
 			LinkedHashSet<CSG> selected = new LinkedHashSet<>();
 			for (CSG part : state)

@@ -364,3 +364,27 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com/3f9fef17b23acfadf3f7/servo.groovy"
 read_only = true
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/chamferedScrew"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/chamferedScrew"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Hardware-Dimensions/json/hobbyServo.json"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Hardware-Dimensions/json/hobbyServo.json"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Hardware-Dimensions/json/chamferedScrew.json"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Hardware-Dimensions/json/chamferedScrew.json"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/bin/BowlerStudioInstall"
+dest = "/home/hephaestus/bin/BowlerStudioInstall"
+read_only = true
+enabled = true

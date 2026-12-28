@@ -2168,6 +2168,7 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 		if (session.isPhysicsActive())
 			return;
 		com.neuronrobotics.sdk.common.Log.debug("MainController:Cancel event");
+		session.cancelControllerMoveMode();
 		if (session.timeoutMoveThread != null)
 			return;
 		session.submit(() -> {

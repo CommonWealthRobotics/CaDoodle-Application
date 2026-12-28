@@ -126,6 +126,7 @@ import javafx.scene.shape.MeshView;
 import javafx.scene.shape.TriangleMesh;
 import javafx.scene.text.Font;
 import javafx.scene.transform.Affine;
+import javafx.scene.transform.NonInvertibleTransformException;
 import javafx.scene.transform.Scale;
 import javafx.stage.Popup;
 import javafx.geometry.HPos;
@@ -312,6 +313,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private final Object moveGate = new Object();
 	private final ManipulatorBoundsTracker manipulatorBounds = new ManipulatorBoundsTracker();
 	private final RobotBodyMovePreview robotBodyPreview = new RobotBodyMovePreview();
+	private final ControllerMoveMode controllerMoveMode = new ControllerMoveMode();
 	private final LimbBoundsLifecycle limbBounds = new LimbBoundsLifecycle();
 	private final EditingControlsVisibility editingControlsVisibility = new EditingControlsVisibility();
 	private volatile boolean physicsActive;
@@ -1048,6 +1050,16 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		double[][] cameraRotation = cameraPose.getRotation().getRotationMatrix();
 		Point3D cameraForward = new Point3D(cameraRotation[0][2], cameraRotation[1][2], cameraRotation[2][2]);
 
+		TriangleMesh mesh = new TriangleMesh();
+		MeshView view = createFeatureEdgeView(csg, mesh);
+		javafx.scene.transform.Transform localToWorld = view.getLocalToParentTransform();
+		Point3D localCameraPosition;
+		try {
+			localCameraPosition = localToWorld.inverseTransform(cameraPosition);
+		} catch (NonInvertibleTransformException e) {
+			throw new IllegalStateException("Non-invertible feature-edge manipulator for " + csg.getName(), e);
+		}
+
 		String widthMode = SceneStyleConfig.getString("edges.widthMode", "screen");
 		boolean screenWidth = !"world".equalsIgnoreCase(widthMode);
 
@@ -1071,7 +1083,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				count += 2;
 			}
 
-			Point3D center = new Point3D(cx / count, cy / count, cz / count);
+			// Projection uses world positions; prism vertices stay local to the manipulator
+			Point3D center = localToWorld.transform(cx / count, cy / count, cz / count);
 			double centerDepth = Math.max(0.1, center.subtract(cameraPosition).dotProduct(cameraForward));
 			double centerRadius = Math.max(0.0001, engine.screenToSceneMMscale(center) * widthPx * 0.5);
 
@@ -1085,19 +1098,17 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			double radius = worldRadius;
 
 			if (screenWidth) {
-				Point3D midpoint = new Point3D((edge.a.x + edge.b.x) / 2.0, (edge.a.y + edge.b.y) / 2.0,
+				Point3D midpoint = localToWorld.transform((edge.a.x + edge.b.x) / 2.0, (edge.a.y + edge.b.y) / 2.0,
 						(edge.a.z + edge.b.z) / 2.0);
 				double depth = Math.max(0.1, midpoint.subtract(cameraPosition).dotProduct(cameraForward));
 				radius = Math.max(0.0001, screenRadiusPerDepth * depth);
 			}
 
-			addEdgePrism(points, faces, edge, cameraPosition, radius);
+			addEdgePrism(points, faces, edge, localCameraPosition, radius);
 		}
 
 		if (points.isEmpty())
 			return group;
-
-		TriangleMesh mesh = new TriangleMesh();
 
 		float[] pointArray = new float[points.size()];
 		for (int i = 0; i < points.size(); i++)
@@ -1114,7 +1125,6 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		PhongMaterial material = new PhongMaterial(highlighted ? highlightEdgeColor() : defaultEdgeColor());
 		material.setSpecularColor(Color.BLACK);
 
-		MeshView view = createFeatureEdgeView(csg, mesh);
 		view.setMaterial(material);
 		view.setCullFace(CullFace.NONE);
 		view.setMouseTransparent(true);
@@ -1717,14 +1727,17 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			TransformFactory.nrToAffine(new TransformNR(), getControls().getViewRotation());
 			boolean lockMove = moveLock();
 			List<String> selectedSnapshot = selectedSnapshot();
+			boolean controllerMove = controllerMoveMode.matches(selectedSnapshot);
 			for (CSG c : getSelectedCSG(selectedSnapshot)) {
 				MeshHolder meshHolder = getMeshes().get(c);
 				if (meshHolder != null) {
 					MeshView meshView = meshHolder.getDisplay();
 					if (!robotBodyPreview.handles(c)) {
-						meshView.getTransforms().addAll(getControls().getViewRotation(), selection);
+						ControllerMovePreview.attach(meshView, getControls().getViewRotation(), selection,
+								controllerMove);
 						if (meshHolder.edges != null)
-							meshHolder.edges.getTransforms().addAll(getControls().getViewRotation(), selection);
+							ControllerMovePreview.attach(meshHolder.edges, getControls().getViewRotation(), selection,
+									controllerMove);
 					}
 
 					if (!c.isLock() && !c.isMotionLock() && !c.isInGroup())
@@ -2032,6 +2045,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			return new Button("Print Settings");
 		}
 
+		MaterialMassCalculator massCalculator = new MaterialMassCalculator(root);
+
 		// --- Helper to build button label ---
 		// Declared as an array so lambdas below can call it
 		Runnable[] updateLabel = {null};
@@ -2051,24 +2066,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				if ("FDM".equals(type))
 					label += " / " + infill + "%";
 
-				// Look up density using the original type key
-
-				if (root.has(type)) {
-					JsonObject section = root.get(type).getAsJsonObject();
-					if (section.has(material)) {
-						JsonObject matObj = section.get(material).getAsJsonObject();
-						if (matObj.has("density_g_cm3")) {
-							localDensity = matObj.get("density_g_cm3").getAsDouble();
-							// Now 'type' is still "FDM", so this check works correctly
-							if ("FDM".equals(type) && section.has(infill)) {
-								JsonObject infillObj = section.get(infill).getAsJsonObject();
-								if (infillObj.has("effective_density_multiplier"))
-									localDensity *= infillObj.get("effective_density_multiplier").getAsDouble();
-							}
-						}
-					}
-				}
-				mass += (c.getVolume() * localDensity / 1000.0);
+				localDensity = massCalculator.densityKgPerCubicMeter(c) / 1000.0;
+				mass += massCalculator.massKg(c) * 1000.0;
 			}
 			if (linkedHashSet.size() == 1)
 				button.setText(label + " \n " + String.format(Locale.getDefault(), "%.4f g/cm^3", localDensity));
@@ -2537,8 +2536,70 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		selectionListeners.add(listener);
 	}
 
+	/** Toggle a one-shot geometry move; called synchronously on the FX thread. */
+	public void toggleControllerMoveMode(Object source, List<String> names) {
+		if (!javafx.application.Platform.isFxApplicationThread())
+			throw new IllegalStateException("Controller move mode requires the FX thread");
+		java.util.Objects.requireNonNull(source, "source");
+		if (isControllerMoveModeActive(source)) {
+			cancelControllerMoveMode();
+			return;
+		}
+		if (isPhysicsActive() || !ap.isOpen() || ap.get().isOperationRunning())
+			return;
+		List<String> requested = new ArrayList<>(names);
+		if (requested.isEmpty())
+			return;
+		Set<String> available = new HashSet<>();
+		for (CSG part : getCurrentState())
+			if (!part.isHide() && !part.isInGroup())
+				available.add(part.getName());
+		if (!available.containsAll(requested))
+			return;
+		cancelOperationModes();
+		synchronized (moveGate) {
+			resetPendingMove();
+			controllerMoveMode.activate(source, requested);
+		}
+		selectAllFromCurrentState(requested);
+	}
+
+	public boolean isControllerMoveModeActive(Object source) {
+		return controllerMoveMode.isActive(source);
+	}
+
+	public void cancelControllerMoveMode() {
+		if (!invalidateControllerMove())
+			return;
+		fireSelectionChanged();
+		updateControlsDisplayOfSelected();
+		updateRobotLab.run();
+	}
+
+	private boolean invalidateControllerMove() {
+		synchronized (moveGate) {
+			if (!controllerMoveMode.isActive())
+				return false;
+			controllerMoveMode.cancel();
+			resetPendingMove();
+			return true;
+		}
+	}
+
+	/** Called with moveGate held; submitted operations retain their worker ownership. */
+	private void resetPendingMove() {
+		if (!applyingMoveOperation) {
+			timeoutMoveThread = null;
+			sessionDeltaX = 0;
+			sessionDeltaY = 0;
+			sessionDeltaZ = 0;
+			robotBodyPreview.restore();
+			manipulation.reset();
+		}
+	}
+
 	private void refreshRobotBodyPreview() {
-		if (ap.isOpen())
+		if (ap.isOpen() && !controllerMoveMode.isActive())
 			robotBodyPreview.select(ap.get(), selectedSnapshot());
 		else
 			robotBodyPreview.clear();
@@ -2547,6 +2608,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private void fireSelectionChanged() {
 		if (isPhysicsActive())
 			return;
+		synchronized (moveGate) {
+			if (!controllerMoveMode.matches(selectedSnapshot()))
+				invalidateControllerMove();
+		}
 		refreshRobotBodyPreview();
 		conversionButtonsAwaitSelection = false;
 		refreshBezierSelection();
@@ -2799,7 +2864,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	public Thread commitMove(TransformNR delta, List<String> names) throws InvalidLocationMove {
 		synchronized (moveGate) {
 			robotBodyPreview.clear();
-			return ap.addOp(new MoveCenter().setLocation(delta).setNames(names, ap.get()));
+			MoveCenter move = new MoveCenter().setLocation(delta).setNames(names, ap.get());
+			if (controllerMoveMode.matches(names))
+				move.setGeometryOnly();
+			return ap.addOp(move);
 		}
 	}
 
@@ -3548,6 +3616,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	public void cancelOperationModes() {
 		if (isPhysicsActive())
 			return;
+		cancelControllerMoveMode();
 		BowlerStudio.runLater(bezierHandleControllers::cancelDrag);
 		bezierLoftPicking.cancel(workplane);
 		if (getControls() == null)
@@ -3686,6 +3755,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			return;
 		if (applyingMoveOperation)
 			return;
+		final long moveGeneration;
+		synchronized (moveGate) {
+			moveGeneration = controllerMoveMode.generation();
+		}
 		submit(() -> {
 			if (isPhysicsActive())
 				return;
@@ -3695,7 +3768,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				// onUpdate's manipulator reset, so the whole request must be
 				// serialized against them.
 				synchronized (moveGate) {
-					if (applyingMoveOperation)
+					if (applyingMoveOperation || !controllerMoveMode.isCurrent(moveGeneration))
 						return;
 					if (moveLock())
 						return;
@@ -3779,6 +3852,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 								// refreshing timeSinceLastMove and the manipulator
 								// until the user stops pressing keys.
 								while ((System.currentTimeMillis() - timeSinceLastMove) < 800) {
+									if (!controllerMoveMode.isCurrent(moveGeneration))
+										return;
 									try {
 										Thread.sleep(100);
 										// com.neuronrobotics.sdk.common.Log.debug("Waiting to apply move...");
@@ -3790,22 +3865,14 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 								// process thread while holding the gate, so a queued
 								// arrow-key request can not overwrite the manipulator
 								// or the deltas between the snapshot and the commit.
-								TransformNR commitLocation;
-								List<String> commitNames;
-								synchronized (moveGate) {
-									applyingMoveOperation = true;
-									sessionDeltaX = 0;
-									sessionDeltaY = 0;
-									sessionDeltaZ = 0;
-									commitLocation = manipulation.getInLocal().copy();
-									commitNames = selectedSnapshot();
-								}
+								java.util.Optional<Thread> operation = commitPendingMove(moveGeneration,
+										Thread.currentThread());
+								if (!operation.isPresent())
+									return;
 								try {
-									commitMove(commitLocation, commitNames).join();
+									operation.get().join();
 									TickToc.tic("save");
 								} catch (InterruptedException e) {
-									com.neuronrobotics.sdk.common.Log.error(e);
-								} catch (InvalidLocationMove e) {
 									com.neuronrobotics.sdk.common.Log.error(e);
 								} catch (Throwable t) {
 									Log.error(t);
@@ -3814,10 +3881,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 							} catch (Throwable t) {
 								Log.error(t);
 							} finally {
-								synchronized (moveGate) {
-									applyingMoveOperation = false;
-									timeoutMoveThread = null;
-								}
+								finishPendingMove(Thread.currentThread());
 							}
 						});
 						timeoutMoveThread.start();
@@ -3831,6 +3895,27 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				Log.error(t);
 			}
 		});
+	}
+
+	java.util.Optional<Thread> commitPendingMove(long generation, Thread worker) throws InvalidLocationMove {
+		synchronized (moveGate) {
+			if (!controllerMoveMode.isCurrent(generation) || timeoutMoveThread != worker)
+				return java.util.Optional.empty();
+			applyingMoveOperation = true;
+			sessionDeltaX = 0;
+			sessionDeltaY = 0;
+			sessionDeltaZ = 0;
+			return java.util.Optional.of(commitMove(manipulation.getInLocal().copy(), selectedSnapshot()));
+		}
+	}
+
+	void finishPendingMove(Thread worker) {
+		synchronized (moveGate) {
+			if (timeoutMoveThread == worker) {
+				applyingMoveOperation = false;
+				timeoutMoveThread = null;
+			}
+		}
 	}
 
 	private void resetManipulator() {
@@ -4176,6 +4261,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	public void setActiveProject(ActiveProject ap, WorkplaneManager workplane) {
+		invalidateControllerMove();
 		robotBodyPreview.clear();
 		bezierLoftPicking.cancel(this.workplane);
 		bezierSliceBindings.clear();
@@ -4234,6 +4320,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void stopRobotControl() {
+		invalidateControllerMove();
 		for (Runnable listener : operationStartListeners)
 			listener.run();
 		robotBodyPreview.clear();
@@ -4241,6 +4328,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	@Override
 	public void onRegenerateStart(CaDoodleOperation source) {
+		invalidateControllerMove();
+		robotBodyPreview.clear();
 		BowlerStudio.runLater(bezierHandleControllers::hide);
 		// com.neuronrobotics.sdk.common.Log.debug("Disable parametrics ");
 		BowlerStudio.runLater(() -> parametrics.setDisable(true));
