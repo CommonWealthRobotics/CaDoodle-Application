@@ -37,12 +37,12 @@
          <rowConstraints>
             <RowConstraints vgrow="NEVER" />
             <RowConstraints vgrow="NEVER" />
-            <RowConstraints valignment="TOP" vgrow="NEVER" />
+            <RowConstraints valignment="TOP" vgrow="ALWAYS" />
          </rowConstraints>
          <children>
             <VBox GridPane.halignment="LEFT" GridPane.hgrow="ALWAYS" GridPane.rowIndex="2" GridPane.valignment="TOP" GridPane.vgrow="ALWAYS">
                <children>
-                  <HBox fx:id="drawerHolder" minHeight="-Infinity" minWidth="-Infinity" pickOnBounds="false" spacing="3.0" VBox.vgrow="ALWAYS">
+                  <HBox fx:id="drawerHolder" minHeight="0.0" minWidth="-Infinity" pickOnBounds="false" spacing="3.0" VBox.vgrow="ALWAYS">
                      <children>
                         <AnchorPane fx:id="RobotLabHolder" minWidth="360.0" prefWidth="360.0" maxWidth="360.0">
                            <children>
@@ -578,7 +578,7 @@
                   
             <Region maxHeight="1" minHeight="1" minWidth="1" />
 
-                  <AnchorPane fx:id="timelineHolder" style="-fx-border-width: 1 0 0 0; -fx-border-color: #BBBBBB;" VBox.vgrow="NEVER">
+                  <AnchorPane fx:id="timelineHolder" minHeight="-Infinity" style="-fx-border-width: 1 0 0 0; -fx-border-color: #BBBBBB;" VBox.vgrow="NEVER">
                      <children>
                         <GridPane fx:id="timelineGridPane" alignment="CENTER" layoutY="10.0" maxHeight="250.0" minHeight="250.0" prefHeight="250.0" AnchorPane.bottomAnchor="-1.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="9.0">
                            <columnConstraints>
