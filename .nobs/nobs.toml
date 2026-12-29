@@ -478,3 +478,39 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodl
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-229-Prolific_Gyrocopter"
 read_only = true
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com/3f9fef17b23acfadf3f7"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com/3f9fef17b23acfadf3f7"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com/0c31993200bb48a12613ce9b48a29b22"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com/0c31993200bb48a12613ce9b48a29b22"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/microbitCadGenerator"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/microbitCadGenerator"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/CaDoodle-Example-Objects/cube.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/CaDoodle-Example-Objects/cube.groovy"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/defaultlegLeft.xml"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/defaultlegLeft.xml"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/CaDoodle-Example-Objects/materials_density.json"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/CaDoodle-Example-Objects/materials_density.json"
+read_only = true
+enabled = true
