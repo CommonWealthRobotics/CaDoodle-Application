@@ -99,10 +99,16 @@ class LimbHandleBodyPoseTest {
 					new TransformNR(-40, 12, 80, new RotationNR(-15, 25, 60)), new TransformNR()}) {
 				when(limb.getFiducialToGlobalTransform()).thenReturn(body);
 				when(limb.getCurrentTaskSpaceTransform()).thenReturn(body.times(tip));
+				TransformNR originalGlobal = body.copy();
+				TransformNR originalFiducial = root.copy();
 				manager.threeDTarget(800, 600, -400, new TransformNR(), false, 60);
 				assertTarget(manager.baseManipulator, workplane.inverse().times(body).times(root));
 				assertTarget(manager.tipManipulator, workplane.inverse().times(body).times(tip));
+				assertEquals(0, originalGlobal.getMatrixTransform().minus(body.getMatrixTransform()).normF(), 1e-12);
+				assertEquals(0, originalFiducial.getMatrixTransform().minus(root.getMatrixTransform()).normF(), 1e-12);
 			}
+			verify(limb, never()).setGlobalToFiducialTransform(any(TransformNR.class));
+			verify(limb, never()).setRobotToFiducialTransform(any(TransformNR.class));
 			return null;
 		});
 		Platform.runLater(task);

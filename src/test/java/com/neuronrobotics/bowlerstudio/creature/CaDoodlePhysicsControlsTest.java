@@ -8,6 +8,7 @@ import java.util.ResourceBundle;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -65,6 +66,99 @@ class CaDoodlePhysicsControlsTest {
 			verify(f.manager).stop();
 			f.controls.close();
 		});
+	}
+
+	@Test
+	void startupFailureResetsAllButtonsAndAllowsRetryWithoutStop() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			doAnswer(invocation -> {
+				f.state(State.ERROR);
+				f.listener.onError(new IllegalStateException("engine creation failed"));
+				return null;
+			}).when(f.manager).start();
+			f.start.fire();
+			assertButtons(f, false, true, true, true);
+			assertTrue(f.error.isVisible());
+			assertRetryLifecycle(f);
+			f.controls.close();
+		});
+	}
+
+	@Test
+	void initializationAndRuntimeFailureWaitForCleanupThenAllowRetry() throws Exception {
+		for (State failingState : new State[]{State.STARTING, State.RUNNING}) {
+			AtomicReference<Fixture> fixture = new AtomicReference<>();
+			CompletableFuture<Void> cleanup = new CompletableFuture<>();
+			AtomicReference<Boolean> sessionActive = new AtomicReference<>(false);
+			onFx(() -> {
+				Fixture f = new Fixture();
+				fixture.set(f);
+				f.controls.setSessionActiveListener(sessionActive::set);
+				doAnswer(invocation -> {
+					when(f.manager.getCleanupCompletion()).thenReturn(cleanup);
+					f.state(failingState);
+					return null;
+				}).when(f.manager).start();
+				f.start.fire();
+				assertButtons(f, true, failingState != State.RUNNING, true, false);
+			});
+			Fixture f = fixture.get();
+			onWorker(() -> {
+				f.state(State.ERROR);
+				f.listener.onError(new IllegalStateException("simulation failed"));
+			});
+			onFx(() -> {
+				assertButtons(f, true, true, true, false);
+				assertTrue(sessionActive.get());
+				f.start.fire();
+				verify(f.manager).start();
+			});
+			onWorker(() -> cleanup.complete(null));
+			onFx(() -> {
+				assertButtons(f, false, true, true, true);
+				assertFalse(sessionActive.get());
+				assertTrue(f.error.isVisible());
+				assertRetryLifecycle(f);
+				f.controls.close();
+			});
+		}
+	}
+
+	private static void assertRetryLifecycle(Fixture f) {
+		verify(f.manager, never()).stop();
+		doAnswer(invocation -> {
+			f.state(State.STARTING);
+			return null;
+		}).when(f.manager).start();
+		f.start.fire();
+		verify(f.manager, times(2)).start();
+		assertButtons(f, true, true, true, false);
+		assertFalse(f.error.isVisible());
+		f.state(State.RUNNING);
+		assertButtons(f, true, false, true, false);
+		f.pause.fire();
+		verify(f.manager).pause();
+		f.state(State.PAUSED);
+		assertButtons(f, false, true, false, false);
+		f.step.fire();
+		verify(f.manager).step();
+		f.start.fire();
+		verify(f.manager).resume();
+		f.state(State.RUNNING);
+		assertButtons(f, true, false, true, false);
+		f.stop.fire();
+		verify(f.manager).stop();
+		f.state(State.STOPPED);
+		assertButtons(f, false, true, true, true);
+	}
+
+	private static void assertButtons(Fixture f, boolean startDisabled, boolean pauseDisabled, boolean stepDisabled,
+			boolean stopDisabled) {
+		assertEquals(startDisabled, f.start.isDisabled(), "Start availability");
+		assertEquals(pauseDisabled, f.pause.isDisabled(), "Pause availability");
+		assertEquals(stepDisabled, f.step.isDisabled(), "Step availability");
+		assertEquals(stopDisabled, f.stop.isDisabled(), "Stop availability");
 	}
 
 	@Test

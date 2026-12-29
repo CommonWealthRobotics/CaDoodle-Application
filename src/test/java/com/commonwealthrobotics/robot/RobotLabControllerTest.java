@@ -854,18 +854,23 @@ class RobotLabControllerTest {
 			VBox page = (VBox) field("baseRobotBox").get(f.lab);
 			GridPane mainPanel = (GridPane) field("robotBasePanel").get(f.lab);
 			RobotDevicePanel devices = (RobotDevicePanel) field("devicePanel").get(f.lab);
+			Button makeRobot = (Button) field("makeRobotButton").get(f.lab);
 			f.select("first");
 			f.refresh();
+			assertTrue(page.getChildren().contains(makeRobot));
+			assertFalse(makeRobot.isDisabled());
 			assertSame(mainPanel, devices.getParent());
 			assertEquals(Integer.valueOf(7), GridPane.getRowIndex(devices));
 			assertEquals(Integer.valueOf(GridPane.REMAINING), GridPane.getColumnSpan(devices));
 			f.select("non-robot");
 			f.refresh();
+			assertTrue(page.getChildren().contains(makeRobot));
 			assertFalse(page.getChildren().contains(mainPanel));
 			f.select("first");
 			f.refresh();
 			assertSame(mainPanel, devices.getParent());
 			assertTrue(page.getChildren().contains(mainPanel));
+			assertTrue(page.getChildren().indexOf(makeRobot) < page.getChildren().indexOf(mainPanel));
 		});
 	}
 

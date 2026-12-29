@@ -2,6 +2,11 @@ package com.commonwealthrobotics;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
@@ -45,6 +50,10 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	private Optional<BiConsumer<String, TransformNR>> objectPick = Optional.empty();
 	private final AtomicLong objectPickRevision = new AtomicLong();
 	private boolean objectPickPending;
+	private Optional<Set<String>> allowedObjectNames = Optional.empty();
+	private boolean objectIndicatorReady;
+	private boolean restrictedObjectPicker;
+	private boolean groundPickEnabled = true;
 	private final EventHandler<MouseEvent> objectPressCapture = this::captureObjectPress;
 	private GridHolder wpPick;
 	private BowlerStudio3dEngine engine;
@@ -74,6 +83,7 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 
 	private void updatePhysicsVisibility() {
 		if (isPhysicsActive()) {
+			stopRestrictedPickerForPhysics();
 			if (!physicsVisibilityHidden) {
 				objectPickRevision.incrementAndGet();
 				objectPickPending = false;
@@ -93,6 +103,36 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 			indicatorVisibilityBeforePhysics.forEach((mesh, visible) -> mesh.setVisible(visible));
 			indicatorVisibilityBeforePhysics.clear();
 		}
+	}
+
+	private void stopRestrictedPickerForPhysics() {
+		if (!restrictedObjectPicker)
+			return;
+		objectPickRevision.incrementAndGet();
+		active = false;
+		objectPickPending = false;
+		objectPick = Optional.empty();
+		allowedObjectNames = Optional.empty();
+		restrictedObjectPicker = false;
+		objectIndicatorReady = false;
+		groundPickEnabled = true;
+		updater = null;
+		engine.getRoot().removeEventFilter(MouseEvent.MOUSE_PRESSED, objectPressCapture);
+		engine.getWorkplaneGroup().removeEventFilter(MouseEvent.ANY, this);
+		wpPick.removeEventFilter(MouseEvent.ANY, this);
+		for (CSG object : session.getMeshes().keySet())
+			session.getMeshes().get(object).getDisplay().removeEventFilter(MouseEvent.ANY, this);
+		if (indicatorMeshs != null)
+			for (MeshView mesh : indicatorMeshs) {
+				mesh.setVisible(false);
+				if (indicatorVisibilityBeforePhysics.containsKey(mesh))
+					indicatorVisibilityBeforePhysics.put(mesh, false);
+			}
+		Runnable cancelled = onCancel;
+		onCancel = null;
+		onSelectEvent = null;
+		if (cancelled != null)
+			cancelled.run();
 	}
 
 	// Create textured work-plane based on tiles of custom size
@@ -145,8 +185,9 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		if (isPhysicsActive())
 			return;
 
+		final long revision = objectPickRevision.get();
 		BowlerKernel.runLater(() -> {
-			if (isPhysicsActive())
+			if (isPhysicsActive() || revision != objectPickRevision.get())
 				return;
 			if (indicatorMeshs != null) {
 				for (MeshView indicatorMesh : indicatorMeshs) {
@@ -159,6 +200,7 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 				MeshView indicatorMesh = indicator.newMesh();
 				indicatorMesh.getTransforms().addAll(getWorkplaneLocation(), centerOffset);
 				indicatorMesh.setMouseTransparent(true);
+				indicatorMesh.setVisible(!restrictedObjectPicker || objectIndicatorReady);
 
 				PhongMaterial material = new PhongMaterial();
 
@@ -178,8 +220,10 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	}
 
 	public void cancel() {
-		if (isPhysicsActive())
+		if (isPhysicsActive()) {
+			stopRestrictedPickerForPhysics();
 			return;
+		}
 
 		if (!active)
 			return;
@@ -211,6 +255,10 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 			onSelectEvent = null;
 			onCancel = null;
 			objectPick = Optional.empty();
+			allowedObjectNames = Optional.empty();
+			restrictedObjectPicker = false;
+			objectIndicatorReady = false;
+			groundPickEnabled = true;
 			wpPick.removeEventFilter(MouseEvent.ANY, this);
 			wpPick.setMouseTransparent(true);
 
@@ -239,22 +287,31 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		if (isPhysicsActive())
 			return;
 		active = true;
+		groundPickEnabled = enableGroundPick;
 		tempory = false;
 		setClickOnGround(false);
 		clicked = false;
+		final long revision = objectPickRevision.get();
 
 		BowlerKernel.runLater(() -> {
-			if (isPhysicsActive())
+			if (isPhysicsActive() || !active || revision != objectPickRevision.get())
 				return;
 			engine.setToMovingMode(true);
 			// com.neuronrobotics.sdk.common.Log.debug("Starting workplane listeners");
-			wpPick.addEventFilter(MouseEvent.ANY, this);
-			wpPick.setMouseTransparent(false);
+			wpPick.removeEventFilter(MouseEvent.ANY, this);
+			if (enableGroundPick)
+				wpPick.addEventFilter(MouseEvent.ANY, this);
+			wpPick.setMouseTransparent(!enableGroundPick);
 			wpPick.setVisible(isWorkplaneNotOrigin());
 
-			engine.getWorkplaneGroup().addEventFilter(MouseEvent.ANY, this);
-			engine.getWorkplaneGroup().setMouseTransparent(false);
-			engine.groundToPicking();
+			engine.getWorkplaneGroup().removeEventFilter(MouseEvent.ANY, this);
+			if (enableGroundPick)
+				engine.getWorkplaneGroup().addEventFilter(MouseEvent.ANY, this);
+			engine.getWorkplaneGroup().setMouseTransparent(!enableGroundPick);
+			if (enableGroundPick)
+				engine.groundToPicking();
+			else
+				engine.groundToNormal();
 			// Make user meshes pickable
 
 			for (CSG key : session.getMeshes().keySet()) {
@@ -264,7 +321,7 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 
 			if (indicatorMeshs != null)
 				for (MeshView indicatorMesh : indicatorMeshs) {
-					indicatorMesh.setVisible(true);
+					indicatorMesh.setVisible(!restrictedObjectPicker || objectIndicatorReady);
 					indicatorMesh.setMouseTransparent(true);
 				}
 		});
@@ -286,11 +343,25 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 
 			} else if ((ev.getEventType() == MouseEvent.MOUSE_MOVED)
 					|| (ev.getEventType() == MouseEvent.MOUSE_DRAGGED)) {
+				if (!isEligibleInteraction(ev))
+					return;
+				final long revision = objectPickRevision.get();
+				MouseEvent snapshot = ev.copyFor(ev.getSource(), ev.getTarget());
 				session.submit(() -> {
-					if (isPhysicsActive())
+					if (isPhysicsActive() || !active || revision != objectPickRevision.get())
 						return;
-					TransformNR screenLocation = pickInteractionToPose(ev);
-					BowlerKernel.runLater(() -> setCurrentAbsolutePose(screenLocation));
+					TransformNR screenLocation = pickInteractionToPose(snapshot);
+					BowlerKernel.runLater(() -> {
+						if (isPhysicsActive() || !active || revision != objectPickRevision.get())
+							return;
+						setCurrentAbsolutePose(screenLocation);
+						if (objectPick.isPresent()) {
+							objectIndicatorReady = true;
+							if (indicatorMeshs != null)
+								for (MeshView mesh : indicatorMeshs)
+									mesh.setVisible(true);
+						}
+					});
 				});
 			}
 		} catch (Throwable t) {
@@ -428,12 +499,38 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 			BezierLoftDiagnostics.log("pickable object=" + object.getName() + " node="
 					+ BezierLoftDiagnostics.identity(session.getMeshes().get(object).getDisplay()));
 		CSG indicator = new eu.mihosoft.vrl.v3d.Cylinder(2.5, 0, 5, 20).toCSG().setColor(color);
-		setIndicator(indicator, new Affine());
+		startObjectPick(Optional.empty(), Collections.singletonList(indicator), selected, cancelled);
+	}
+
+	/** Picks contacts only on the supplied source names; an empty collection permits no objects. */
+	public void pickObjectContact(Collection<String> allowedNames, List<CSG> indicators,
+			BiConsumer<String, TransformNR> selected, Runnable cancelled) {
+		Objects.requireNonNull(allowedNames, "allowedNames");
+		Objects.requireNonNull(cancelled, "cancelled");
+		Set<String> snapshot = new HashSet<>(allowedNames);
+		for (String name : snapshot)
+			Objects.requireNonNull(name, "allowed name");
+		startObjectPick(Optional.of(Collections.unmodifiableSet(snapshot)), indicators, selected, cancelled);
+	}
+
+	private void startObjectPick(Optional<Set<String>> allowedNames, List<CSG> indicators,
+			BiConsumer<String, TransformNR> selected, Runnable cancelled) {
+		Objects.requireNonNull(selected, "selected");
+		List<CSG> indicatorSnapshot = new ArrayList<>(Objects.requireNonNull(indicators, "indicators"));
+		for (CSG indicator : indicatorSnapshot)
+			Objects.requireNonNull(indicator, "indicator");
+		if (isPhysicsActive())
+			return;
 		onSelectEvent = null;
 		onCancel = cancelled;
 		objectPick = Optional.of(selected);
+		allowedObjectNames = allowedNames;
+		restrictedObjectPicker = allowedNames.isPresent();
+		objectIndicatorReady = false;
+		updater = null;
 		objectPickPending = false;
 		final long revision = objectPickRevision.incrementAndGet();
+		setIndicator(indicatorSnapshot, new Affine());
 		activate(false);
 		BowlerKernel.runLater(() -> {
 			if (isPhysicsActive())
@@ -457,6 +554,17 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		return Optional.empty();
 	}
 
+	private Optional<String> eligibleObjectName(PickResult pick) {
+		return objectNameAt(pick)
+				.filter(name -> !allowedObjectNames.isPresent() || allowedObjectNames.get().contains(name));
+	}
+
+	private boolean isEligibleInteraction(MouseEvent event) {
+		if (objectPick.isPresent())
+			return eligibleObjectName(event.getPickResult()).isPresent();
+		return groundPickEnabled || objectNameAt(event.getPickResult()).isPresent();
+	}
+
 	private void captureObjectPress(MouseEvent event) {
 		if (isPhysicsActive())
 			return;
@@ -471,7 +579,7 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 				+ (pick == null ? "<none>" : pick.getIntersectedPoint()));
 		if (event.isConsumed() || event.getButton() != javafx.scene.input.MouseButton.PRIMARY)
 			return;
-		Optional<String> name = objectNameAt(event.getPickResult());
+		Optional<String> name = eligibleObjectName(event.getPickResult());
 		if (!name.isPresent()) {
 			BezierLoftDiagnostics.log("root press ignored: no displayed object face");
 			return;
@@ -487,7 +595,7 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		BezierLoftDiagnostics.log("queue contact revision=" + revision + " object=" + name.get());
 		try {
 			session.submit(() -> {
-				if (isPhysicsActive())
+				if (isPhysicsActive() || !active || revision != objectPickRevision.get())
 					return;
 				try {
 					TransformNR contact = session.poseFromMeshClick(snapshot).copy();
@@ -530,7 +638,7 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		if (isPhysicsActive())
 			return;
 		// Object presses belong to the root capture filter, before mesh drag handlers;
-		if (objectPick.isPresent() || ev.isConsumed())
+		if (!active || objectPick.isPresent() || ev.isConsumed() || !isEligibleInteraction(ev))
 			return;
 		final long revision = objectPickRevision.get();
 		clicked = true;
@@ -630,8 +738,9 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 		if (isPhysicsActive())
 			return;
 		this.currentAbsolutePose = currentAbsolutePose;
+		final long revision = objectPickRevision.get();
 		BowlerKernel.runLater(() -> {
-			if (isPhysicsActive())
+			if (isPhysicsActive() || revision != objectPickRevision.get())
 				return;
 			TransformFactory.nrToAffine(getCurrentAbsolutePose(), getWorkplaneLocation());
 		});
@@ -654,7 +763,7 @@ public class WorkplaneManager implements EventHandler<MouseEvent> {
 	public void setClickOnGround(boolean clickOnGround) {
 		if (isPhysicsActive())
 			return;
-		this.clickOnGround = clickOnGround;
+		this.clickOnGround = clickOnGround && (!active || groundPickEnabled);
 	}
 
 	public boolean isClicked() {

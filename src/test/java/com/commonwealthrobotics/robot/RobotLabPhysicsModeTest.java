@@ -56,6 +56,10 @@ class RobotLabPhysicsModeTest {
 			Tab physics = new Tab();
 			TabPane tabs = new TabPane(body, head, physics);
 			set(lab, "session", session);
+			set(lab, "fiducialPlacement",
+					new RobotFiducialPlacement(session, mock(com.commonwealthrobotics.ActiveProject.class),
+							mock(com.commonwealthrobotics.WorkplaneManager.class), () -> {
+							}));
 			set(lab, "manager", limbs);
 			set(lab, "bodyTab", body);
 			set(lab, "headTab", head);

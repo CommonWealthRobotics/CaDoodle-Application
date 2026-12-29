@@ -24,6 +24,7 @@ import com.commonwealthrobotics.RulerManager;
 import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.robot.RobotLab;
 import com.neuronrobotics.bowlerstudio.creature.PhysicsWidget;
+import com.neuronrobotics.bowlerstudio.physics.MaterialCatalogFixture;
 import com.neuronrobotics.bowlerstudio.scripting.ScriptingEngine;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
@@ -67,6 +68,7 @@ class CaDoodleFreeBodyDisplayTest {
 		CountDownLatch moved = new CountDownLatch(1);
 		try {
 			ScriptingEngine.setWorkspace(directory.toFile());
+			MaterialCatalogFixture.install();
 			onFx(() -> {
 				CSG ground = new Cube(100, 100, 10).toCSG().toZMax();
 				CSG free = new Cube(10).toCSG().toZMin().movez(20);

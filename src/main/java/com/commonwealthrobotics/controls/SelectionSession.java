@@ -221,6 +221,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private final HashMap<CSG, MeshHolder> meshes = new HashMap<CSG, MeshHolder>();
+	private Runnable clearRobotFiducials = () -> {
+	};
 	private PauseTransition edgeRebuildTimer;
 	private PauseTransition cameraSettleTimer;
 	private final double MAX_NUMBER_FILED = 9999;
@@ -884,9 +886,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		// return;
 
 		List<CSG> currentState = getCurrentState();
+		List<CSG> robotFiducials = RobotFiducialDisplay.collect(ap.get(), currentState);
 		HashMap<CSG, MeshHolder> transport = new HashMap<CSG, MeshHolder>();
 		for (CSG c : process) {
-			if (c.isHide() || c.isInGroup())
+			if (c.isHide() || c.isInGroup() || RobotFiducialDisplay.isMarker(c))
 				continue;
 			// Halos are opt-in from the settings; skip generating them
 			// entirely when unchecked
@@ -917,6 +920,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				controls.resetManipulator(b);
 				for (CSG c : transport.keySet())
 					displayCSG(c, transport.get(c));
+				clearRobotFiducials = RobotFiducialDisplay.attach(engine, robotFiducials);
 
 				requestFeatureEdgeRebuild();
 				transport.clear();
@@ -953,6 +957,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		if (getMeshes() == null)
 			return;
 		BowlerStudio.runLater(() -> {
+			clearRobotFiducials.run();
 			manipulatorBounds.clear();
 			for (CSG c : getMeshes().keySet()) {
 				MeshHolder meshHolder = getMeshes().get(c);

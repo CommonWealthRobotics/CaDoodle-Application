@@ -275,9 +275,10 @@ public class LimbControlManager {
 		double y = camera.getGlobalY();
 		double z = camera.getGlobalZ();
 		TransformNR workplane = ap.get().getWorkplane();
-		if (baseManipulator.getState() == DragState.IDLE)
-			baseManipulator.threeDTarget(screenW, screenH, zoom, workplane.inverse()
-					.times(limb.getFiducialToGlobalTransform()).times(limb.getRobotToFiducialTransform()), cf, locked);
+		if (baseManipulator.getState() == DragState.IDLE) {
+			TransformNR worldFromLimb = limb.getFiducialToGlobalTransform().times(limb.getRobotToFiducialTransform());
+			baseManipulator.threeDTarget(screenW, screenH, zoom, workplane.inverse().times(worldFromLimb), cf, locked);
+		}
 
 		if (tipManipulator.getState() == DragState.IDLE)
 			tipManipulator.threeDTarget(screenW, screenH, zoom,

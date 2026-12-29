@@ -24,7 +24,6 @@ import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.AddRobotController;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.AddRobotLimb;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.MakeRobot;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.sdk.common.Log;
 
@@ -67,6 +66,7 @@ public class RobotLab {
 	private final List<RobotOptionTile> optionTiles = new ArrayList<>();
 	private final RobotOptionPreview optionPreview;
 	private final RobotPlacementSession placement;
+	private final RobotFiducialPlacement fiducialPlacement;
 	private final FxmlJogWidget jogController;
 	private final RobotPhysicsPanel physicsPanel;
 	private final RobotScriptsTab scriptsTab;
@@ -137,6 +137,7 @@ public class RobotLab {
 		this.controllerGrid = controllerGrid;
 		optionPreview = new RobotOptionPreview(controllerFeaturesGrid, optionProvide, optionsConsume);
 		placement = new RobotPlacementSession(session, workplane, this::onCancel);
+		fiducialPlacement = new RobotFiducialPlacement(session, ap, workplane, this::updateDisplay);
 		this.controllersVBox = controllersVBox;
 		this.robotFeaturesComparison = robotFeaturesComparison;
 		this.wheelOptionGrid = wheelOptionGrid;
@@ -145,6 +146,7 @@ public class RobotLab {
 		session.setUpdateRobotLab(() -> {
 			if (session.isPhysicsActive())
 				return;
+			fiducialPlacement.selectionChanged();
 			synchronized (RobotLab.this) {
 				controllerScript.deactivate();
 				BowlerStudio.runLater(scriptsTab::clear);
@@ -164,6 +166,7 @@ public class RobotLab {
 			return;
 		physicsUiActive = active;
 		if (active) {
+			fiducialPlacement.cancel();
 			bodyDisabledBeforePhysics = bodyTab.isDisable();
 			headDisabledBeforePhysics = headTab.isDisable();
 			bodyTab.setDisable(true);
@@ -181,6 +184,7 @@ public class RobotLab {
 
 	public void setRobotLabOpenState(boolean isOpen) {
 		if (!isOpen) {
+			fiducialPlacement.cancel();
 			jogController.disconnectHardware();
 			restoration.cancel();
 			physicsPanel.stop();
@@ -225,6 +229,7 @@ public class RobotLab {
 		if (session.isPhysicsActive())
 			return;
 		session.cancelControllerMoveMode();
+		fiducialPlacement.cancel();
 		baseJog.reset();
 		jogController.reset();
 		placement.cancel();
@@ -502,6 +507,7 @@ public class RobotLab {
 	}
 
 	private void stopController() {
+		fiducialPlacement.operationStarted();
 		restoration.cancel();
 		physicsPanel.stop();
 		synchronized (this) {
@@ -564,23 +570,18 @@ public class RobotLab {
 			advancedTab.setDisable(!ap.isOpen());
 			jogController.getNode().setDisable(builder == null);
 			scriptsTab.refresh(ap.get(), Optional.ofNullable(builder));
+			if (!baseRobotBox.getChildren().contains(makeRobotButton))
+				baseRobotBox.getChildren().add(0, makeRobotButton);
+			makeRobotButton.setDisable(value || !ap.isOpen() || ap.get().isOperationRunning());
 			if (builder == null) {
-				if (!baseRobotBox.getChildren().contains(makeRobotButton)) {
-					baseRobotBox.getChildren().add(makeRobotButton);
-				}
-
 				if (baseRobotBox.getChildren().contains(robotBasePanel))
 					baseRobotBox.getChildren().remove(robotBasePanel);
 				headTab.setDisable(true);
 				if (!value && !advancedTab.isSelected() && !scriptsTab.getTab().isSelected())
 					robotLabTabPane.getSelectionModel().select(bodyTab);
 			} else {
-				if (baseRobotBox.getChildren().contains(makeRobotButton)) {
-					baseRobotBox.getChildren().remove(makeRobotButton);
-				}
-
 				if (!baseRobotBox.getChildren().contains(robotBasePanel))
-					baseRobotBox.getChildren().add(0, robotBasePanel);
+					baseRobotBox.getChildren().add(robotBasePanel);
 				headTab.setDisable(false);
 			}
 			updateJogTarget();
@@ -664,7 +665,7 @@ public class RobotLab {
 				RobotOptionTile created = new RobotOptionTile(option.getName(), RobotText.limbType(option.getType()),
 						option.getImage(), option.getProvides(), option.getConsumes(), this::availableFeatures,
 						optionPreview,
-						() -> placement.start(robotLabTabPane.getScene(),
+						() -> startDevicePlacement(
 								() -> RobotFeaturesView.canAdd(availableFeatures(), option.getConsumes()),
 								option::getIndicator, pose -> {
 									AddRobotLimb add = new AddRobotLimb().setLimb(option)
@@ -696,7 +697,7 @@ public class RobotLab {
 				RobotOptionTile created = new RobotOptionTile(RobotText.controllerType(option.getType()),
 						RobotText.text("robot.type.controller"), option.getImage(), option.getProvides(),
 						option.getConsumes(), () -> availableForController(option), optionPreview,
-						() -> placement.start(robotLabTabPane.getScene(),
+						() -> startDevicePlacement(
 								() -> RobotFeaturesView.canAdd(availableForController(option), option.getConsumes()),
 								option::getIndicator, pose -> {
 									AddRobotController add = new AddRobotController().setController(option)
@@ -716,23 +717,17 @@ public class RobotLab {
 	public void makeRobot() {
 		if (session.isPhysicsActive())
 			return;
-		session.submit(() -> {
-			if (session.isPhysicsActive())
-				return;
-			MakeRobot mr = new MakeRobot();
-			mr.setNames(session.selectedSnapshot());
-
-			try {
-				ap.addOp(mr).join();
-			} catch (InterruptedException e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
-			}
-			builder = ap.get().getRobots().get(mr.getName());
-			if (builder == null)
-				throw new RuntimeException(RobotText.text("robot.createFailed"));
-			updateDisplay();
+		Optional.ofNullable(robotLabTabPane.getScene()).ifPresent(scene -> {
+			placement.cancel();
+			stopController();
+			fiducialPlacement.start(scene);
 		});
+	}
+
+	private void startDevicePlacement(java.util.function.BooleanSupplier supported,
+			java.util.function.Supplier<CSG> indicator, RobotPlacementSession.PlacementAction action) {
+		fiducialPlacement.cancel();
+		placement.start(robotLabTabPane.getScene(), supported, indicator, action);
 	}
 
 	/**

@@ -74,8 +74,11 @@ class ScriptErrorRoutesTest extends JavaFxTest {
 		DHParameterKinematics limb = mock(DHParameterKinematics.class);
 		when(base.getAllDHChains()).thenReturn(new ArrayList<>(Collections.singletonList(limb)));
 		when(limb.getNumberOfLinks()).thenReturn(1);
+		when(limb.getDhLink(0)).thenReturn(mock(com.neuronrobotics.sdk.addons.kinematics.DHLink.class));
 		set(manager, "db", database);
 		set(manager, "base", base);
+		set(manager, "DHtoCadMap", new java.util.HashMap<>());
+		set(manager, "allCad", new ArrayList<>());
 		set(manager, "pi", new SimpleDoubleProperty());
 		set(manager, "configMode", true);
 		set(manager, "configDisplayData", new String[]{"local", "cad.groovy"});

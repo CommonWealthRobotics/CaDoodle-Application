@@ -388,3 +388,39 @@ source = "/home/hephaestus/bin/BowlerStudioInstall"
 dest = "/home/hephaestus/bin/BowlerStudioInstall"
 read_only = true
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com/0c31993200bb48a12613ce9b48a29b22/servoHorn.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com/0c31993200bb48a12613ce9b48a29b22/servoHorn.groovy"
+read_only = false
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/MuJoCo_Physics/Beaming_Hologram-9ce65e23-06bf-4c6d-9e88-22089adc44b4"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/MuJoCo_Physics/Beaming_Hologram-9ce65e23-06bf-4c6d-9e88-22089adc44b4"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Hardware-Dimensions/json/hobbyServoHorn.json"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Hardware-Dimensions/json/hobbyServoHorn.json"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod/DefaultDhSolver.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod/DefaultDhSolver.groovy"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod/DefaultDhSolver.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod/DefaultDhSolver.groovy"
+read_only = false
+enabled = true

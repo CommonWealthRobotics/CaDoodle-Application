@@ -3,6 +3,7 @@ package com.neuronrobotics.bowlerstudio.physics;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.neuronrobotics.bowlerstudio.physics.CaDoodlePhysicsManager.State;
+import com.neuronrobotics.bowlerstudio.scripting.ScriptingEngine;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
 
@@ -81,7 +83,10 @@ class CaDoodlePhysicsNativeTest {
 				moved.countDown();
 			}
 		});
+		File previousWorkspace = ScriptingEngine.getWorkspace();
 		try {
+			ScriptingEngine.setWorkspace(directory.toFile());
+			MaterialCatalogFixture.install();
 			onFx(manager::start);
 			assertTrue(initialized.await(30, TimeUnit.SECONDS), "Physics initialization completed");
 			assertNull(failure.get(), () -> String.valueOf(failure.get()));
@@ -101,6 +106,7 @@ class CaDoodlePhysicsNativeTest {
 			});
 		} finally {
 			onFx(manager::close);
+			ScriptingEngine.setWorkspace(previousWorkspace);
 		}
 	}
 
