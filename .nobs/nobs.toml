@@ -454,3 +454,27 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/Comm
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Hardware-Dimensions"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/MuJoCo_Physics/Beaming_Hologram-bdd4c7d7-ee57-4bca-8917-a50e4122c1db"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/MuJoCo_Physics/Beaming_Hologram-bdd4c7d7-ee57-4bca-8917-a50e4122c1db"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod/ThreeDPrintCad.groovy"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/carl-the-hexapod/ThreeDPrintCad.groovy"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/MuJoCo_Physics/Prolific_Gyrocopter-56ded72a-d054-43da-9633-99d40a54e22b"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/MuJoCo_Physics/Prolific_Gyrocopter-56ded72a-d054-43da-9633-99d40a54e22b"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-229-Prolific_Gyrocopter"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-229-Prolific_Gyrocopter"
+read_only = true
+enabled = true

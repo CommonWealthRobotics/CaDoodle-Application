@@ -18,6 +18,7 @@ import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.MakeRobot;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.RobotBodyTransforms;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import com.neuronrobotics.sdk.common.Log;
 
@@ -173,8 +174,9 @@ final class RobotFiducialPlacement {
 				return;
 			try {
 				MakeRobot creation = creation(file, robotName);
-				TransformNR local = file.getRobots().get(robotName).getMobileBase().getFiducialToGlobalTransform()
-						.inverse().times(picked);
+				TransformNR global = file.getRobots().get(robotName).getMobileBase().getFiducialToGlobalTransform()
+						.copy();
+				TransformNR local = global.inverse().times(picked);
 				creation.setFiducialLocation(local);
 				Thread regeneration = project.regenerateFrom(file, creation);
 				if (regeneration == null)
@@ -182,6 +184,7 @@ final class RobotFiducialPlacement {
 				regeneration.join();
 				if (!project.isOpen() || project.get() != file)
 					return;
+				RobotBodyTransforms.setPose(file.getRobots().get(robotName).getMobileBase(), global);
 				project.save();
 				session.selectAll(names);
 				refresh.run();

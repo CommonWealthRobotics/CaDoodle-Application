@@ -84,6 +84,7 @@ class RobotFiducialPlacementTest {
 		onFx(() -> {
 			Fixture f = new Fixture(true);
 			MakeRobot creation = (MakeRobot) f.timeline.get(0);
+			CSG originalBody = worldBody(f);
 			f.placement.start(f.scene);
 			f.drain();
 			BiConsumer<String, TransformNR> old = f.confirm;
@@ -91,10 +92,18 @@ class RobotFiducialPlacementTest {
 			f.drain();
 			old.accept("body", new TransformNR());
 			assertTrue(f.replayed.isEmpty());
-			for (TransformNR picked : Arrays.asList(new TransformNR(5, 6, 7), new TransformNR(-9, 2, 11))) {
+			for (TransformNR picked : Arrays.asList(new TransformNR(5, 6, 7, new RotationNR(15, -30, 42)),
+					new TransformNR(-9, 2, 11, new RotationNR(-20, 17, -65)))) {
 				f.confirm.accept("body", picked);
 				f.drain();
 				assertPose(picked, RobotBodyTransforms.worldFromRoot(f.base));
+				CSG body = worldBody(f);
+				assertEquals(originalBody.getMinX(), body.getMinX(), 1e-8);
+				assertEquals(originalBody.getMaxX(), body.getMaxX(), 1e-8);
+				assertEquals(originalBody.getMinY(), body.getMinY(), 1e-8);
+				assertEquals(originalBody.getMaxY(), body.getMaxY(), 1e-8);
+				assertEquals(originalBody.getMinZ(), body.getMinZ(), 1e-8);
+				assertEquals(originalBody.getMaxZ(), body.getMaxZ(), 1e-8);
 				assertEquals(1, f.timeline.size());
 				assertTrue(f.operations.isEmpty());
 				f.placement.start(f.scene);
@@ -164,6 +173,36 @@ class RobotFiducialPlacementTest {
 			f.drain();
 			assertTrue(f.operations.isEmpty());
 			assertFalse(f.armed);
+		});
+	}
+
+	@Test
+	void replacementPreservesTheLiveGlobalBodyPoseAcrossCreatorRegeneration() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture(true);
+			TransformNR initial = f.base.getFiducialToGlobalTransform().copy();
+			TransformNR live = new TransformNR(75, -30, 18, new RotationNR(31, -27, 16));
+			RobotBodyTransforms.setPose(f.base, live);
+			CSG before = CaDoodleFile.getByName(f.parts, "body")
+					.transformed(com.neuronrobotics.bowlerstudio.physics.TransformFactory
+							.nrToCSG(RobotBodyTransforms.worldFromRoot(f.base)));
+			TransformNR picked = live.times(initial.inverse()).times(new TransformNR(1, 1, 2));
+			f.placement.start(f.scene);
+			f.drain();
+			f.confirm.accept("body", picked);
+			f.drain();
+			assertPose(live, f.base.getFiducialToGlobalTransform());
+			assertPose(picked, RobotBodyTransforms.worldFromRoot(f.base));
+			CSG after = CaDoodleFile.getByName(f.parts, "body")
+					.transformed(com.neuronrobotics.bowlerstudio.physics.TransformFactory
+							.nrToCSG(RobotBodyTransforms.worldFromRoot(f.base)));
+			assertEquals(before.getMinX(), after.getMinX(), 1e-8);
+			assertEquals(before.getMaxX(), after.getMaxX(), 1e-8);
+			assertEquals(before.getMinY(), after.getMinY(), 1e-8);
+			assertEquals(before.getMaxY(), after.getMaxY(), 1e-8);
+			assertEquals(before.getMinZ(), after.getMinZ(), 1e-8);
+			assertEquals(before.getMaxZ(), after.getMaxZ(), 1e-8);
+			verify(f.project).save();
 		});
 	}
 
@@ -316,6 +355,12 @@ class RobotFiducialPlacementTest {
 			Event.fireEvent(scene,
 					new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
 		}
+	}
+
+	private static CSG worldBody(Fixture fixture) throws Exception {
+		return CaDoodleFile.getByName(fixture.parts, "body")
+				.transformed(com.neuronrobotics.bowlerstudio.physics.TransformFactory
+						.nrToCSG(RobotBodyTransforms.worldFromRoot(fixture.base)));
 	}
 
 	private static void assertPose(TransformNR expected, TransformNR actual) {

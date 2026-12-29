@@ -572,6 +572,7 @@ public class RobotLab {
 			scriptsTab.refresh(ap.get(), Optional.ofNullable(builder));
 			if (!baseRobotBox.getChildren().contains(makeRobotButton))
 				baseRobotBox.getChildren().add(0, makeRobotButton);
+			makeRobotButton.setText(builder == null ? RobotText.text("mainwindow.make_robot") : "Move Feducial");
 			makeRobotButton.setDisable(value || !ap.isOpen() || ap.get().isOperationRunning());
 			if (builder == null) {
 				if (baseRobotBox.getChildren().contains(robotBasePanel))

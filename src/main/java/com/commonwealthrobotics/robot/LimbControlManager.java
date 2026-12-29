@@ -99,15 +99,14 @@ public class LimbControlManager {
 			if (session.isPhysicsActive())
 				return;
 			session.beginLimbMove();
-			TransformNR baseAtStaartTF = mod.getBase().copy();
-			// com.neuronrobotics.sdk.common.Log.debug("from "+base2.toSimpleString());
-			RotationNR nr = baseAtStaartTF.getRotation();
-			TransformNR translateOnly = new TransformNR(baseAtStaartTF.getX(), baseAtStaartTF.getY(),
-					baseAtStaartTF.getZ());
-			TransformNR tf = translateOnly.times(baseManipulator.getCurrentPoseInReferenceFrame());
-			tf.setRotation(nr);
+			TransformNR baseAtStart = mod.getBase().copy();
+			// The handle returns a world delta; the mount is stored in its parent frame.
+			TransformNR parentRotation = new TransformNR(limb.getFiducialToGlobalTransform().getRotation());
+			TransformNR parentDelta = parentRotation.inverse().times(baseManipulator.getCurrentPoseInReferenceFrame());
+			TransformNR tf = new TransformNR(baseAtStart.getX() + parentDelta.getX(),
+					baseAtStart.getY() + parentDelta.getY(), baseAtStart.getZ() + parentDelta.getZ(),
+					baseAtStart.getRotation());
 			mod.setBase(tf);
-			// com.neuronrobotics.sdk.common.Log.debug("Moving "+tf.toSimpleString());
 			limb.setRobotToFiducialTransform(tf);
 			mod.setTip(limb.getCurrentTaskSpaceTransform());
 			updateControls();
