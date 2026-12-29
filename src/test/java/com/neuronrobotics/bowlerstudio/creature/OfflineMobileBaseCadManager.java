@@ -16,17 +16,15 @@ import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
 import javafx.scene.transform.Affine;
 
-import eu.mihosoft.vrl.v3d.CSG;
 import eu.mihosoft.vrl.v3d.Cube;
 import eu.mihosoft.vrl.v3d.parametrics.CSGDatabaseInstance;
 
-final class OfflineFiducialCadManager extends MobileBaseCadManager {
+final class OfflineMobileBaseCadManager extends MobileBaseCadManager {
 	final ICadGenerator generator = mock(ICadGenerator.class);
 	final ICadGenerator fallback = mock(ICadGenerator.class);
 	final IMobileBaseUI display = mock(IMobileBaseUI.class);
-	int pinLoads;
 
-	OfflineFiducialCadManager(CSGDatabaseInstance db, MobileBase base) {
+	OfflineMobileBaseCadManager(CSGDatabaseInstance db, MobileBase base) {
 		super(db, base, mock(IMobileBaseUI.class));
 		when(generator.generateBody(any(MobileBase.class)))
 				.thenAnswer(call -> new ArrayList<>(Collections.singletonList(new Cube(12).toCSG())));
@@ -67,12 +65,6 @@ final class OfflineFiducialCadManager extends MobileBaseCadManager {
 	@Override
 	public void setMobileBase(CSGDatabaseInstance db, MobileBase base) {
 		// Offline fixture; skip script loading and render threads;
-	}
-
-	@Override
-	protected CSG createFiducialPin(CSGDatabaseInstance db) {
-		pinLoads++;
-		return new Cube(2, 2, 6).toCSG().movex(10).movey(-7).movez(11);
 	}
 
 	@Override

@@ -16,6 +16,7 @@ import java.util.function.BiConsumer;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.WorkplaneManager;
@@ -24,7 +25,10 @@ import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.MakeRobot;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.SetRobotFiducial;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.RobotBodyTransforms;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.RobotFiducialGeometry;
+import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
+import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
 import eu.mihosoft.vrl.v3d.CSG;
@@ -45,39 +49,60 @@ class RobotFiducialPlacementTest {
 	}
 
 	@Test
-	void newBodyCreatesRobotThenArmsOnlyItsSelectedObjectsAndConfirmsOnePlacement() throws Exception {
+	void creationReportsCutterButKeepsBodySelectedAndRegeneratesTheCreatorOnConfirmation() throws Exception {
 		onFx(() -> {
 			Fixture f = new Fixture(false);
 			f.placement.start(f.scene);
 			assertTrue(f.operations.isEmpty());
 			f.drain();
 			assertEquals(1, f.operations.size());
-			assertTrue(f.operations.get(0) instanceof MakeRobot);
-			assertEquals(Collections.singletonList("body"), f.allowed);
+			MakeRobot creation = (MakeRobot) f.operations.get(0);
+			assertEquals(Collections.singletonList(creation.getName()), creation.getNamesAddedInThisOperation());
+			assertEquals(2, f.parts.size());
+			assertTrue(CaDoodleFile.getByName(f.parts, creation.getName()).isHole());
+			assertEquals(Collections.singletonList("body"), f.names);
+			assertEquals(f.names, f.allowed);
 			assertEquals(3, f.indicators.size());
 			verify(f.session).selectAllFromCurrentState(Collections.singletonList("body"));
-			f.confirm.accept("body", new TransformNR(2, 3, 4));
+			TransformNR picked = new TransformNR(2, 3, 4, new RotationNR(17, 25, -13));
+			TransformNR expected = f.base.getFiducialToGlobalTransform().inverse().times(picked);
+			f.confirm.accept("body", picked);
 			f.drain();
-			assertEquals(2, f.operations.size());
-			assertTrue(f.operations.get(1) instanceof SetRobotFiducial);
+			assertEquals(1, f.operations.size());
+			assertEquals(Collections.singletonList(creation), f.replayed);
+			assertPose(expected, creation.getFiducialLocation());
+			assertPose(picked, RobotBodyTransforms.worldFromRoot(f.base));
+			assertTrue(creation.hasFiducialLocation());
+			InOrder order = inOrder(f.project);
+			order.verify(f.project).regenerateFrom(f.file, creation);
+			order.verify(f.project).save();
 		});
 	}
 
 	@Test
-	void repeatingButtonUsesExistingRobotAndDiscardsEarlierClickCallback() throws Exception {
+	void repeatingButtonUpdatesSameCreationAndDiscardsEarlierClickCallback() throws Exception {
 		onFx(() -> {
 			Fixture f = new Fixture(true);
+			MakeRobot creation = (MakeRobot) f.timeline.get(0);
 			f.placement.start(f.scene);
 			f.drain();
 			BiConsumer<String, TransformNR> old = f.confirm;
 			f.placement.start(f.scene);
 			f.drain();
 			old.accept("body", new TransformNR());
-			assertTrue(f.operations.isEmpty());
-			f.confirm.accept("body", new TransformNR(5, 6, 7));
-			f.drain();
-			assertEquals(1, f.operations.size());
-			assertTrue(f.operations.get(0) instanceof SetRobotFiducial);
+			assertTrue(f.replayed.isEmpty());
+			for (TransformNR picked : Arrays.asList(new TransformNR(5, 6, 7), new TransformNR(-9, 2, 11))) {
+				f.confirm.accept("body", picked);
+				f.drain();
+				assertPose(picked, RobotBodyTransforms.worldFromRoot(f.base));
+				assertEquals(1, f.timeline.size());
+				assertTrue(f.operations.isEmpty());
+				f.placement.start(f.scene);
+				f.drain();
+			}
+			f.placement.cancel();
+			assertEquals(Arrays.asList(creation, creation), f.replayed);
+			verify(f.project, times(2)).save();
 		});
 	}
 
@@ -98,6 +123,8 @@ class RobotFiducialPlacementTest {
 			assertEquals(1, f.operations.size());
 			assertTrue(f.operations.get(0) instanceof MakeRobot);
 			assertEquals(1, f.robots.size());
+			assertTrue(f.replayed.isEmpty());
+			verify(f.project, never()).save();
 		});
 	}
 
@@ -140,6 +167,39 @@ class RobotFiducialPlacementTest {
 		});
 	}
 
+	@Test
+	void disabledRegenerationLeavesCreatorDataAndSaveStateUnchanged() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture(true);
+			MakeRobot creation = (MakeRobot) f.timeline.get(0);
+			f.placement.start(f.scene);
+			f.drain();
+			when(f.project.isDisableRegenerate()).thenReturn(true);
+			f.confirm.accept("body", new TransformNR(10, 20, 30));
+			f.drain();
+			assertFalse(creation.hasFiducialLocation());
+			assertTrue(f.replayed.isEmpty());
+			verify(f.project, never()).save();
+		});
+	}
+
+	@Test
+	void projectReplacementDuringRegenerationDoesNotSaveOrSelectTheNewProject() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture(true);
+			f.placement.start(f.scene);
+			f.drain();
+			when(f.project.regenerateFrom(eq(f.file), any(CaDoodleOperation.class))).thenAnswer(call -> {
+				when(f.project.get()).thenReturn(mock(CaDoodleFile.class));
+				return new Thread();
+			});
+			f.confirm.accept("body", new TransformNR(10, 20, 30));
+			f.drain();
+			verify(f.project, never()).save();
+			verify(f.session, never()).selectAll(any(Iterable.class));
+		});
+	}
+
 	private static final class Fixture {
 		final SelectionSession session = mock(SelectionSession.class);
 		final ActiveProject project = mock(ActiveProject.class);
@@ -148,8 +208,13 @@ class RobotFiducialPlacementTest {
 		final Scene scene = new Scene(new VBox());
 		final Deque<Runnable> work = new ArrayDeque<>();
 		final List<CaDoodleOperation> operations = new ArrayList<>();
+		final ArrayList<CaDoodleOperation> timeline = new ArrayList<>();
+		final List<MakeRobot> replayed = new ArrayList<>();
 		final List<CSG> parts = new ArrayList<>();
+		final List<CSG> beforeCreation = Collections.singletonList(new Cube(4).toCSG().setName("body"));
 		final HashMap<String, MobileBaseBuilder> robots = new HashMap<>();
+		final MobileBase base = new MobileBase();
+		final MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
 		final RobotFiducialPlacement placement;
 		List<String> names = Collections.singletonList("body");
 		List<String> allowed = Collections.emptyList();
@@ -159,33 +224,42 @@ class RobotFiducialPlacementTest {
 		Runnable cancelled = () -> {
 		};
 
-		Fixture(boolean existing) {
-			CSG body = new Cube(4).toCSG().setName("body");
-			parts.add(body);
-			if (existing) {
-				body.setMobileBaseName("robot");
-				robots.put("robot", mock(MobileBaseBuilder.class));
-			}
+		Fixture(boolean existing) throws Exception {
+			parts.addAll(beforeCreation);
+			base.setGlobalToFiducialTransform(new TransformNR(20, -10, 7, new RotationNR(12, 33, -17)));
+			base.setRobotToFiducialTransform(new TransformNR(3, 2, 1));
 			when(project.isOpen()).thenReturn(true);
 			when(project.get()).thenReturn(file);
 			when(file.getCurrentState()).thenReturn(parts);
 			when(file.getRobots()).thenReturn(robots);
+			when(file.getOperations()).thenReturn(timeline);
+			when(file.getCurrentIndex()).thenAnswer(call -> timeline.size());
+			when(file.opToIndex(any())).thenAnswer(call -> timeline.indexOf(call.getArguments()[0]));
+			when(file.getCsgDBinstance()).thenReturn(new CaDoodleFile().getCsgDBinstance());
+			when(builder.getMobileBase()).thenReturn(base);
+			when(builder.build(file.getCsgDBinstance())).thenReturn(base);
 			when(session.selectedSnapshot()).thenAnswer(call -> new ArrayList<>(names));
 			doAnswer(call -> {
 				work.addLast((Runnable) call.getArguments()[0]);
 				return null;
 			}).when(session).submit(any(Runnable.class));
 			placement = new RobotFiducialPlacement(session, project, workplane, () -> {
-			}, ignored -> RobotFiducialMarker.arrange(new Cube(2).toCSG()));
+			}, ignored -> RobotFiducialMarker.arrange(new Cube(2).toCSG()), this::newCreation);
 			when(project.addOp(any())).thenAnswer(call -> {
-				CaDoodleOperation operation = (CaDoodleOperation) call.getArguments()[0];
+				MakeRobot operation = (MakeRobot) call.getArguments()[0];
 				operations.add(operation);
 				placement.operationStarted();
-				if (operation instanceof MakeRobot) {
-					String name = ((MakeRobot) operation).getName();
-					robots.put(name, mock(MobileBaseBuilder.class));
-					body.setMobileBaseName(name);
-				}
+				install(operation);
+				placement.selectionChanged();
+				return new Thread();
+			});
+			when(project.regenerateFrom(eq(file), any(CaDoodleOperation.class))).thenAnswer(call -> {
+				MakeRobot creation = (MakeRobot) call.getArguments()[1];
+				replayed.add(creation);
+				placement.operationStarted();
+				List<CSG> result = creation.process(beforeCreation);
+				parts.clear();
+				parts.addAll(result);
 				return new Thread();
 			});
 			doAnswer(call -> {
@@ -203,6 +277,34 @@ class RobotFiducialPlacementTest {
 				}
 				return null;
 			}).when(workplane).cancel();
+			if (existing)
+				install(newCreation());
+		}
+
+		MakeRobot newCreation() {
+			return new MakeRobot() {
+				@Override
+				public MobileBaseBuilder getBuilder() {
+					return Fixture.this.builder;
+				}
+
+				@Override
+				protected CSG createFiducial(String name, MobileBase model) {
+					return RobotFiducialGeometry.capture(RobotFiducialMarker.arrange(new Cube(2).toCSG()))
+							.createHole(name, getName()).setManipulator(RobotBodyTransforms.root(model))
+							.setIsMotionLock(true).setIsAlwaysShow(false);
+				}
+			};
+		}
+
+		void install(MakeRobot creation) {
+			creation.setCaDoodleFile(file);
+			creation.setNames(Collections.singletonList("body"));
+			timeline.add(creation);
+			List<CSG> result = creation.process(beforeCreation);
+			parts.clear();
+			parts.addAll(result);
+			robots.put(creation.getName(), builder);
 		}
 
 		void drain() {
@@ -214,6 +316,10 @@ class RobotFiducialPlacementTest {
 			Event.fireEvent(scene,
 					new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
 		}
+	}
+
+	private static void assertPose(TransformNR expected, TransformNR actual) {
+		assertEquals(0, expected.getMatrixTransform().minus(actual.getMatrixTransform()).normF(), 1e-8);
 	}
 
 	private interface FxAction {

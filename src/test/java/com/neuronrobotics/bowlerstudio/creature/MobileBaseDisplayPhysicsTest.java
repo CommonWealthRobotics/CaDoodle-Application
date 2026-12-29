@@ -6,7 +6,6 @@ import static org.mockito.Mockito.*;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
 
@@ -23,25 +22,23 @@ class MobileBaseDisplayPhysicsTest extends com.commonwealthrobotics.JavaFxTest {
 	private final CSGDatabaseInstance database = new CaDoodleFile().getCsgDBinstance();
 
 	@Test
-	void cachedFiducialIsAlwaysDisplayOnlyWhileManufacturingBodyStaysPhysical() {
+	void generatorSuppliedHoleRetainsOrdinaryPhysicalAndManufacturingSemantics() {
 		MobileBase base = base();
-		OfflineFiducialCadManager manager = new OfflineFiducialCadManager(database, base);
+		OfflineMobileBaseCadManager manager = new OfflineMobileBaseCadManager(database, base);
 		CSG body = new Cube(12).toCSG();
-		when(manager.generator.generateBody(base)).thenReturn(new ArrayList<>(Collections.singletonList(body)));
-		CSG marker = manager.getFiducial(database);
-		assertDisplayOnly(marker);
-		marker.getStorage().delete("no-physics");
-		assertSame(marker, manager.getFiducial(database));
-		assertDisplayOnly(marker);
-		manager.generateBody(database);
-		assertDisplayOnly(marker);
+		CSG hole = new Cube(2).toCSG().setIsHole(true);
+		when(manager.generator.generateBody(base)).thenReturn(new ArrayList<>(Arrays.asList(body, hole)));
+		assertEquals(Arrays.asList(body, hole), manager.generateBody(database));
 		assertFalse(body.getStorage().contains("no-physics"));
+		assertFalse(hole.getStorage().contains("no-physics"));
+		assertNotNull(body.prepForManufacturing());
+		assertNotNull(hole.prepForManufacturing());
 	}
 
 	@Test
 	void configurationFallbackIsMarkedBeforePublicationEvenOutsideConfigurationMode() {
 		MobileBase base = base();
-		OfflineFiducialCadManager manager = new OfflineFiducialCadManager(database, base);
+		OfflineMobileBaseCadManager manager = new OfflineMobileBaseCadManager(database, base);
 		ArrayList<CSG> display = new ArrayList<>(Arrays.asList(new Cube(3).toCSG(), new Cube(4).toCSG()));
 		when(manager.generator.generateBody(base)).thenReturn(new ArrayList<>());
 		when(manager.fallback.generateBody(base)).thenReturn(display);

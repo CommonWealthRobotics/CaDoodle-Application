@@ -442,3 +442,15 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/Comm
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Hardware-Dimensions/json/hobbyServo.json"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-228-Beaming_Hologram"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/MyCaDoodleProjects/Doodle-228-Beaming_Hologram"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Hardware-Dimensions"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/Hardware-Dimensions"
+read_only = false
+enabled = true

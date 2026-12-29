@@ -45,6 +45,7 @@ import javafx.scene.paint.Color;
 
 class SetRobotFiducialTest {
 	private static final double EPS = 0.00001;
+	private static final Gson FIELDS = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create();
 	private static final Gson GSON = new GsonBuilder().excludeFieldsWithoutExposeAnnotation()
 			.registerTypeAdapterFactory(new CaDoodleJsonOperationAdapterFactory()).create();
 
@@ -229,8 +230,7 @@ class SetRobotFiducialTest {
 
 	private void assertFreshBuilderReplay(boolean legacy) throws Exception {
 		Fixture original = new Fixture();
-		MakeRobot make = (MakeRobot) GSON.fromJson("{type:'MakeRobot',data:{name:'robot',assignedAsBase:['body']}}",
-				CaDoodleOperation.class);
+		MakeRobot make = FIELDS.fromJson("{name:'robot',assignedAsBase:['body']}", OfflineMakeRobot.class);
 		bindMakeRobot(make, original.file, original.base);
 		original.file.getOperations().add(make);
 		TransformNR initialRoot = original.base.getRobotToFiducialTransform().copy();
@@ -243,7 +243,9 @@ class SetRobotFiducialTest {
 		SetRobotFiducial second = original.operation(pose(-24, 36, 19, -61));
 		original.file.getOperations().add(second);
 		assertBounds(world, original.world(second.process(relocated).get(0)));
-		JsonObject makeJson = GSON.toJsonTree(make, CaDoodleOperation.class).getAsJsonObject();
+		JsonObject makeJson = GSON
+				.toJsonTree(FIELDS.fromJson(FIELDS.toJson(make), MakeRobot.class), CaDoodleOperation.class)
+				.getAsJsonObject();
 		if (legacy)
 			makeJson.getAsJsonObject("data").remove("initialRootFrame");
 		String firstJson = GSON.toJson(first, CaDoodleOperation.class);
@@ -254,7 +256,7 @@ class SetRobotFiducialTest {
 		assertNotSame(original.base, loadedBase);
 		assertPose(original.base.getRobotToFiducialTransform(), loadedBase.getRobotToFiducialTransform());
 		CaDoodleFile loadedFile = new CaDoodleFile();
-		MakeRobot loadedMake = (MakeRobot) GSON.fromJson(makeJson, CaDoodleOperation.class);
+		MakeRobot loadedMake = FIELDS.fromJson(makeJson.getAsJsonObject("data"), OfflineMakeRobot.class);
 		SetRobotFiducial loadedFirst = (SetRobotFiducial) GSON.fromJson(firstJson, CaDoodleOperation.class);
 		SetRobotFiducial loadedSecond = (SetRobotFiducial) GSON.fromJson(secondJson, CaDoodleOperation.class);
 		bindMakeRobot(loadedMake, loadedFile, loadedBase);
@@ -270,8 +272,17 @@ class SetRobotFiducialTest {
 			assertBounds(world,
 					replay.get(0).transformed(TransformFactory.nrToCSG(RobotBodyTransforms.worldFromRoot(loadedBase))));
 		}
-		assertTrue(GSON.toJsonTree(loadedMake, CaDoodleOperation.class).getAsJsonObject().getAsJsonObject("data")
-				.has("initialRootFrame"));
+		assertTrue(GSON.toJsonTree(FIELDS.fromJson(FIELDS.toJson(loadedMake), MakeRobot.class), CaDoodleOperation.class)
+				.getAsJsonObject().getAsJsonObject("data").has("initialRootFrame"));
+	}
+
+	private static class OfflineMakeRobot extends MakeRobot {
+		@Override
+		protected CSG createFiducial(String name, MobileBase base) {
+			return RobotFiducialGeometry.capture(RobotFiducialVisualizer.arrange(new Cube(2).toCSG()))
+					.createHole(name, getName()).setManipulator(RobotBodyTransforms.root(base)).setIsMotionLock(true)
+					.setIsAlwaysShow(false);
+		}
 	}
 
 	private static void bindMakeRobot(MakeRobot make, CaDoodleFile file, MobileBase base) throws Exception {
@@ -324,7 +335,7 @@ class SetRobotFiducialTest {
 	}
 
 	@Test
-	void removesOnlyItsLegacyMarkerAndDoesNotCreateAnEditableVisualizer() throws Exception {
+	void preservesItsCanonicalRootLocalMarkerWhileRebasingBody() throws Exception {
 		Fixture f = new Fixture();
 		CSG body = f.body("body", 5);
 		CSG worldBody = f.world(body);
@@ -333,9 +344,11 @@ class SetRobotFiducialTest {
 		CSG other = geometry.createHole("other-marker", "other");
 		SetRobotFiducial operation = f.operation(pose(6, 7, 8, 54));
 		List<CSG> result = operation.process(Arrays.asList(body, legacy, other));
-		assertEquals(2, result.size());
+		assertEquals(3, result.size());
 		assertBounds(worldBody, f.world(result.get(0)));
-		assertSame(other, result.get(1));
+		assertSame(legacy, result.get(1));
+		assertSame(RobotBodyTransforms.root(f.base), legacy.getManipulator());
+		assertSame(other, result.get(2));
 		assertTrue(operation.getNamesAddedInThisOperation().isEmpty());
 	}
 

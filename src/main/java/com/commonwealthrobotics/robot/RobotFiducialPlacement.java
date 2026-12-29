@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.WorkplaneManager;
@@ -15,8 +16,8 @@ import com.commonwealthrobotics.controls.SelectionSession;
 import com.commonwealthrobotics.controls.SpriteDisplayMode;
 import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.MakeRobot;
-import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.SetRobotFiducial;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import com.neuronrobotics.sdk.common.Log;
 
@@ -42,6 +43,7 @@ final class RobotFiducialPlacement {
 	private final WorkplaneManager workplane;
 	private final Runnable refresh;
 	private final MarkerLoader marker;
+	private final Supplier<MakeRobot> createRobot;
 	private final AtomicLong revision = new AtomicLong();
 	private volatile boolean creating;
 	private volatile State state = State.IDLE;
@@ -61,11 +63,17 @@ final class RobotFiducialPlacement {
 
 	RobotFiducialPlacement(SelectionSession session, ActiveProject project, WorkplaneManager workplane,
 			Runnable refresh, MarkerLoader marker) {
+		this(session, project, workplane, refresh, marker, MakeRobot::new);
+	}
+
+	RobotFiducialPlacement(SelectionSession session, ActiveProject project, WorkplaneManager workplane,
+			Runnable refresh, MarkerLoader marker, Supplier<MakeRobot> createRobot) {
 		this.session = session;
 		this.project = project;
 		this.workplane = workplane;
 		this.refresh = refresh;
 		this.marker = marker;
+		this.createRobot = createRobot;
 	}
 
 	void start(Scene keyScene) {
@@ -104,7 +112,7 @@ final class RobotFiducialPlacement {
 			if (existing.isPresent()) {
 				robotName = existing.get();
 			} else {
-				MakeRobot create = new MakeRobot();
+				MakeRobot create = createRobot.get();
 				create.setNames(names);
 				creating = true;
 				try {
@@ -160,10 +168,21 @@ final class RobotFiducialPlacement {
 		TransformNR picked = pose.copy();
 		finish();
 		session.submit(() -> {
-			if (!project.isOpen() || project.get() != file || session.isPhysicsActive())
+			if (!project.isOpen() || project.get() != file || session.isPhysicsActive()
+					|| project.isDisableRegenerate())
 				return;
 			try {
-				project.addOp(new SetRobotFiducial().setRobotName(robotName).setLocation(picked)).join();
+				MakeRobot creation = creation(file, robotName);
+				TransformNR local = file.getRobots().get(robotName).getMobileBase().getFiducialToGlobalTransform()
+						.inverse().times(picked);
+				creation.setFiducialLocation(local);
+				Thread regeneration = project.regenerateFrom(file, creation);
+				if (regeneration == null)
+					throw new IllegalStateException("Robot fiducial regeneration was not started");
+				regeneration.join();
+				if (!project.isOpen() || project.get() != file)
+					return;
+				project.save();
 				session.selectAll(names);
 				refresh.run();
 			} catch (InterruptedException interrupted) {
@@ -237,5 +256,12 @@ final class RobotFiducialPlacement {
 		if (!found.equals(new HashSet<>(names)) || owners.size() > 1 || (unowned && !owners.isEmpty()))
 			throw new IllegalArgumentException("Select objects from one robot or unassigned body objects");
 		return owners.stream().findFirst();
+	}
+
+	private static MakeRobot creation(CaDoodleFile file, String robotName) {
+		for (CaDoodleOperation operation : file.getOperations())
+			if (operation instanceof MakeRobot && robotName.equals(((MakeRobot) operation).getName()))
+				return (MakeRobot) operation;
+		throw new IllegalStateException("The selected robot has no Make Robot operation");
 	}
 }
