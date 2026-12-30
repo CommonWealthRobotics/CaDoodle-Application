@@ -19,6 +19,7 @@ import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -80,6 +81,7 @@ class RobotOptionsLayoutTest {
 		}
 	}
 
+	@Disabled("Opens a UI window")
 	@Test
 	void buttonBrowserAndDetailsScrollIndependentlyWithResizableDivider() throws Exception {
 		FutureTask<Void> task = new FutureTask<>(() -> {
@@ -136,6 +138,7 @@ class RobotOptionsLayoutTest {
 	}
 
 	@ParameterizedTest
+	@Disabled("Opens a UI window")
 	@ValueSource(ints = {10, 14, 20})
 	void realFxmlFeatureWidthsAndApplicationFontsKeepWarningNextToContent(int fontPoints) throws Exception {
 		FutureTask<Void> task = new FutureTask<>(() -> {

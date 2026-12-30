@@ -29,6 +29,7 @@ import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.ModifyLimb;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
 import com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics;
+import com.neuronrobotics.sdk.addons.kinematics.DHChain;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
 import javafx.application.Platform;
@@ -75,6 +76,7 @@ class LimbDragBoundsTest {
 			verify(f.session, never()).getSellectedBounds();
 			verify(f.session, never()).getBounds(any(DHParameterKinematics.class));
 			verify(f.session, never()).finishLimbMove();
+			verify(f.mod, never()).commitCurrentPose();
 		});
 	}
 
@@ -89,7 +91,9 @@ class LimbDragBoundsTest {
 				return new Thread();
 			});
 			f.manipulator(point, axis).fireSaveSynchronous();
-			InOrder order = inOrder(f.project, f.session);
+			InOrder order = inOrder(f.mod, f.project, f.session);
+			order.verify(f.mod).setUndo(false);
+			order.verify(f.mod).commitCurrentPose();
 			order.verify(f.project).addOp(f.mod);
 			order.verify(f.session).getCurrentStateSelected();
 			order.verify(f.session).finishLimbMove();
@@ -180,6 +184,9 @@ class LimbDragBoundsTest {
 			when(limb.getRobotToFiducialTransform()).thenReturn(new TransformNR());
 			when(limb.getFiducialToGlobalTransform()).thenReturn(new TransformNR());
 			when(limb.getCurrentTaskSpaceTransform()).thenReturn(new TransformNR());
+			DHChain chain = new DHChain(limb);
+			when(limb.getDhChain()).thenReturn(chain);
+			when(limb.getCurrentJointSpaceTarget()).thenReturn(new double[0]);
 			when(mod.getBase()).thenReturn(new TransformNR());
 			when(mod.getTipTF()).thenReturn(new TransformNR());
 			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);

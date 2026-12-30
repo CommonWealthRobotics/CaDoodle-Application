@@ -23,6 +23,7 @@ import com.neuronrobotics.bowlerkernel.Bezier3d.Manipulation.DragState;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
+import com.neuronrobotics.sdk.addons.kinematics.DHChain;
 import com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics;
 import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
@@ -39,6 +40,8 @@ class LimbHandleBodyPoseTest {
 			when(session.getBounds(limb)).thenReturn(new eu.mihosoft.vrl.v3d.Cube(10).toCSG().getBounds());
 			when(limb.getRobotToFiducialTransform()).thenReturn(new TransformNR());
 			when(limb.getCurrentJointSpaceTarget()).thenReturn(new double[0]);
+			when(limb.getDhChain()).thenReturn(new DHChain(limb));
+			when(limb.getCurrentTaskSpaceTransform()).thenReturn(new TransformNR());
 			BowlerStudio3dEngine engine = mock(BowlerStudio3dEngine.class);
 			VirtualCameraMobileBase camera = mock(VirtualCameraMobileBase.class);
 			when(engine.getFlyingCamera()).thenReturn(camera);

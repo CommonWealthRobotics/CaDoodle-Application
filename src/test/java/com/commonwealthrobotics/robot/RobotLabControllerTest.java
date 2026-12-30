@@ -956,7 +956,7 @@ class RobotLabControllerTest {
 			when(camera.getCamera()).thenReturn(new PerspectiveCamera());
 			when(engine.getFlyingCamera()).thenReturn(camera);
 			when(engine.getOverlayPane()).thenReturn(new Pane());
-			lab = new RobotLab(session, project, new VBox(), new Button(), tabs, body, head, scripts, scriptsContent, advanced, new GridPane(),
+			lab = new RobotLab(session, project, new VBox(), new Button(), new Button(), tabs, body, head, scripts, scriptsContent, advanced, new GridPane(),
 					new GridPane(), new GridPane(), mock(WorkplaneManager.class), new VBox(), new GridPane(),
 					new VBox(), new VBox(), new GridPane(), new GridPane(), new GridPane(), engine,
 					mock(RulerManager.class), mock(ControlSprites.class));

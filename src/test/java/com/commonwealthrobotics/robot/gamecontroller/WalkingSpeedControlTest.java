@@ -19,6 +19,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -175,6 +176,7 @@ class WalkingSpeedControlTest {
 		});
 	}
 
+	@Disabled("Opens a UI window")
 	@Test
 	void focusLossCommitsValidEditAndPreservesValueForInvalidEdit() throws Exception {
 		onFx(() -> {

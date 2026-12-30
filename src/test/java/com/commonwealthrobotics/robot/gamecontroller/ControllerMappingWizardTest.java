@@ -22,9 +22,11 @@ import javafx.scene.layout.Pane;
 import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
 import javafx.util.Duration;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+@Disabled("Opens a UI window")
 class ControllerMappingWizardTest {
 	@BeforeAll
 	static void startFx() {

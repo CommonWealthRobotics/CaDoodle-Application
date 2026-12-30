@@ -7,7 +7,6 @@ import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.RulerManager;
 import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.ControlSprites;
-import com.commonwealthrobotics.controls.ResizingHandle;
 import com.commonwealthrobotics.controls.SelectionSession;
 import com.commonwealthrobotics.rotate.RotationSessionManager;
 import com.neuronrobotics.bowlerkernel.Bezier3d.Manipulation.DragState;
@@ -49,7 +48,7 @@ public class LimbControlManager {
 
 	ArmPointManipulator baseManipulator;
 	ArmPointManipulator tipManipulator;
-	ResizingHandle elbow = null;
+	final LimbElbowControl elbowControl;
 	RotationSessionManager rotationManager;
 	Affine workplaneOffset = new Affine();
 	ArrayList<Node> handles;
@@ -87,7 +86,6 @@ public class LimbControlManager {
 			// com.neuronrobotics.sdk.common.Log.debug("Moving "+tf.toSimpleString());
 			try {
 				limb.setDesiredTaskSpaceTransform(tf, 0);
-				mod.setTip(tf);
 			} catch (Exception e) {
 				// TODO Auto-generated catch block
 				com.neuronrobotics.sdk.common.Log.error(e);
@@ -138,10 +136,23 @@ public class LimbControlManager {
 			}
 		});
 
+		elbowControl = new LimbElbowControl(engine, ruler,
+				() -> !session.isPhysicsActive() && !session.isEditingControlsSuppressed() && !workplane.isActive(),
+				() -> {
+					onReset();
+					mod = new ModifyLimb().setLimb(limb).setNames(session.selectedSnapshot());
+					mod.setUndo(true);
+					session.beginLimbMove();
+				}, this::updateControls, elbow -> {
+					ModifyLimb completed = mod;
+					completed.setElbow(elbow);
+					return () -> saveChanges(completed);
+				}, session::finishLimbMove);
 		handles = new ArrayList<>();
 		handles.addAll(tipManipulator.getMesh());
 		handles.addAll(baseManipulator.getMesh());
 		handles.addAll(rotationManager.getElements());
+		handles.addAll(elbowControl.nodes());
 		hide();
 		for (Node n : handles) {
 			n.setDepthTest(DepthTest.DISABLE);
@@ -153,15 +164,22 @@ public class LimbControlManager {
 			}
 			n.setVisible(false);
 		}
+		baseManipulator.tip.getOutline().setViewOrder(-1);
+		tipManipulator.tip.getOutline().setViewOrder(-1);
+		elbowControl.outline().setViewOrder(-1);
 
 	}
 
 	private void saveChanges() {
+		saveChanges(mod);
+	}
+
+	private void saveChanges(ModifyLimb completed) {
 		if (session.isPhysicsActive())
 			return;
-		ModifyLimb completed = mod;
 		try {
 			completed.setUndo(false);
+			completed.commitCurrentPose();
 			ap.addOp(completed).join();
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
@@ -187,7 +205,7 @@ public class LimbControlManager {
 	}
 
 	public boolean isFocused() {
-		return rotationManager.isFocused();
+		return rotationManager.isFocused() || elbowControl.isDragging();
 	}
 
 	public void show(DHParameterKinematics limb) {
@@ -226,6 +244,7 @@ public class LimbControlManager {
 	}
 
 	public void hideEditingControls() {
+		elbowControl.hide();
 		for (Node handle : handles)
 			handle.setVisible(false);
 	}
@@ -240,11 +259,12 @@ public class LimbControlManager {
 			baseManipulator.hide();
 			tipManipulator.hide();
 			rotationManager.hide();
+			elbowControl.hide();
 		});
 	}
 
 	private void updateControls() {
-		if (session.isPhysicsActive())
+		if (session.isPhysicsActive() || limb == null || builder == null)
 			return;
 		updateHandleTargets();
 		builder.getCadManager().render();
@@ -282,6 +302,17 @@ public class LimbControlManager {
 		if (tipManipulator.getState() == DragState.IDLE)
 			tipManipulator.threeDTarget(screenW, screenH, zoom,
 					workplane.inverse().times(limb.getCurrentTaskSpaceTransform()), cf, locked);
+		DHParameterKinematics displayedLimb = limb;
+		long revision = session.editingControlsRevision();
+		BowlerStudio.runLater(() -> {
+			if (limb != displayedLimb || revision != session.editingControlsRevision())
+				return;
+			if (session.isPhysicsActive() || session.isEditingControlsSuppressed()) {
+				elbowControl.hide();
+				return;
+			}
+			elbowControl.update(displayedLimb, screenW, screenH, zoom, cf, cameraFieldOfView, locked);
+		});
 
 		rotationManager.updateControls(screenW, screenH, zoom, az, el, x, y, z, selectedCSG, b, cf, cameraFieldOfView,
 				1.0 / camera.getZoomScale());

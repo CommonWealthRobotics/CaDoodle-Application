@@ -38,11 +38,12 @@ class ArmPointManipulatorTest {
 	}
 
 	@Test
-	void repeatedTargetsReuseBothMeshesAndRespectVisibility() throws Exception {
+	void repeatedTargetsReuseGripOutlineAndArrowAndRespectVisibility() throws Exception {
 		onFx(() -> {
 			Fixture f = new Fixture();
 			List<MeshView> meshes = f.arm.getMesh();
-			assertEquals(2, meshes.size());
+			assertEquals(3, meshes.size());
+			assertTrue(meshes.contains(f.arm.tip.getOutline()));
 			for (int i = 0; i < 4; i++) {
 				boolean locked = i % 2 == 0;
 				f.arm.threeDTarget(800, 600, -400, new TransformNR(i, -i, i * 10), new TransformNR(), locked);
@@ -105,22 +106,27 @@ class ArmPointManipulatorTest {
 			Fixture f = new Fixture();
 			f.arm.threeDTarget(800, 600, -400, new TransformNR(20, -30, 40), new TransformNR(), false);
 			MeshView xy = f.arm.tip.getMesh();
+			MeshView outline = f.arm.tip.getOutline();
 			MeshView z = f.up.arrow.getMesh();
 			Point3D xyStart = xy.localToParent(Point3D.ZERO);
+			Point3D outlineStart = outline.localToParent(Point3D.ZERO);
 			Point3D zStart = z.localToParent(Point3D.ZERO);
 			for (Point3D offset : new Point3D[]{new Point3D(12, -8, 0), new Point3D(-4, 9, 0)}) {
 				f.arm.tip.manipulator.set(offset.getX(), offset.getY(), offset.getZ());
 				assertEquals(offset, xy.localToParent(Point3D.ZERO).subtract(xyStart));
+				assertEquals(offset, outline.localToParent(Point3D.ZERO).subtract(outlineStart));
 				assertEquals(offset, z.localToParent(Point3D.ZERO).subtract(zStart));
 			}
 			for (double height : new double[]{15, -7, 0}) {
 				f.up.manipulator.set(0, 0, height);
 				Point3D offset = new Point3D(0, 0, height);
 				assertEquals(offset, xy.localToParent(Point3D.ZERO).subtract(xyStart));
+				assertEquals(offset, outline.localToParent(Point3D.ZERO).subtract(outlineStart));
 				assertEquals(offset, z.localToParent(Point3D.ZERO).subtract(zStart));
 			}
 			f.arm.onReset();
 			assertEquals(xyStart, xy.localToParent(Point3D.ZERO));
+			assertEquals(outlineStart, outline.localToParent(Point3D.ZERO));
 			assertEquals(zStart, z.localToParent(Point3D.ZERO));
 		});
 	}

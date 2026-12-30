@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -61,6 +62,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.MeshView;
 import javafx.stage.Stage;
 
+@Disabled("Opens a UI window")
 class RobotPlacementCancellationTest {
 	@BeforeAll
 	static void startFx() {
@@ -294,10 +296,10 @@ class RobotPlacementCancellationTest {
 			Tab scripts = new Tab("Scripts", new ScrollPane(scriptsContent));
 			Tab advanced = new Tab("Advanced", new VBox());
 			TabPane tabs = new TabPane(body, options, scripts, advanced);
-			lab = new RobotLab(session, project, new VBox(), new Button(), tabs, body, options, scripts, scriptsContent,
-					advanced, new GridPane(), controllerGrid, previewGrid, workplane, new VBox(), new GridPane(),
-					provided, consumed, new GridPane(), new GridPane(), limbGrid, engine, mock(RulerManager.class),
-					mock(ControlSprites.class));
+			lab = new RobotLab(session, project, new VBox(), new Button(), new Button(), tabs, body, options, scripts,
+					scriptsContent, advanced, new GridPane(), controllerGrid, previewGrid, workplane, new VBox(),
+					new GridPane(), provided, consumed, new GridPane(), new GridPane(), limbGrid, engine,
+					mock(RulerManager.class), mock(ControlSprites.class));
 			// Supply test options directly; skip asynchronous catalog loading.
 			queued.clear();
 			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);

@@ -45,6 +45,7 @@ public class RobotLab {
 	private volatile MobileBaseBuilder builder = null;
 	private VBox baseRobotBox;
 	private Button makeRobotButton;
+	private final RobotCalibrationStandAction calibrationStand;
 	private TabPane robotLabTabPane;
 	private Tab bodyTab;
 	private Tab headTab;
@@ -82,11 +83,12 @@ public class RobotLab {
 	private boolean headDisabledBeforePhysics;
 
 	public RobotLab(SelectionSession session, ActiveProject ap, VBox baseRobotBox, Button makeRobotButton,
-			TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab robotScriptsTab, VBox robotScriptsContent,
-			Tab advancedTab, GridPane robotBasePanel, GridPane controllerGrid, GridPane controllerFeaturesGrid,
-			WorkplaneManager workplane, VBox controllersVBox, GridPane robotFeaturesComparison, VBox optionProvide,
-			VBox optionsConsume, GridPane wheelOptionGrid, GridPane legsOptionGrid, GridPane armsOptionGrid,
-			BowlerStudio3dEngine engine, RulerManager ruler, ControlSprites controlSprites) {
+			Button calibrationStandButton, TabPane robotLabTabPane, Tab bodyTab, Tab headTab, Tab robotScriptsTab,
+			VBox robotScriptsContent, Tab advancedTab, GridPane robotBasePanel, GridPane controllerGrid,
+			GridPane controllerFeaturesGrid, WorkplaneManager workplane, VBox controllersVBox,
+			GridPane robotFeaturesComparison, VBox optionProvide, VBox optionsConsume, GridPane wheelOptionGrid,
+			GridPane legsOptionGrid, GridPane armsOptionGrid, BowlerStudio3dEngine engine, RulerManager ruler,
+			ControlSprites controlSprites) {
 		this.session = session;
 		this.ap = ap;
 		this.baseRobotBox = baseRobotBox;
@@ -138,6 +140,12 @@ public class RobotLab {
 		optionPreview = new RobotOptionPreview(controllerFeaturesGrid, optionProvide, optionsConsume);
 		placement = new RobotPlacementSession(session, workplane, this::onCancel);
 		fiducialPlacement = new RobotFiducialPlacement(session, ap, workplane, this::updateDisplay);
+		calibrationStand = new RobotCalibrationStandAction(session, ap, this::selectedRobotName, calibrationStandButton,
+				() -> {
+					placement.cancel();
+					fiducialPlacement.cancel();
+					stopController();
+				});
 		this.controllersVBox = controllersVBox;
 		this.robotFeaturesComparison = robotFeaturesComparison;
 		this.wheelOptionGrid = wheelOptionGrid;
@@ -161,6 +169,7 @@ public class RobotLab {
 
 	private void updatePhysicsMode() {
 		boolean active = session.isPhysicsActive();
+		calibrationStand.refresh();
 		restoration.physics(active);
 		if (physicsUiActive == active)
 			return;
@@ -397,6 +406,14 @@ public class RobotLab {
 		return Optional.empty();
 	}
 
+	private Optional<String> selectedRobotName() {
+		Optional<MobileBaseBuilder> selected = selectedBuilder();
+		if (!selected.isPresent())
+			return Optional.empty();
+		return ap.get().getRobots().entrySet().stream().filter(entry -> entry.getValue() == selected.get())
+				.map(java.util.Map.Entry::getKey).findFirst();
+	}
+
 	private Optional<MobileBase> selectedJogBase() {
 		if (session.isRobotBodyMoveActive() || !session.isRobotLabOpen() || !advancedTab.isSelected()
 				|| advancedTab.isDisabled() || jogController.getNode().isDisabled()
@@ -570,10 +587,11 @@ public class RobotLab {
 			advancedTab.setDisable(!ap.isOpen());
 			jogController.getNode().setDisable(builder == null);
 			scriptsTab.refresh(ap.get(), Optional.ofNullable(builder));
-			if (!baseRobotBox.getChildren().contains(makeRobotButton))
+			if (makeRobotButton.getParent() == null)
 				baseRobotBox.getChildren().add(0, makeRobotButton);
 			makeRobotButton.setText(builder == null ? RobotText.text("mainwindow.make_robot") : "Move Feducial");
 			makeRobotButton.setDisable(value || !ap.isOpen() || ap.get().isOperationRunning());
+			calibrationStand.refresh();
 			if (builder == null) {
 				if (baseRobotBox.getChildren().contains(robotBasePanel))
 					baseRobotBox.getChildren().remove(robotBasePanel);

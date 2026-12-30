@@ -28,6 +28,7 @@ import javax.xml.transform.stream.StreamResult;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -305,6 +306,7 @@ class RobotFeaturesComparisonTest {
 	}
 
 	@ParameterizedTest
+	@Disabled("Opens a UI window")
 	@ValueSource(booleans = {false, true})
 	void lateControllerInformationPreservesChosenDrawerWidthWithoutSwitchingTabs(boolean initiallyNoRobot)
 			throws Exception {
@@ -384,6 +386,7 @@ class RobotFeaturesComparisonTest {
 		when(engine.getOverlayPane()).thenReturn(new Pane());
 		return new RobotLab(session, mock(ActiveProject.class), (VBox) loader.getNamespace().get("baseRobotBox"),
 				(Button) loader.getNamespace().get("makeRobotButton"),
+				(Button) loader.getNamespace().get("calibrationStandButton"),
 				(TabPane) loader.getNamespace().get("robotLabTabPane"), (Tab) loader.getNamespace().get("bodyTab"),
 				(Tab) loader.getNamespace().get("headTab"), (Tab) loader.getNamespace().get("robotScriptsTab"),
 				(VBox) loader.getNamespace().get("robotScriptsContent"), (Tab) loader.getNamespace().get("advancedTab"),

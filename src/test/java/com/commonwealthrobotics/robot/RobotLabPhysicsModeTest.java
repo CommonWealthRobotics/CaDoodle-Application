@@ -60,6 +60,10 @@ class RobotLabPhysicsModeTest {
 					new RobotFiducialPlacement(session, mock(com.commonwealthrobotics.ActiveProject.class),
 							mock(com.commonwealthrobotics.WorkplaneManager.class), () -> {
 							}));
+			set(lab, "calibrationStand",
+					new RobotCalibrationStandAction(session, mock(com.commonwealthrobotics.ActiveProject.class),
+							java.util.Optional::empty, new javafx.scene.control.Button(), () -> {
+							}));
 			set(lab, "manager", limbs);
 			set(lab, "bodyTab", body);
 			set(lab, "headTab", head);

@@ -514,3 +514,9 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madh
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/CaDoodle-Example-Objects/materials_density.json"
 read_only = true
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/tmp/.X11-unix"
+dest = "/tmp/.X11-unix"
+read_only = false
+enabled = true

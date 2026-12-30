@@ -8,6 +8,7 @@
 
 
 #makeRobotButton .image-view     { -fx-image: url("light/newRobot.png"); }
+#calibrationStandButton .image-view { -fx-image: url("light/calibrationStand.png"); }
 #homeButton .image-view          { -fx-image: url("light/CADoodleHome.png"); }
 .biglogo-cadoodle        		 { -fx-image: url("light/biglogo.png"); }
 .biglogo-advanced {

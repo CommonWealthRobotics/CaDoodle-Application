@@ -44,7 +44,7 @@ public final class BezierHandleControllers {
 		Iterator<BezierHandleController> iterator = controllers.iterator();
 		while (iterator.hasNext()) {
 			BezierHandleController controller = iterator.next();
-			if (!operations.contains(controller.getOperation())) {
+			if (!BezierOperationOwnership.ownerOf(operations, controller.getOperation()).isPresent()) {
 				controller.dispose();
 				iterator.remove();
 			}
@@ -56,7 +56,7 @@ public final class BezierHandleControllers {
 		if (selected.size() == 1) {
 			for (BezierHandleController controller : controllers) {
 				BezierLoftOperation operation = controller.getOperation();
-				if (appliedOperations.contains(operation)
+				if (BezierOperationOwnership.ownerOf(appliedOperations, operation).isPresent()
 						&& operation.getNamesAddedInThisOperation().contains(selected.get(0))) {
 					if (match.isPresent()) {
 						// Ambiguous ownership must never activate two controllers.

@@ -60,7 +60,7 @@ class RobotPanelLayoutTest {
 			Region handle = (Region) fixture.holder.getChildren().get(1);
 			drag(handle, 100, 140);
 			fixture.layout();
-			assertEquals(400, fixture.holder.getWidth(), 0.01);
+			assertEquals(RobotPanelLayout.DEFAULT_WIDTH + 40, fixture.holder.getWidth(), 0.01);
 			fixture.panel.setOpen(false);
 			fixture.layout();
 			assertFalse(fixture.holder.isVisible());
@@ -68,10 +68,10 @@ class RobotPanelLayoutTest {
 			assertEquals(1000, fixture.viewport.getWidth(), 0.01);
 			fixture.panel.setOpen(true);
 			fixture.layout();
-			assertEquals(400, fixture.holder.getWidth(), 0.01);
+			assertEquals(RobotPanelLayout.DEFAULT_WIDTH + 40, fixture.holder.getWidth(), 0.01);
 			drag(handle, 100, 600);
 			fixture.layout();
-			assertEquals(900, fixture.holder.getWidth(), 0.01);
+			assertEquals(RobotPanelLayout.DEFAULT_WIDTH + 540, fixture.holder.getWidth(), 0.01);
 			drag(handle, 100, -10000);
 			fixture.layout();
 			assertEquals(RobotPanelLayout.MIN_WIDTH, fixture.holder.getWidth(), 0.01);

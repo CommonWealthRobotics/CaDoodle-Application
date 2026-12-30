@@ -8,6 +8,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,6 +24,7 @@ import com.commonwealthrobotics.controls.SelectionSession;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.CalibrationStand;
 import com.neuronrobotics.bowlerstudio.util.FileChangeWatcher;
 
 import eu.mihosoft.vrl.v3d.CSG;
@@ -101,6 +103,7 @@ class BezierSliceParametricsTest {
 		field(session, "ap", project);
 		field(session, "bezierSliceBindings", new BezierSliceBindings());
 		BezierLoftOperation op = operation(file);
+		doReturn(new ArrayList<CaDoodleOperation>(Collections.singletonList(op))).when(file).getOperations();
 		FileChangeWatcher watcher = mock(FileChangeWatcher.class);
 		File watchedFile = op.getFile();
 		when(watcher.getFileToWatch()).thenReturn(watchedFile);
@@ -126,6 +129,45 @@ class BezierSliceParametricsTest {
 		doReturn(0.5).when(file).getPercentInitialized();
 		op.slices().setMM(20);
 		verify(session, times(1)).submit(any(Runnable.class));
+	}
+
+	@Test
+	void calibrationChildrenBindSeparateSlicesAndStopSchedulingWhenParentIsRemoved() throws Exception {
+		CaDoodleFile file = spy(document());
+		doReturn(1.0).when(file).getPercentInitialized();
+		ActiveProject project = mock(ActiveProject.class);
+		when(project.isOpen()).thenReturn(true);
+		when(project.get()).thenReturn(file);
+		SelectionSession session = mock(SelectionSession.class);
+		field(session, "ap", project);
+		field(session, "bezierSliceBindings", new BezierSliceBindings());
+		BezierLoftOperation first = operation(file), second = operation(file);
+		CalibrationStand stand = mock(CalibrationStand.class);
+		when(stand.getLofts()).thenReturn(Arrays.asList(first, second));
+		doReturn(new ArrayList<CaDoodleOperation>(Collections.singletonList(stand))).when(file).getOperations();
+		HashMap<FileChangeWatcher, CaDoodleOperation> watchers = new HashMap<>();
+		for (BezierLoftOperation child : stand.getLofts()) {
+			FileChangeWatcher watcher = mock(FileChangeWatcher.class);
+			doReturn(child.getFile()).when(watcher).getFileToWatch();
+			watchers.put(watcher, stand);
+		}
+		field(session, "myWatchers", watchers);
+		CSG solid = mock(CSG.class);
+		CSGDatabaseInstance database = file.getCsgDBinstance();
+		doReturn(new HashSet<>(Arrays.asList(first.slices().getName(), second.slices().getName()))).when(solid)
+				.getParameters(database);
+		Method setup = SelectionSession.class.getDeclaredMethod("setUpParametrics", java.util.List.class,
+				CaDoodleOperation.class);
+		setup.setAccessible(true);
+		setup.invoke(session, Collections.singletonList(solid), stand);
+		setup.invoke(session, Collections.singletonList(solid), stand);
+		first.slices().setMM(18);
+		second.slices().setMM(19);
+		verify(session, times(2)).submit(any(Runnable.class));
+		doReturn(new ArrayList<CaDoodleOperation>()).when(file).getOperations();
+		first.slices().setMM(20);
+		second.slices().setMM(21);
+		verify(session, times(2)).submit(any(Runnable.class));
 	}
 
 	@Test

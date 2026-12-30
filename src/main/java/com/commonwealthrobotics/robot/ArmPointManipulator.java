@@ -1,7 +1,6 @@
 package com.commonwealthrobotics.robot;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 
 import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.WorkplaneManager;
@@ -21,6 +20,7 @@ import javafx.scene.transform.Affine;
 
 public class ArmPointManipulator {
 
+	static final double HANDLE_RADIUS = 15;
 	final ResizingHandle tip;
 	private final Affine baseSelection = new Affine();
 	private final RobotZHandle up;
@@ -29,7 +29,7 @@ public class ArmPointManipulator {
 			BowlerStudio3dEngine engine, Affine workplaneOffset, Runnable onSelect, Runnable onReset,
 			WorkplaneManager workplane, ControlSprites controlSprites) {
 		tip = new ResizingHandle("Limb Base", workplane, engine, new Affine(), new Vector3d(1, 1, 0), workplaneOffset,
-				onSelect, onReset, new Cylinder(15, 1).toCSG(), controlSprites, baseSelection);
+				onSelect, onReset, new Cylinder(HANDLE_RADIUS, 1).toCSG(), controlSprites, baseSelection);
 		tip.setMyColor(Color.PINK, Color.TEAL);
 		tip.setBaseScale(1.25);
 		tip.manipulator.setFrameOfReference(() -> ap.get().getWorkplane());
@@ -52,7 +52,9 @@ public class ArmPointManipulator {
 	}
 
 	public ArrayList<MeshView> getMesh() {
-		return new ArrayList<MeshView>(Arrays.asList(tip.getMesh(), up.arrow.getMesh()));
+		ArrayList<MeshView> meshes = new ArrayList<>(tip.getMeshs());
+		meshes.add(up.arrow.getMesh());
+		return meshes;
 	}
 
 	public void show() {

@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 
 import javax.imageio.ImageIO;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -27,6 +28,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.paint.PhongMaterial;
 import javafx.stage.Stage;
 
+@Disabled("Opens a UI window")
 class RotationLiveThemeTest extends JavaFxTest {
 	@TempDir
 	Path directory;

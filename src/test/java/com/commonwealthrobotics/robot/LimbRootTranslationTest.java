@@ -32,6 +32,8 @@ import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.ModifyLimb;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
 import com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics;
+import com.neuronrobotics.sdk.addons.kinematics.DHChain;
+import com.neuronrobotics.sdk.addons.kinematics.DHLink;
 import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
@@ -116,6 +118,14 @@ class LimbRootTranslationTest extends JavaFxTest {
 				pose.set(((TransformNR) call.getArguments()[0]).copy());
 				return null;
 			}).when(limb).setRobotToFiducialTransform(any(TransformNR.class));
+			DHChain chain = new DHChain(limb);
+			when(limb.getDhChain()).thenReturn(chain);
+			for (int i = 0; i < joints.length; i++) {
+				DHLink link = new DHLink(0, 0, 0, 0);
+				chain.getLinks().add(link);
+				when(limb.getDhLink(i)).thenReturn(link);
+			}
+			when(limb.getNumberOfLinks()).thenReturn(joints.length);
 			mod = new ModifyLimb().setLimb(limb);
 			mod.setUndo(true);
 			ActiveProject project = mock(ActiveProject.class);

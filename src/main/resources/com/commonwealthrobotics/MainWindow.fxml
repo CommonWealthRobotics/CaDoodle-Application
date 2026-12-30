@@ -44,7 +44,7 @@
                <children>
                   <HBox fx:id="drawerHolder" minHeight="0.0" minWidth="-Infinity" pickOnBounds="false" spacing="3.0" VBox.vgrow="ALWAYS">
                      <children>
-                        <AnchorPane fx:id="RobotLabHolder" minWidth="360.0" prefWidth="360.0" maxWidth="360.0">
+                        <AnchorPane fx:id="RobotLabHolder" minWidth="350.0" prefWidth="350.0" maxWidth="350.0">
                            <children>
                               <TabPane fx:id="robotLabTabPane" minWidth="0.0" style="-fx-border-width: 0;" tabClosingPolicy="UNAVAILABLE" AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
                                 <tabs>
@@ -54,18 +54,37 @@
                                              <content>
                                                 <VBox fx:id="baseRobotBox" alignment="TOP_CENTER">
                                                    <children>
-                                                      <Button fx:id="makeRobotButton" alignment="CENTER" mnemonicParsing="false" onAction="#onMakeRobot" text="%mainwindow.make_robot">
-                                                         <styleClass>
-                                                            <String fx:value="image-button-focus" />
-                                                            <String fx:value="image-button" />
-                                                         </styleClass>
-                                                         <graphic>
-                                                            <ImageView fitHeight="40.0" pickOnBounds="true" preserveRatio="true" />
-                                                         </graphic>
-                                                         <padding>
-                                                            <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
-                                                         </padding>
-                                                      </Button>
+                                                      <HBox alignment="CENTER" spacing="4.0">
+                                                         <children>
+                                                            <Button fx:id="makeRobotButton" alignment="CENTER" mnemonicParsing="false" onAction="#onMakeRobot" text="%mainwindow.make_robot">
+                                                               <styleClass>
+                                                                  <String fx:value="image-button-focus" />
+                                                                  <String fx:value="image-button" />
+                                                               </styleClass>
+                                                               <graphic>
+                                                                  <ImageView fitHeight="40.0" pickOnBounds="true" preserveRatio="true" />
+                                                               </graphic>
+                                                               <padding>
+                                                                  <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
+                                                               </padding>
+                                                            </Button>
+                                                            <Button fx:id="calibrationStandButton" alignment="CENTER" mnemonicParsing="false" text="%mainwindow.calibration_stand" visible="false" managed="false" wrapText="true">
+                                                               <styleClass>
+                                                                  <String fx:value="image-button-focus" />
+                                                                  <String fx:value="image-button" />
+                                                               </styleClass>
+                                                               <graphic>
+                                                                  <ImageView fitHeight="40.0" pickOnBounds="true" preserveRatio="true" />
+                                                               </graphic>
+                                                               <tooltip>
+                                                                  <Tooltip text="%mainwindow.calibration_stand" />
+                                                               </tooltip>
+                                                               <padding>
+                                                                  <Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />
+                                                               </padding>
+                                                            </Button>
+                                                         </children>
+                                                      </HBox>
 
                                                       <GridPane fx:id="RobotBasePanel" vgap="8.0">
                                                         <columnConstraints>

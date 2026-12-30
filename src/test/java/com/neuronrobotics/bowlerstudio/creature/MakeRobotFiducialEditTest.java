@@ -61,6 +61,7 @@ class MakeRobotFiducialEditTest {
 			f.add(add);
 			if (modified) {
 				ModifyLimb edit = new ModifyLimb().setLimb(limb).setBase(local.copy());
+				edit.commitCurrentPose();
 				edit.setBuilderName(f.make.getName());
 				f.add(edit);
 			}

@@ -34,6 +34,9 @@ import javafx.scene.transform.NonInvertibleTransformException;
 
 public class ResizingHandle {
 
+	public static final double OUTLINE_SCALE = 1.4;
+	public static final double OUTLINE_DEPTH_SCALE = 0.9;
+	public static final double OUTLINE_OFFSET = 0.1;
 	private final Pane overlay; // Overlay pane for 2D objects
 
 	private double baseScale = 0.75; // Base scale factor for the corner handle cubes
@@ -107,7 +110,8 @@ public class ResizingHandle {
 		camera = engine.getFlyingCamera().getCamera();
 
 		meshview = shape.getMesh();
-		outline = shape.movez(-0.1).scalex(1.4).scaley(1.4).scalez(0.9).setColor(Color.BLACK).getMesh();
+		outline = shape.movez(-OUTLINE_OFFSET).scalex(OUTLINE_SCALE).scaley(OUTLINE_SCALE).scalez(OUTLINE_DEPTH_SCALE)
+				.setColor(Color.BLACK).getMesh();
 
 		material = new PhongMaterial();
 		resetColor();
@@ -415,6 +419,10 @@ public class ResizingHandle {
 
 	public MeshView getMesh() {
 		return meshview;
+	}
+
+	public MeshView getOutline() {
+		return outline;
 	}
 
 	public void setBaseScale(double baseScale) {

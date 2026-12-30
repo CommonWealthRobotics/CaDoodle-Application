@@ -64,6 +64,9 @@ class RobotLabButtonLabelTest {
 			set(lab, "session", session);
 			set(lab, "ap", project);
 			set(lab, "makeRobotButton", button);
+			set(lab, "calibrationStand",
+					new RobotCalibrationStandAction(session, project, Optional::empty, new Button(), () -> {
+					}));
 			set(lab, "baseRobotBox", new VBox());
 			set(lab, "bodyTab", body);
 			set(lab, "headTab", head);

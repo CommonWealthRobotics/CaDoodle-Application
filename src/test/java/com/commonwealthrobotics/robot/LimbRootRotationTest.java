@@ -28,6 +28,7 @@ import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.ModifyLimb;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
 import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
 import com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics;
+import com.neuronrobotics.sdk.addons.kinematics.DHChain;
 import com.neuronrobotics.sdk.addons.kinematics.math.EulerAxis;
 import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
@@ -112,6 +113,8 @@ class LimbRootRotationTest {
 				pose.set(((TransformNR) invocation.getArguments()[0]).copy());
 				return null;
 			}).when(limb).setRobotToFiducialTransform(any(TransformNR.class));
+			DHChain chain = new DHChain(limb);
+			when(limb.getDhChain()).thenReturn(chain);
 			mod = new ModifyLimb().setLimb(limb);
 			mod.setUndo(true);
 			ActiveProject project = mock(ActiveProject.class);

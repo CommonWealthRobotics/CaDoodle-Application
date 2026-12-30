@@ -34,6 +34,7 @@ import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.RobotBodyTransfo
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.SetRobotFiducial;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.RobotFiducialGeometry;
 import com.neuronrobotics.sdk.addons.kinematics.DHParameterKinematics;
+import com.neuronrobotics.sdk.addons.kinematics.DHChain;
 import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
 import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
@@ -394,6 +395,7 @@ class SetRobotFiducialTest {
 		}).when(limb).setGlobalToFiducialTransform(any(TransformNR.class));
 		when(limb.getCurrentTaskSpaceTransform()).thenAnswer(invocation -> parent.get().times(local.get()));
 		when(limb.getCurrentJointSpaceTarget()).thenReturn(new double[0]);
+		when(limb.getDhChain()).thenReturn(new DHChain(limb));
 		return limb;
 	}
 

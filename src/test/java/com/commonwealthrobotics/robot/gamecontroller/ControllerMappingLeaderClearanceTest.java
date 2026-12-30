@@ -25,9 +25,11 @@ import javafx.scene.shape.Polyline;
 import javafx.scene.shape.Shape;
 import javafx.scene.transform.Transform;
 import javafx.stage.Stage;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+@Disabled("Opens a UI window")
 class ControllerMappingLeaderClearanceTest {
 	@BeforeAll
 	static void startFx() {

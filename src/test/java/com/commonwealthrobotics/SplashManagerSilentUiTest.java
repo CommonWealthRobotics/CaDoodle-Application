@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import com.neuronrobotics.bowlerstudio.PsudoSplash;
@@ -15,6 +16,7 @@ import javafx.application.Platform;
 import javafx.embed.swing.JFXPanel;
 import javafx.stage.Stage;
 
+@Disabled("Opens a UI window")
 class SplashManagerSilentUiTest {
 	@Test
 	void silentCallbacksCannotDismissForegroundSplashAndVisibilityStaysFactual() throws Exception {

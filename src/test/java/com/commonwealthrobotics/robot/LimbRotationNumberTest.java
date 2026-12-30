@@ -118,14 +118,14 @@ class LimbRotationNumberTest {
 			doAnswer(invocation -> {
 				Node node = (Node) invocation.getArguments()[0];
 				userGroup.getChildren().add(0, node);
-				if (node instanceof TextField)
+				if (node instanceof TextField && ((TextField) node).isEditable())
 					numbers.add((TextField) node);
 				return null;
 			}).when(engine).addUserNode(any(Node.class));
 			doAnswer(invocation -> {
 				Node node = (Node) invocation.getArguments()[0];
 				controlGroup.getChildren().add(node);
-				if (node instanceof TextField)
+				if (node instanceof TextField && ((TextField) node).isEditable())
 					numbers.add((TextField) node);
 				return null;
 			}).when(engine).addControlNode(any(Node.class));

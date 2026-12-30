@@ -218,14 +218,19 @@ public final class MobileBaseJogController implements IGameControlEvent, AutoClo
 	}
 
 	private synchronized void tick(long generation) {
-		if (generation != binding || !mapping.isPresent() || parked)
+		if (generation != binding || !mapping.isPresent())
 			return;
 		try {
 			if (!mobileBase.get().isAvailable()) {
 				unbind();
 				return;
 			}
-			invoke(ControllerMapping::run);
+			if (parked)
+				// Parking suppresses pose writes, not state observation; motion endings
+				// during the parked window must still publish their transition.
+				poll(mapping.get(), generation);
+			else
+				invoke(ControllerMapping::run);
 		} catch (Exception | AssertionError exception) {
 			failed(generation, exception);
 		}

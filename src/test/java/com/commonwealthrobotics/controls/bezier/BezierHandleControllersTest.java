@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.CalibrationStand;
 
 class BezierHandleControllersTest {
 	private final BezierHandleControllers controllers = new BezierHandleControllers();
@@ -83,6 +84,39 @@ class BezierHandleControllersTest {
 		verify(second).setSelected(false);
 		verify(first, never()).setSelected(true);
 		verify(second, never()).setSelected(true);
+	}
+
+	@Test
+	void calibrationStandSelectsOnlyTheChildOwningTheOutput() {
+		BezierHandleController first = add("firstSolid", "firstHole"), second = add("secondSolid");
+		CalibrationStand stand = mock(CalibrationStand.class);
+		doReturn(Arrays.asList(first.getOperation(), second.getOperation())).when(stand).getLofts();
+		List<CaDoodleOperation> operations = Collections.singletonList(stand);
+		assertSame(stand, BezierOperationOwnership.ownerOf(operations, first.getOperation()).get());
+		assertSame(stand, BezierOperationOwnership.ownerOf(operations, second.getOperation()).get());
+		controllers.retainOperations(operations);
+		verify(first, never()).dispose();
+		verify(second, never()).dispose();
+		controllers.select(Collections.singletonList("firstHole"), operations);
+		verify(first).setDisplayObject("firstHole");
+		verify(first).setSelected(true);
+		verify(second).setSelected(false);
+		controllers.select(Collections.singletonList("firstHole"), Collections.emptyList());
+		verify(first).setSelected(false);
+	}
+
+	@Test
+	void removedOrReplacedCalibrationChildrenLoseOwnership() {
+		BezierHandleController first = add("first"), second = add("second");
+		CalibrationStand stand = mock(CalibrationStand.class);
+		doReturn(Collections.singletonList(second.getOperation())).when(stand).getLofts();
+		List<CaDoodleOperation> operations = Collections.singletonList(stand);
+		assertFalse(BezierOperationOwnership.ownerOf(operations, first.getOperation()).isPresent());
+		controllers.retainOperations(operations);
+		verify(first).dispose();
+		verify(second, never()).dispose();
+		controllers.retainOperations(Collections.emptyList());
+		verify(second).dispose();
 	}
 
 	@Test

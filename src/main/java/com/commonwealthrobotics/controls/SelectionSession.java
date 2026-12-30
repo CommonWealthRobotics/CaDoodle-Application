@@ -30,6 +30,8 @@ import com.commonwealthrobotics.ActiveProject;
 import com.commonwealthrobotics.robot.RobotCadScriptSession;
 import com.commonwealthrobotics.controls.bezier.BezierLoftDiagnostics;
 import com.commonwealthrobotics.controls.bezier.BezierLoftPicking;
+import com.commonwealthrobotics.controls.bezier.BezierOperationOwnership;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.CalibrationStand;
 import com.commonwealthrobotics.controls.bezier.BezierSliceBindings;
 import com.commonwealthrobotics.controls.bezier.BezierSliceControl;
 import com.commonwealthrobotics.controls.bezier.BezierHandleController;
@@ -164,7 +166,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		public MeshHolder(MeshView display, MeshView halo, Bounds bouds) {
 			if (display == null || bouds == null)
-				throw new NullPointerException();
+				throw new NullPointerException("MeshHolder requires a display mesh and bounds");
 			this.setDisplay(display);
 			this.setHalo(halo);
 			this.bouds = bouds;
@@ -545,7 +547,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		regenerating = true;
 		FileChangeWatcher fileChangeWatcher = null;
 		for (FileChangeWatcher w : myWatchers.keySet())
-			if (myWatchers.get(w) == source)
+			if (myWatchers.get(w) == source && (f == null || w.getFileToWatch().toPath().equals(f.toPath())))
 				fileChangeWatcher = w;
 
 		if (fileChangeWatcher != null) {
@@ -602,6 +604,16 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void setUpParametrics(List<CSG> currentState, CaDoodleOperation source) {
+		if (source instanceof CalibrationStand) {
+			for (BezierLoftOperation loft : ((CalibrationStand) source).getLofts())
+				setUpParametrics(currentState, loft, source);
+			return;
+		}
+		setUpParametrics(currentState, source, source);
+	}
+
+	private void setUpParametrics(List<CSG> currentState, CaDoodleOperation source,
+			CaDoodleOperation regenerationOwner) {
 		if (source instanceof Simplify) {
 			Simplify simplify = (Simplify) source;
 			CSGDatabaseInstance db = ap.get().getCsgDBinstance();
@@ -650,7 +662,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 						@Override
 						public void onFileChange(File fileThatChanged, @SuppressWarnings("rawtypes") WatchEvent event) {
 							if (!ap.isOpen() || ap.get() != watchedProject
-									|| !watchedProject.getOperations().contains(source))
+									|| !watchedProject.getOperations().contains(regenerationOwner)
+									|| (source instanceof BezierLoftOperation && !BezierOperationOwnership
+											.ownerOf(watchedProject.getOperations(), (BezierLoftOperation) source)
+											.isPresent()))
 								return;
 							if (source instanceof BezierLoftOperation
 									&& !bezierSourceChanges.computeIfAbsent((BezierLoftOperation) source,
@@ -658,9 +673,9 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 								return;
 							com.neuronrobotics.sdk.common.Log.debug("File Change updating " + source.getType());
 							Thread tr = source instanceof BezierLoftOperation
-									? myRegenerate(source, this, myFile,
+									? myRegenerate(regenerationOwner, this, myFile,
 											() -> ((BezierLoftOperation) source).reloadSource())
-									: myRegenerate(source, this, myFile);
+									: myRegenerate(regenerationOwner, this, myFile);
 							if (tr != null) {
 								try {
 									tr.join();
@@ -676,9 +691,6 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 					FileChangeWatcher fileChangeWatcher = null;
 					for (FileChangeWatcher w : myWatchers.keySet()) {
 
-						if (myWatchers.get(w) == source)
-							fileChangeWatcher = w;
-
 						if (w.getFileToWatch().toPath().compareTo(f.toPath()) == 0)
 							fileChangeWatcher = w;
 
@@ -687,7 +699,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 					if (fileChangeWatcher == null) {
 						try {
 							FileChangeWatcher w = FileChangeWatcher.watch(f);
-							myWatchers.put(w, source);
+							myWatchers.put(w, regenerationOwner);
 							w.addIFileChangeListener(l);
 						} catch (IOException e) {
 							// Auto-generated catch block
@@ -713,13 +725,16 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				for (String key : keys)
 					bezierSliceBindings.bind(db, key, loft,
 							() -> ap.isOpen() && ap.get() == boundFile && !boundFile.isRegenerating()
-									&& !boundFile.isOperationRunning() && boundFile.getPercentInitialized() >= 1,
+									&& !boundFile.isOperationRunning() && boundFile.getPercentInitialized() >= 1
+									&& BezierOperationOwnership.ownerOf(boundFile.getOperations(), loft).isPresent(),
 							() -> submit(() -> {
-								if (ap.isOpen() && ap.get() == boundFile)
-									myRegenerate(loft, fileListener, watchedFile);
+								if (ap.isOpen() && ap.get() == boundFile
+										&& BezierOperationOwnership.ownerOf(boundFile.getOperations(), loft)
+												.filter(owner -> owner == regenerationOwner).isPresent())
+									myRegenerate(regenerationOwner, fileListener, watchedFile);
 							}));
 				if (loft.getEditor().isPresent())
-					registerBezierController(loft, boundFile, fileListener, watchedFile);
+					registerBezierController(loft, regenerationOwner, boundFile, fileListener, watchedFile);
 				return;
 			}
 
@@ -774,25 +789,29 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		}
 	}
 
-	private void registerBezierController(BezierLoftOperation operation, CaDoodleFile project,
-			IFileChangeListener listener, File file) {
+	private void registerBezierController(BezierLoftOperation operation, CaDoodleOperation regenerationOwner,
+			CaDoodleFile project, IFileChangeListener listener, File file) {
 		BezierSourceChanges changes = bezierSourceChanges.computeIfAbsent(operation,
 				op -> new BezierSourceChanges(file.toPath()));
 		BowlerStudio.runLater(() -> {
 			if (!ap.isOpen() || ap.get() != project)
 				return;
-			bezierHandleControllers.register(operation, () -> new BezierHandleController(operation, this, ap, engine,
-					workplane, commit -> commitBezierChanges(operation, project, listener, file, changes, commit)));
+			bezierHandleControllers.register(operation,
+					() -> new BezierHandleController(operation, this, ap, engine, workplane,
+							commit -> commitBezierChanges(operation, regenerationOwner, project, listener, file,
+									changes, commit)));
 			refreshBezierSelection();
 		});
 	}
 
-	private void commitBezierChanges(BezierLoftOperation operation, CaDoodleFile project, IFileChangeListener listener,
-			File file, BezierSourceChanges changes, Runnable commit) {
+	private void commitBezierChanges(BezierLoftOperation operation, CaDoodleOperation regenerationOwner,
+			CaDoodleFile project, IFileChangeListener listener, File file, BezierSourceChanges changes,
+			Runnable commit) {
 		submit(() -> {
 			try {
 				if (!ap.isOpen() || ap.get() != project || project.isOperationRunning() || project.isRegenerating()
-						|| !project.getOperations().contains(operation))
+						|| !BezierOperationOwnership.ownerOf(project.getOperations(), operation)
+								.filter(owner -> owner == regenerationOwner).isPresent())
 					return;
 				BezierEditor curve = operation.getEditor().orElse(null);
 				Vector3d control1 = curve == null ? null : curve.getControlOne();
@@ -800,7 +819,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				boolean generated;
 				changes.internalEdit(() -> {
 					commit.run();
-					Thread regeneration = myRegenerate(operation, listener, file);
+					Thread regeneration = myRegenerate(regenerationOwner, listener, file);
 					if (regeneration == null)
 						throw new IllegalStateException("Bezier regeneration was not started");
 					try {
@@ -812,7 +831,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 				});
 				java.util.Set<String> outputs = new java.util.HashSet<>(operation.getNamesAddedInThisOperation());
 				generated = false;
-				for (CSG generatedSolid : project.getStateAtOperation(operation))
+				for (CSG generatedSolid : project.getStateAtOperation(regenerationOwner))
 					generated |= outputs.contains(generatedSolid.getName()) && generatedSolid.getVertCount() > 0
 							&& generatedSolid.getTriCount() > 0;
 				if (generated)
@@ -826,7 +845,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 								failure);
 					}
 					changes.internalEdit(() -> {
-						Thread regeneration = myRegenerate(operation, listener, file);
+						Thread regeneration = myRegenerate(regenerationOwner, listener, file);
 						if (regeneration == null)
 							throw new IllegalStateException("Bezier rollback regeneration was not started");
 						try {
@@ -861,7 +880,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			CaDoodleFile project = ap.get();
 			List<CaDoodleOperation> operations = new ArrayList<>(project.getOperations());
 			bezierHandleControllers.retainOperations(operations);
-			bezierSourceChanges.keySet().removeIf(operation -> !operations.contains(operation));
+			bezierSourceChanges.keySet()
+					.removeIf(operation -> !BezierOperationOwnership.ownerOf(operations, operation).isPresent());
 			if (project.isRegenerating() || project.isOperationRunning()) {
 				bezierHandleControllers.hide();
 				return;
@@ -885,6 +905,73 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		List<CSG> currentState = getCurrentState();
 		HashMap<CSG, MeshHolder> transport = new HashMap<CSG, MeshHolder>();
+		populateTransport(process, transport);
+		if (ModifyLimb.class.isInstance(source)) {
+			source.getCaDoodleFile().getBoundsCache().clear();
+		}
+		// The bounds only feed manipulator centering; a failure to compute them (for
+		// example stale robot parts after a kinematics rebuild) must not abort the
+		// display update.
+		Bounds computed = null;
+		if (getSelected().size() > 0) {
+			try {
+				computed = getSellectedBounds();
+			} catch (BoundsComputFailure failure) {
+				Log.error("Bounds for manipulator centering unavailable: " + failure.getMessage());
+			}
+		}
+		final Bounds b = computed;
+		OperationCompletion.onUiAndWait(() -> {
+			if (isPhysicsActive()) {
+				physicsDisplayRefreshPending = true;
+				return;
+			}
+			if (isAlignActive() && Align.class.isInstance(source))
+				getControls().setMode(SpriteDisplayMode.Align);
+			else if (isMirrorActive() && Mirror.class.isInstance(source)) {
+				getControls().setMode(SpriteDisplayMode.Mirror);
+				onMirror();
+			} else
+				getControls().setMode(SpriteDisplayMode.Default);
+
+			clearScreen();
+			resetManipulator();
+			controls.resetManipulator(b);
+			for (CSG c : transport.keySet())
+				displayCSG(c, transport.get(c));
+
+			requestFeatureEdgeRebuild();
+			transport.clear();
+			ArrayList<CSG> toRemove = new ArrayList<>();
+			List<String> selectedSnapshot = selectedSnapshot();
+			selected.clear();
+			for (String s : selectedSnapshot) {
+				boolean exists = false;
+				for (CSG c : currentState) {
+					if (c.getName().contentEquals(s) && !c.isInGroup()) {
+						addToSelected(c);
+					}
+				}
+			}
+
+			fireSelectionChanged();
+			updateControlsDisplayOfSelected();
+			updateRobotLab.run();
+			TickToc.setEnabled(false);
+			TickToc.tic("Update memory display");
+			updateMemoryDisplay();
+			TickToc.tic("Finish On Update In Selected Session");
+			TickToc.toc();
+		});
+
+	}
+
+	/**
+	 * Builds the displayable mesh holders. A CSG with no mesh, or with bounds that
+	 * cannot be computed, is skipped with a named log; one unrenderable part must
+	 * not abort the whole display update.
+	 */
+	void populateTransport(List<CSG> process, HashMap<CSG, MeshHolder> transport) {
 		for (CSG c : process) {
 			if (c.isHide() || c.isInGroup())
 				continue;
@@ -892,60 +979,22 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			// entirely when unchecked
 			MeshView halo = halosEnabled ? c.newMesh(true) : null;
 			MeshView meshView = c.newMesh();
-			transport.put(c, new MeshHolder(meshView, halo, ap.get().getBoundsCache().get(c.getName())));
-		}
-		try {
-			if (ModifyLimb.class.isInstance(source)) {
-				source.getCaDoodleFile().getBoundsCache().clear();
+			if (meshView == null) {
+				Log.error("Skipping " + c.getName() + " in this update: no mesh available");
+				continue;
 			}
-			Bounds b = (getSelected().size() > 0) ? getSellectedBounds() : null;
-			OperationCompletion.onUiAndWait(() -> {
-				if (isPhysicsActive()) {
-					physicsDisplayRefreshPending = true;
-					return;
+			Bounds bounds = ap.get().getBoundsCache().get(c.getName());
+			if (bounds == null) {
+				// A cache miss is fillable state; compute the bounds instead of failing
+				try {
+					bounds = ap.get().getBounds(Arrays.asList(c));
+				} catch (BoundsComputFailure failure) {
+					Log.error("Skipping " + c.getName() + " in this update: " + failure.getMessage());
+					continue;
 				}
-				if (isAlignActive() && Align.class.isInstance(source))
-					getControls().setMode(SpriteDisplayMode.Align);
-				else if (isMirrorActive() && Mirror.class.isInstance(source)) {
-					getControls().setMode(SpriteDisplayMode.Mirror);
-					onMirror();
-				} else
-					getControls().setMode(SpriteDisplayMode.Default);
-
-				clearScreen();
-				resetManipulator();
-				controls.resetManipulator(b);
-				for (CSG c : transport.keySet())
-					displayCSG(c, transport.get(c));
-
-				requestFeatureEdgeRebuild();
-				transport.clear();
-				ArrayList<CSG> toRemove = new ArrayList<>();
-				List<String> selectedSnapshot = selectedSnapshot();
-				selected.clear();
-				for (String s : selectedSnapshot) {
-					boolean exists = false;
-					for (CSG c : currentState) {
-						if (c.getName().contentEquals(s) && !c.isInGroup()) {
-							addToSelected(c);
-						}
-					}
-				}
-
-				fireSelectionChanged();
-				updateControlsDisplayOfSelected();
-				updateRobotLab.run();
-				TickToc.setEnabled(false);
-				TickToc.tic("Update memory display");
-				updateMemoryDisplay();
-				TickToc.tic("Finish On Update In Selected Session");
-				TickToc.toc();
-			});
-		} catch (BoundsComputFailure e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
+			}
+			transport.put(c, new MeshHolder(meshView, halo, bounds));
 		}
-
 	}
 
 	public void clearScreen() {

@@ -8,7 +8,7 @@ import javafx.scene.shape.Rectangle;
 
 /** Content-independent sizing and right-edge dragging for the Robot drawer. */
 public final class RobotPanelLayout {
-	static final double DEFAULT_WIDTH = 360.0;
+	static final double DEFAULT_WIDTH = 600.0;
 	static final double MIN_WIDTH = 180.0;
 	static final double HANDLE_WIDTH = 7.0;
 	private final AnchorPane holder;

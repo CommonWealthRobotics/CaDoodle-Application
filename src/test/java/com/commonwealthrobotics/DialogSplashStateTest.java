@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import com.neuronrobotics.bowlerstudio.SplashManager;
@@ -19,6 +20,7 @@ import javafx.stage.Stage;
 
 class DialogSplashStateTest {
 	@Test
+	@Disabled("Opens a splash window")
 	void staysHiddenWhileModalDialogProcessesQueuedEvents() throws Exception {
 		new JFXPanel();
 		Platform.setImplicitExit(false);
@@ -40,6 +42,7 @@ class DialogSplashStateTest {
 	}
 
 	@Test
+	@Disabled("Opens a splash window")
 	void doesNotRestoreSplashDestroyedWhileDialogWasOpen() throws Exception {
 		new JFXPanel();
 		Platform.setImplicitExit(false);

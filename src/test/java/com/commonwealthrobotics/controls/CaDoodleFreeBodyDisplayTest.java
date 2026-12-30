@@ -105,8 +105,8 @@ class CaDoodleFreeBodyDisplayTest {
 				Tab scripts = new Tab("Scripts", new ScrollPane(scriptsContent));
 				advanced.set(new Tab("Advanced"));
 				TabPane tabs = new TabPane(body, head, scripts, advanced.get());
-				lab.set(new RobotLab(session, project, new VBox(), new Button(), tabs, body, head, scripts,
-						scriptsContent, advanced.get(), new GridPane(), new GridPane(), new GridPane(),
+				lab.set(new RobotLab(session, project, new VBox(), new Button(), new Button(), tabs, body, head,
+						scripts, scriptsContent, advanced.get(), new GridPane(), new GridPane(), new GridPane(),
 						mock(WorkplaneManager.class), new VBox(), new GridPane(), new VBox(), new VBox(),
 						new GridPane(), new GridPane(), new GridPane(), engine, mock(RulerManager.class),
 						mock(ControlSprites.class)));

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <title>Calibration stand</title>
+  <g stroke="#183c50" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M17 32 C17 53 29 49 36 66 M79 32 C79 53 67 49 60 66 M48 26 L48 54" fill="none" stroke="#238b98" stroke-width="8"/>
+    <path d="M17 32 C17 53 29 49 36 66 M79 32 C79 53 67 49 60 66 M48 26 L48 54" fill="none" stroke-width="2"/>
+    <path d="M26 61 L48 50 L70 61 L48 73 Z" fill="#a9dde0"/>
+    <path d="M26 61 L48 73 L48 90 L26 78 Z" fill="#4aa9b4"/>
+    <path d="M48 73 L70 61 L70 78 L48 90 Z" fill="#28738b"/>
+    <path d="M5 25 Q17 15 29 25 Q26 36 17 37 Q8 36 5 25 Z" fill="#a9dde0"/>
+    <path d="M67 25 Q79 15 91 25 Q88 36 79 37 Q70 36 67 25 Z" fill="#a9dde0"/>
+    <path d="M34 12 L48 5 L62 12 L62 23 L48 30 L34 23 Z" fill="#4aa9b4"/>
+    <path d="M34 12 L48 19 L62 12 M48 19 L48 30" fill="none"/>
+    <ellipse cx="17" cy="25" rx="3" ry="2" fill="#183c50" stroke="none"/>
+    <ellipse cx="79" cy="25" rx="3" ry="2" fill="#183c50" stroke="none"/>
+    <g fill="#183c50" stroke="none">
+      <ellipse cx="43" cy="12" rx="2" ry="1.5"/>
+      <ellipse cx="48" cy="9" rx="2" ry="1.5"/>
+      <ellipse cx="48" cy="15" rx="2" ry="1.5"/>
+    </g>
+  </g>
+</svg>
