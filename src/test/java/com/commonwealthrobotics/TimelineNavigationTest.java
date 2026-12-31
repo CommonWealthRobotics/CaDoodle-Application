@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -66,6 +67,25 @@ class TimelineNavigationTest extends JavaFxTest {
 			f.listener.onRegenerateDone();
 			assertSame(original, f.grid());
 			f.assertMarker(f.current.get() - 1);
+		});
+	}
+
+	@Test
+	void newEndStepsScrollIntoViewWithoutMovingTheViewportOnUndo() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			f.scroll.setHvalue(0.2);
+			for (int i = 0; i < f.operations.size(); i++)
+				f.thumbnail(i);
+			assertEquals(1, f.scroll.getHvalue(), 1e-8);
+			f.scroll.setHvalue(0.35);
+			f.current.set(1);
+			f.listener.onUpdate(Collections.emptyList(), f.operations.get(0), f.file);
+			assertEquals(0.35, f.scroll.getHvalue(), 1e-8);
+			f.operations.add(mock(MoveCenter.class));
+			f.current.set(f.operations.size());
+			f.thumbnail(f.operations.size() - 1);
+			assertEquals(1, f.scroll.getHvalue(), 1e-8);
 		});
 	}
 
@@ -199,8 +219,8 @@ class TimelineNavigationTest extends JavaFxTest {
 			WritableImage rendered = new WritableImage(5, 5);
 			f.listener.onTimelineUpdate(1, rendered, producing, f.file);
 			assertSame(retained, f.button(3));
-			javafx.scene.image.ImageView image = (javafx.scene.image.ImageView)
-					((Parent) retained.getGraphic()).getChildrenUnmodifiable().get(0);
+			javafx.scene.image.ImageView image = (javafx.scene.image.ImageView) ((Parent) retained.getGraphic())
+					.getChildrenUnmodifiable().get(0);
 			assertSame(rendered, image.getImage());
 			f.click(3, true, MouseButton.PRIMARY);
 			assertEquals(3, f.requested.get(0).intValue());
@@ -214,37 +234,59 @@ class TimelineNavigationTest extends JavaFxTest {
 			f.thumbnail(0);
 			f.thumbnail(1);
 			f.thumbnail(2);
-			CSG original = mock(CSG.class);
-			CSG firstPreview = mock(CSG.class);
-			CSG regenerated = mock(CSG.class);
-			CSG secondPreview = mock(CSG.class);
-			CSG hidden = mock(CSG.class);
-			when(hidden.isHide()).thenReturn(true);
-			when(original.clone()).thenReturn(firstPreview);
-			when(regenerated.clone()).thenReturn(secondPreview);
+			CSG original = new eu.mihosoft.vrl.v3d.Cube(1).toCSG();
+			CSG regenerated = new eu.mihosoft.vrl.v3d.Cube(2).toCSG();
+			CSG hidden = new eu.mihosoft.vrl.v3d.Cube(3).toCSG().setIsHide(true);
+			List<Node> added = new ArrayList<>();
+			doAnswer(call -> {
+				added.add((Node) call.getArguments()[0]);
+				return null;
+			}).when(f.engine).addUserNode(org.mockito.Matchers.<Node>any());
 			when(f.file.getStateAtOperation(f.operations.get(0))).thenReturn(Arrays.asList(original, hidden));
 			f.hover(0, true);
-			verify(f.engine).addObject(firstPreview, null, 0.4, null);
-			verify(firstPreview).syncProperties(null, original);
+			assertEquals(1, added.size());
+			Node first = added.get(0);
+			assertSame(original.getMesh().getMesh(), ((javafx.scene.shape.MeshView) first).getMesh());
+			assertTrue(first.isMouseTransparent());
 			f.hover(0, false);
-			verify(f.engine).removeObject(firstPreview);
-			verify(f.engine, never()).removeObject(original);
-			verify(f.engine, never()).removeObject(hidden);
+			verify(f.engine).removeUserNode(first);
 			ButtonWithOverlayImage retained = f.button(0);
 			when(f.file.getStateAtOperation(f.operations.get(0))).thenReturn(Collections.singletonList(regenerated));
 			f.listener.onRegenerateDone();
 			assertSame(retained, f.button(0));
 			f.hover(0, true);
-			verify(f.engine).addObject(secondPreview, null, 0.4, null);
+			assertEquals(2, added.size());
+			Node second = added.get(1);
+			assertSame(regenerated.getMesh().getMesh(), ((javafx.scene.shape.MeshView) second).getMesh());
 			f.click(0, false, MouseButton.PRIMARY);
-			verify(f.engine).removeObject(secondPreview);
 			f.hover(0, false);
-			verify(f.engine, times(1)).removeObject(secondPreview);
-			verify(f.engine, never()).removeObject(regenerated);
+			verify(f.engine, times(1)).removeUserNode(second);
 			f.current.set(3);
 			f.hover(0, true);
+			assertEquals(3, added.size());
 			f.manager.clear();
-			verify(f.engine, times(2)).removeObject(secondPreview);
+			verify(f.engine).removeUserNode(added.get(2));
+			verify(f.engine, never()).removeObject(org.mockito.Matchers.<CSG>any());
+		});
+	}
+
+	@Test
+	void hoverPreviewSharesMeshDataWithoutMutatingTheLiveNodeOrMaterial() throws Exception {
+		onFx(() -> {
+			CSG shape = new eu.mihosoft.vrl.v3d.Cube(4).toCSG().setColor(javafx.scene.paint.Color.ORANGE);
+			javafx.scene.shape.MeshView original = shape.getMesh();
+			original.setTranslateX(12);
+			original.setRotate(35);
+			javafx.scene.shape.MeshView preview = TimelinePreview.create(shape);
+			javafx.geometry.Point3D point = new javafx.geometry.Point3D(1, 2, 3);
+			assertSame(original.getMesh(), preview.getMesh());
+			assertNotSame(original.getMaterial(), preview.getMaterial());
+			assertEquals(original.localToParent(point), preview.localToParent(point));
+			assertEquals(1, ((javafx.scene.paint.PhongMaterial) original.getMaterial()).getDiffuseColor().getOpacity(),
+					1e-8);
+			assertEquals(0.4, ((javafx.scene.paint.PhongMaterial) preview.getMaterial()).getDiffuseColor().getOpacity(),
+					1e-8);
+			assertTrue(preview.isMouseTransparent());
 		});
 	}
 
@@ -304,6 +346,27 @@ class TimelineNavigationTest extends JavaFxTest {
 			int before = f.requested.size();
 			f.click(0, false, MouseButton.SECONDARY);
 			assertEquals(before, f.requested.size());
+		});
+	}
+
+	@Test
+	void anOlderQueuedClearCannotEraseANewerBuild() throws Exception {
+		AtomicReference<Fixture> fixture = new AtomicReference<>();
+		onFx(() -> {
+			Fixture f = new Fixture();
+			fixture.set(f);
+			f.thumbnail(0);
+			Thread olderClear = new Thread(f.manager::clear);
+			olderClear.start();
+			olderClear.join();
+			f.manager.clear();
+			f.thumbnail(1);
+		});
+		onFx(() -> {
+			Fixture f = fixture.get();
+			assertEquals(1, f.grid().getChildren().size());
+			f.click(1, true, MouseButton.PRIMARY);
+			verify(f.file).moveToOpIndex(1);
 		});
 	}
 
@@ -368,6 +431,7 @@ class TimelineNavigationTest extends JavaFxTest {
 		final AtomicInteger current = new AtomicInteger(3);
 		final ArrayList<Integer> requested = new ArrayList<>();
 		final HBox base = new HBox();
+		final ScrollPane scroll = new ScrollPane(base);
 		final TimelineManager manager;
 		final ICaDoodleStateUpdate listener;
 		final WritableImage image = new WritableImage(4, 4);
@@ -387,7 +451,7 @@ class TimelineNavigationTest extends JavaFxTest {
             }).when(project).addListener(org.mockito.Matchers.<ICaDoodleStateUpdate>any());
             manager = new TimelineManager(project);
             listener = registered.get();
-            manager.set(new ScrollPane(base), base, session, engine, new HBox(),
+            manager.set(scroll, base, session, engine, new HBox(),
                     new CheckBox(), new CheckBox(), new CheckBox(), new CheckBox(), new CheckBox(),
                     new CheckBox(), new CheckBox(), new CheckBox(), new CheckBox(), new CheckBox(),
                     new CheckBox(), new CheckBox(), new CheckBox(), new CheckBox(), new CheckBox());

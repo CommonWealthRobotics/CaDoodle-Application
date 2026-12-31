@@ -164,11 +164,12 @@ class CalibrationStandSnapshotTest {
 	}
 
 	private static void generate(BezierLoftOperation loft, Transform frame) {
-		Transform second = frame.copy().translateZ(40);
+		Transform end = frame.copy().translateZ(40);
+		Transform second = end.copy().rotX(180);
 		loft.setFirst("first", TransformFactory.csgToNR(frame));
 		loft.setSecond("second", TransformFactory.csgToNR(second));
-		loft.process(Arrays.asList(new Cube(8, 6, 4).toCSG().transformed(frame).setName("first"),
-				new Cube(8, 6, 4).toCSG().transformed(second).setName("second")));
+		loft.process(Arrays.asList(new Cube(8, 6, 4).toCSG().movez(-2).transformed(frame).setName("first"),
+				new Cube(8, 6, 4).toCSG().movez(2).transformed(end).setName("second")));
 		assertTrue(loft.capturePose().isPresent());
 	}
 

@@ -52,7 +52,7 @@ public class TimelineManager {
 	private final AtomicLong revision = new AtomicLong();
 	private final HashMap<OperationBinding, ButtonWithOverlayImage> operationButtons = new HashMap<>();
 	private Optional<CaDoodleFile> displayedFile = Optional.empty();
-	private final HashMap<OperationBinding, List<CSG>> previews = new HashMap<>();
+	private final HashMap<OperationBinding, List<Node>> previews = new HashMap<>();
 	private SelectionSession session;
 
 	private BowlerStudio3dEngine engine;
@@ -142,13 +142,15 @@ public class TimelineManager {
 			}
 
 			@Override
-			public void onTimelineUpdate(int num, WritableImage imageFile, CaDoodleOperation operation, CaDoodleFile file) {
+			public void onTimelineUpdate(int num, WritableImage imageFile, CaDoodleOperation operation,
+					CaDoodleFile file) {
 				if (!ap.isOpen() || ap.get() != file)
 					return;
 				long build = revision.get();
 				List<CaDoodleOperation> operations = new ArrayList<>(file.getOperations());
 				int index = num >= 0 && num < operations.size() && operations.get(num) == operation
-						? num : operations.indexOf(operation);
+						? num
+						: operations.indexOf(operation);
 				if (index < 0)
 					return;
 				OperationBinding binding = operationBinding(operations, index);
@@ -156,8 +158,11 @@ public class TimelineManager {
 					if (baseBox == null || !isCurrent(file, build) || operationIndex(file, binding) < 0)
 						return;
 					ensureTimeline(file);
+					boolean added = !operationButtons.containsKey(binding);
 					makeButton(binding, imageFile);
 					refreshIndicator(file);
+					if (added && operationIndex(file, binding) == file.getOperations().size() - 1)
+						scrollToNewEnd(file);
 				});
 			}
 		});
@@ -314,10 +319,12 @@ public class TimelineManager {
 				update(true);
 				return;
 			}
+			boolean added = false;
 			for (int i = 0; i < operations.size(); i++) {
 				CaDoodleOperation op = operations.get(i);
 				OperationBinding binding = operationBinding(operations, i);
 				if (!operationButtons.containsKey(binding)) {
+					added = true;
 					File imageFile = file.getTimelineImageFile(op);
 					Image image = new Image(imageFile.toURI().toString());
 					makeButton(binding, image);
@@ -325,7 +332,17 @@ public class TimelineManager {
 			}
 			orderButtons(file);
 			refreshIndicator(file);
+			if (rebuild || added)
+				scrollToNewEnd(file);
 		});
+	}
+
+	private void scrollToNewEnd(CaDoodleFile file) {
+		if (file.isInitialized() && !file.isRegenerating() && file.getCurrentIndex() == file.getOperations().size()) {
+			timelineScroll.applyCss();
+			timelineScroll.layout();
+			timelineScroll.setHvalue(1.0);
+		}
 	}
 
 	private void orderButtons(CaDoodleFile file) {
@@ -350,7 +367,8 @@ public class TimelineManager {
 		int current = file.getCurrentIndex() - 1;
 		List<CaDoodleOperation> operations = new ArrayList<>(file.getOperations());
 		Optional<OperationBinding> active = current >= 0 && current < operations.size()
-				? Optional.of(operationBinding(operations, current)) : Optional.empty();
+				? Optional.of(operationBinding(operations, current))
+				: Optional.empty();
 		operationButtons.forEach((binding, button) -> {
 			List<String> classes = button.separator.getStyleClass();
 			classes.removeAll(Arrays.asList("timeline-block", "timeline-none"));
@@ -468,7 +486,7 @@ public class TimelineManager {
 		List<CSG> previous = index == 0
 				? java.util.Collections.emptyList()
 				: file.getStateAtOperation(file.getOperations().get(index - 1));
-		List<CSG> shown = new ArrayList<>();
+		List<Node> shown = new ArrayList<>();
 		previews.put(binding, shown);
 		for (CSG c : state) {
 			if (c.isInGroup() || c.isHide())
@@ -476,20 +494,18 @@ public class TimelineManager {
 			CSG prev = getSameName(c, previous);
 			boolean changed = prev == null || !boundsSame(prev, c) || prev.isHide() || prev.isHole() != c.isHole();
 			if (changed) {
-				// Separate identities keep preview removal from touching live geometry;
-				CSG preview = c.clone();
-				preview.syncProperties(file.getCsgDBinstance(), c);
-				engine.addObject(preview, null, 0.4, file.getCsgDBinstance());
+				Node preview = TimelinePreview.create(c);
+				engine.addUserNode(preview);
 				shown.add(preview);
 			}
 		}
 	}
 
 	private void clearPreview(OperationBinding binding) {
-		List<CSG> shown = previews.remove(binding);
+		List<Node> shown = previews.remove(binding);
 		if (shown != null)
-			for (CSG c : shown)
-				engine.removeObject(c);
+			for (Node node : shown)
+				engine.removeUserNode(node);
 	}
 
 	private void clearPreviews() {
@@ -767,8 +783,11 @@ public class TimelineManager {
 	}
 
 	public void clear() {
-		revision.incrementAndGet();
-		onFx(this::clearContents);
+		long build = revision.incrementAndGet();
+		onFx(() -> {
+			if (build == revision.get())
+				clearContents();
+		});
 	}
 
 	private void clearContents() {
