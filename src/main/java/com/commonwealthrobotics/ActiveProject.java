@@ -28,6 +28,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -98,7 +99,8 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 	private static final String DEFAULT = "Default";
 	//private boolean isOpenValue = true;
 	private boolean disableRegenerate = false;
-	private CaDoodleFile fromFile = null;
+	private volatile CaDoodleFile fromFile = null;
+	private final HistoryNavigation historyNavigation = new HistoryNavigation(() -> Optional.ofNullable(fromFile));
 	// private ICaDoodleStateUpdate listener;
 	private ArrayList<ICaDoodleStateUpdate> listeners = new ArrayList<ICaDoodleStateUpdate>();
 	// private boolean isAlwaysAccept=false;
@@ -483,6 +485,10 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 		return fromFile;
 	}
 
+	public void navigateHistory(Consumer<CaDoodleFile> action) {
+		historyNavigation.submit(action);
+	}
+
 	@Override
 	public void onUpdate(List<CSG> currentState, CaDoodleOperation source, CaDoodleFile file) {
 		synchronizedUpdate(currentState, source, file);
@@ -677,6 +683,20 @@ public class ActiveProject implements ICaDoodleStateUpdate {
 			} catch (Throwable e) {
 				OPERATIONS.closeOnFailure();
 				com.neuronrobotics.sdk.common.Log.error(e);
+			}
+		}
+	}
+
+	@Override
+	public void onTimelineUpdate(int num, WritableImage image, CaDoodleOperation operation, CaDoodleFile file) {
+		if (fromFile != file)
+			return;
+		for (ICaDoodleStateUpdate listener : listeners) {
+			try {
+				listener.onTimelineUpdate(num, image, operation, file);
+			} catch (Throwable failure) {
+				OPERATIONS.closeOnFailure();
+				Log.error(failure);
 			}
 		}
 	}

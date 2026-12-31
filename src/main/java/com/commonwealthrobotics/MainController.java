@@ -625,8 +625,9 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	@FXML
 	void onRedo(ActionEvent event) {
 		com.neuronrobotics.sdk.common.Log.debug("On Redo");
-		session.submit(() -> {
-			ap.get().forward();
+		ap.navigateHistory(file -> {
+			if (!session.isPhysicsActive())
+				file.forward();
 		});
 		session.setKeyBindingFocus();
 	}
@@ -634,10 +635,11 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 	@FXML
 	void onUndo(ActionEvent event) {
 		com.neuronrobotics.sdk.common.Log.debug("On Undo");
-		session.submit(() -> {
-			ap.get().back();
-			session.setKeyBindingFocus();
+		ap.navigateHistory(file -> {
+			if (!session.isPhysicsActive())
+				file.back();
 		});
+		session.setKeyBindingFocus();
 	}
 
 	@FXML
@@ -1999,17 +2001,17 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 				case 'Z' : // Ctrl+Z / Ctrl+Shift+Z - Undo
 					com.neuronrobotics.sdk.common.Log.debug("Undo");
 					session.workplane.cancel();
-					session.submit(() -> {
+					ap.navigateHistory(file -> {
 						if (!session.isPhysicsActive())
-							ap.get().back();
+							file.back();
 					});
 
 					break;
 				case 'Y' : // Ctrl+Y - Redo
 					com.neuronrobotics.sdk.common.Log.debug("Redo");
-					session.submit(() -> {
+					ap.navigateHistory(file -> {
 						if (!session.isPhysicsActive())
-							ap.get().forward();
+							file.forward();
 					});
 					break;
 				case 'G' :

@@ -1,6 +1,7 @@
 package com.commonwealthrobotics;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -324,11 +325,20 @@ public class ComponentTreePanel implements ICaDoodleStateUpdate {
 		if (transformIndex < 0)
 			return;
 
-		session.selectAll(List.of(targetName));
-		new Thread(() -> {
-			file.moveToOpIndex(transformIndex);
-			BowlerStudio.runLater(() -> session.selectAll(List.of(targetName)));
-		}).start();
+		CaDoodleOperation operation = file.getOperations().get(transformIndex);
+		session.selectAll(Collections.singletonList(targetName));
+		ap.navigateHistory(current -> {
+			if (current != file)
+				return;
+			int index = current.getOperations().indexOf(operation);
+			if (index < 0)
+				return;
+			current.moveToOpIndex(index);
+			BowlerStudio.runLater(() -> {
+				if (ap.isOpen() && ap.get() == current)
+					session.selectAll(Collections.singletonList(targetName));
+			});
+		});
 	}
 
 	private CSG contextMenuEditTargetCsg() {

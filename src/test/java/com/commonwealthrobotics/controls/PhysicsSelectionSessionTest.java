@@ -171,6 +171,32 @@ class PhysicsSelectionSessionTest {
 		});
 	}
 
+	@Test
+	void sessionActivityRestoresExcludedObjectsAfterEditingControlsRefresh() throws Exception {
+		onFx(() -> {
+			Fixture f = new Fixture();
+			for (boolean initiallyVisible : new boolean[]{true, false}) {
+				CSG excluded = new Cube(1).toCSG();
+				excluded.getStorage().set("no-physics", false);
+				SelectionSession.MeshHolder holder = f.session.new MeshHolder(new MeshView(), new MeshView(),
+						excluded.getBounds());
+				holder.getDisplay().setVisible(initiallyVisible);
+				holder.getHalo().setVisible(initiallyVisible);
+				holder.edges.setVisible(initiallyVisible);
+				f.session.getMeshes().put(excluded, holder);
+				f.session.setPhysicsActive(true);
+				assertFalse(holder.getDisplay().isVisible());
+				assertFalse(holder.getHalo().isVisible());
+				assertFalse(holder.edges.isVisible());
+				f.session.setPhysicsActive(false);
+				assertEquals(initiallyVisible, holder.getDisplay().isVisible());
+				assertEquals(initiallyVisible, holder.getHalo().isVisible());
+				assertEquals(initiallyVisible, holder.edges.isVisible());
+				assertFalse(excluded.isHide());
+			}
+		});
+	}
+
 	private static class Fixture {
 		final SelectionSession session = mock(SelectionSession.class, CALLS_REAL_METHODS);
 		final ActiveProject project = mock(ActiveProject.class);
@@ -182,6 +208,7 @@ class PhysicsSelectionSessionTest {
 		final CSG part = mock(CSG.class);
 
 		Fixture() throws Exception {
+			when(part.getStorage()).thenReturn(new Cube(1).toCSG().getStorage());
 			bezier.register(mock(BezierLoftOperation.class), () -> handle);
 			set(session, "ap", project);
 			set(session, "engine", engine);
@@ -189,6 +216,7 @@ class PhysicsSelectionSessionTest {
 			set(session, "limbs", limbs);
 			set(session, "bezierHandleControllers", bezier);
 			set(session, "editingControlsVisibility", new EditingControlsVisibility());
+			set(session, "physicsObjectVisibility", new PhysicsObjectVisibility());
 			set(session, "physicsModeListeners", new ArrayList<Runnable>());
 			set(session, "meshes", new HashMap<CSG, SelectionSession.MeshHolder>());
 			set(session, "selected", new LinkedHashSet<>(Collections.singleton(part)));

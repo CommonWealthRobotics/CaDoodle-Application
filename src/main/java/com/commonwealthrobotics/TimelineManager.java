@@ -4,14 +4,15 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
+import java.util.Optional;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
+import javafx.application.Platform;
 
 import com.commonwealthrobotics.controls.SelectionSession;
-import com.neuronrobotics.bowlerstudio.BowlerKernel;
-import com.neuronrobotics.bowlerstudio.BowlerStudio;
 import com.neuronrobotics.bowlerstudio.SplashManager;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.*;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
@@ -24,7 +25,6 @@ import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
-import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
@@ -49,15 +49,13 @@ public class TimelineManager {
 	private HBox baseBox;
 	private GridPane timeline;
 	private ActiveProject ap;
-	private ArrayList<ButtonWithOverlayImage> buttons = new ArrayList<ButtonWithOverlayImage>();
-	private boolean updating = false;
+	private final AtomicLong revision = new AtomicLong();
+	private final HashMap<OperationBinding, ButtonWithOverlayImage> operationButtons = new HashMap<>();
+	private Optional<CaDoodleFile> displayedFile = Optional.empty();
+	private final HashMap<OperationBinding, List<CSG>> previews = new HashMap<>();
 	private SelectionSession session;
-	private boolean clear;
 
-	private boolean updateNeeded = false;
 	private BowlerStudio3dEngine engine;
-	private boolean addrem;
-	private boolean firstTime;
 	private boolean timelineOpen;
 	private CheckBox timelineShowAll;
 	private CheckBox timelineAddOpShow;
@@ -91,7 +89,7 @@ public class TimelineManager {
 		this.ap = activeProject;
 
 		ap.addListener(new ICaDoodleStateUpdate() {
-			long timeSinceGC = 0;
+
 
 			@Override
 			public void onWorkplaneChange(TransformNR newWP) {
@@ -99,6 +97,11 @@ public class TimelineManager {
 
 			@Override
 			public void onUpdate(List<CSG> currentState, CaDoodleOperation source, CaDoodleFile file) {
+				onFx(() -> {
+					if (ap.isOpen() && file == ap.get() && displayedFile.filter(shown -> shown == file).isPresent()
+							&& !file.isRegenerating() && file.isInitialized())
+						refreshIndicator(file);
+				});
 			}
 
 			@Override
@@ -107,57 +110,54 @@ public class TimelineManager {
 
 			@Override
 			public void onRegenerateStart(CaDoodleOperation source) {
-				ArrayList<CaDoodleOperation> ops = ap.get().getOperations();
-				ArrayList<ButtonWithOverlayImage> toRem = new ArrayList<ButtonWithOverlayImage>();
-				try {
-					int opToIndex = ap.get().opToIndex(source);
-					Log.debug("Timeline Regeneration staart, removing buttons " + opToIndex + " forward");
+				onFx(TimelineManager.this::clearPreviews);
 
-					for (int i = Math.max(0, opToIndex + 1); i < buttons.size(); i++) {
-						ButtonWithOverlayImage b = buttons.get(i);
-						toRem.add(b);
-						BowlerStudio.runLater(() -> timeline.getChildren().remove(b.hbox));
-					}
-					buttons.removeAll(toRem);
-				} catch (IndexOutOfBoundsException ex) {
-					// do not remove any
-				}
 			}
 
 			@Override
 			public void onRegenerateDone() {
-				session.submit(() -> update(false));
+				update(false);
 
 			}
 
 			@Override
 			public void onInitializationStart() {
-				buttons.clear();
-				if (timeline != null)
-					BowlerStudio.runLater(() -> timeline.getChildren().clear());
+				clear();
 			}
 
 			@Override
 			public void onInitializationDone() {
-				session.submit(() -> {
-					firstTime = true;
-					update(true);
-				});
+				update(true);
 			}
 
 			@Override
 			public void onTimelineUpdate(int num, WritableImage imageFile) {
-				if (updating)
+				if (!ap.isOpen())
 					return;
-				session.submit(() -> {
-					if (buttons.size() > num) {
-						ButtonWithOverlayImage b = buttons.get(num);
-						BowlerStudio.runLater(() -> {
-							b.updatemainImage(imageFile);
-						});
-						Log.debug("Updating Image In Timeline " + imageFile);
-					} else
-						makeButton(num, imageFile, ap.get().getOperations().get(num));
+				CaDoodleFile file = ap.get();
+				List<CaDoodleOperation> operations = file.getOperations();
+				if (num < 0 || num >= operations.size())
+					return;
+				onTimelineUpdate(num, imageFile, operations.get(num), file);
+			}
+
+			@Override
+			public void onTimelineUpdate(int num, WritableImage imageFile, CaDoodleOperation operation, CaDoodleFile file) {
+				if (!ap.isOpen() || ap.get() != file)
+					return;
+				long build = revision.get();
+				List<CaDoodleOperation> operations = new ArrayList<>(file.getOperations());
+				int index = num >= 0 && num < operations.size() && operations.get(num) == operation
+						? num : operations.indexOf(operation);
+				if (index < 0)
+					return;
+				OperationBinding binding = operationBinding(operations, index);
+				onFx(() -> {
+					if (baseBox == null || !isCurrent(file, build) || operationIndex(file, binding) < 0)
+						return;
+					ensureTimeline(file);
+					makeButton(binding, imageFile);
+					refreshIndicator(file);
 				});
 			}
 		});
@@ -270,104 +270,98 @@ public class TimelineManager {
 		return null;
 	}
 
-	private void update(boolean clear) {
-		ap.get().setTimelineVisible(timelineOpen);
-		if (baseBox == null)
-			return;
-		// com.neuronrobotics.sdk.common.Log.debug("Timeline Update called");
-		this.clear = clear;
-		updateNeeded = true;
-		if (updating)
-			return;
-		updating = true;
-		updateNeeded = false;
+	private static void onFx(Runnable action) {
+		if (Platform.isFxApplicationThread())
+			action.run();
+		else
+			Platform.runLater(action);
+	}
 
-		ArrayList<CaDoodleOperation> operations = ap.get().getOperations();
+	private boolean isCurrent(CaDoodleFile file, long build) {
+		return ap.isOpen() && file == ap.get() && build == revision.get();
+	}
 
-		BowlerStudio.runLater(() -> {
-
-			if (timeline != null) {
-				if (clear)
-					clear();
-			} else {
-				timeline = new GridPane();
-				baseBox.getChildren().add(timeline);
-			}
-
-			int space = 20;
-			timeline.setHgap(0); // Horizontal gap between columns
-			timeline.setVgap(space); // Vertical gap between rows
-
-			// Center the entire GridPane content
+	private void ensureTimeline(CaDoodleFile file) {
+		if (!displayedFile.filter(shown -> shown == file).isPresent()) {
+			clearContents();
+			displayedFile = Optional.of(file);
+		}
+		if (timeline == null) {
+			timeline = new GridPane();
+			timeline.setHgap(0);
+			timeline.setVgap(20);
 			timeline.setAlignment(Pos.CENTER);
-			// timeline.setGridLinesVisible(true); // Shows grid lines for debugging
+		}
+		if (!baseBox.getChildren().contains(timeline))
+			baseBox.getChildren().add(timeline);
+	}
 
-			// Don't control the prefWidth, use padding on the sides
-			// baseBox.setPrefWidth((operations.size() + 2) * (buttonSize + space / 2 +
-			// 4));
-
-			// No auto scrolling of the timeline scroll pane
-			// timelineScroll.setHvalue(((double)ap.get().getCurrentIndex())/((double)operations.size()));
-
-			new Thread(() -> {
-				// while (ap.get().isRegenerating() || !ap.get().isInitialized()) {
-				// try {
-				// Thread.sleep(100);
-				// Log.debug("Waifting for timeline to update");
-				// } catch (InterruptedException e) {
-				// // TODO Auto-generated catch block
-				// e.printStackTrace();
-				// return;
-				// }
-				// }
-				addrem = false;
-				int s = operations.size();
-
-				for (int i = buttons.size(); i < Math.max(s, ap.get().getCurrentIndex()); i++) {
-					CaDoodleOperation op = operations.get(i);
-					File f = ap.get().getTimelineImageFile(op);
-					Image image = new Image(f.toURI().toString());
-					makeButton(i, image, op);
+	private void update(boolean rebuild) {
+		if (!ap.isOpen())
+			return;
+		CaDoodleFile file = ap.get();
+		long build = rebuild ? revision.incrementAndGet() : revision.get();
+		file.setTimelineVisible(timelineOpen);
+		onFx(() -> {
+			if (baseBox == null || !isCurrent(file, build))
+				return;
+			clearPreviews();
+			if (rebuild)
+				clearContents();
+			ensureTimeline(file);
+			ArrayList<CaDoodleOperation> operations = new ArrayList<>(file.getOperations());
+			if (!operationButtons.keySet().stream().allMatch(binding -> operationIndex(file, binding) >= 0)) {
+				update(true);
+				return;
+			}
+			for (int i = 0; i < operations.size(); i++) {
+				CaDoodleOperation op = operations.get(i);
+				OperationBinding binding = operationBinding(operations, i);
+				if (!operationButtons.containsKey(binding)) {
+					File imageFile = file.getTimelineImageFile(op);
+					Image image = new Image(imageFile.toURI().toString());
+					makeButton(binding, image);
 				}
+			}
+			orderButtons(file);
+			refreshIndicator(file);
+		});
+	}
 
-				com.neuronrobotics.sdk.common.Log.debug("Timeline updated");
-				if (addrem || firstTime) {
-					BowlerStudio.runLater(java.time.Duration.ofMillis(16), () -> {
-						// Scroll only to end if not inserting operation
-						if (ap.get().getCurrentIndex() == operations.size()) {
-							timelineScroll.applyCss();
-							timelineScroll.layout();
-							timelineScroll.setHvalue(1.0);
-						}
-						// Don't auto scroll
-						// timelineScroll.setHvalue(((double) ap.get().getCurrentIndex()) / ((double)
-						// operations.size()));
-						// }
-						updating = false;
-						if (updateNeeded)
-							update(clear);
-						try {
-							if (session.getSelected().size() > 0) {
-								session.getSellectedBounds();
-							}
-						} catch (BoundsComputFailure e) {
-							// TODO Auto-generated catch block
-							e.printStackTrace();
-						}
-						// The current-index separator is independent of the selection, so always
-						// refresh the timeline after building it, even when nothing is selected.
-						session.updateControlsDisplayOfSelected();
-					});
-				} else {
-					updating = false;
-					if (updateNeeded)
-						update(clear);
-					else
-						BowlerStudio.runLater(() -> session.updateControlsDisplayOfSelected());
-				}
-				session.setKeyBindingFocus();
+	private void orderButtons(CaDoodleFile file) {
+		List<CaDoodleOperation> operations = new ArrayList<>(file.getOperations());
+		List<OperationBinding> bindings = operationBindings(operations);
+		for (int i = 0; i < operations.size(); i++) {
+			ButtonWithOverlayImage button = operationButtons.get(bindings.get(i));
+			if (button != null) {
+				button.setText(buttonLabel(operations.get(i), i));
+				GridPane.setColumnIndex(button.hbox, i);
+				if (i < file.getFrozenIndex())
+					timeline.getChildren().remove(button.hbox);
+				else if (!timeline.getChildren().contains(button.hbox))
+					timeline.add(button.hbox, i, 0);
+			}
+		}
+	}
 
-			}).start();
+	private void refreshIndicator(CaDoodleFile file) {
+		if (!ap.isOpen() || file != ap.get() || file.isRegenerating() || !file.isInitialized())
+			return;
+		int current = file.getCurrentIndex() - 1;
+		List<CaDoodleOperation> operations = new ArrayList<>(file.getOperations());
+		Optional<OperationBinding> active = current >= 0 && current < operations.size()
+				? Optional.of(operationBinding(operations, current)) : Optional.empty();
+		operationButtons.forEach((binding, button) -> {
+			List<String> classes = button.separator.getStyleClass();
+			classes.removeAll(Arrays.asList("timeline-block", "timeline-none"));
+			if (!classes.contains("separator"))
+				classes.add("separator");
+			if (active.isPresent() && binding.equals(active.get())) {
+				if (!classes.contains("timeline-place"))
+					classes.add("timeline-place");
+			} else {
+				classes.remove("timeline-place");
+			}
 		});
 	}
 
@@ -388,58 +382,145 @@ public class TimelineManager {
 		return null;
 	}
 
-	private void makeButton(int i, Image image, CaDoodleOperation op) {
-		if (op == null)
+	private static final class OperationBinding {
+		final CaDoodleOperation operation;
+		final int occurrence;
+
+		OperationBinding(CaDoodleOperation operation, int occurrence) {
+			this.operation = operation;
+			this.occurrence = occurrence;
+		}
+
+		@Override
+		public boolean equals(Object other) {
+			if (!(other instanceof OperationBinding))
+				return false;
+			OperationBinding binding = (OperationBinding) other;
+			return operation == binding.operation && occurrence == binding.occurrence;
+		}
+
+		@Override
+		public int hashCode() {
+			return 31 * System.identityHashCode(operation) + occurrence;
+		}
+	}
+
+	private static List<OperationBinding> operationBindings(List<CaDoodleOperation> operations) {
+		IdentityHashMap<CaDoodleOperation, Integer> occurrences = new IdentityHashMap<>();
+		List<OperationBinding> bindings = new ArrayList<>(operations.size());
+		for (CaDoodleOperation operation : operations) {
+			int ordinal = occurrences.getOrDefault(operation, 0);
+			bindings.add(new OperationBinding(operation, ordinal));
+			occurrences.put(operation, ordinal + 1);
+		}
+		return bindings;
+	}
+
+	private static OperationBinding operationBinding(List<CaDoodleOperation> operations, int index) {
+		CaDoodleOperation operation = operations.get(index);
+		int occurrence = 0;
+		for (int i = 0; i < index; i++)
+			if (operations.get(i) == operation)
+				occurrence++;
+		return new OperationBinding(operation, occurrence);
+	}
+
+	private static int operationIndex(CaDoodleFile file, OperationBinding binding) {
+		List<CaDoodleOperation> operations = file.getOperations();
+		int occurrence = 0;
+		for (int i = 0; i < operations.size(); i++)
+			if (operations.get(i) == binding.operation && occurrence++ == binding.occurrence)
+				return i;
+		return -1;
+	}
+
+	private String buttonLabel(CaDoodleOperation op, int index) {
+		String type = op.getClass().getSimpleName();
+		if (op instanceof MoveCenter && ((MoveCenter) op).isDropMode())
+			type = "MoveCenter.Drop";
+		if (op instanceof AddFromScript)
+			type = "AddFromScript";
+		if (op instanceof AddFromFile && !(op instanceof ConvertToFileOperation)) {
+			String text = (index + 1) + "\n" + ActiveProject.getTranslation("AddFromFile") + " ";
+			try {
+				File sourceFile = ((AddFromFile) op).getFile();
+				if (sourceFile != null) {
+					String name = sourceFile.getName();
+					int dot = name.lastIndexOf('.');
+					if (dot >= 0 && dot < name.length() - 1)
+						text += name.substring(dot + 1).toUpperCase(Locale.ROOT);
+				}
+			} catch (Exception e) {
+				Log.error(e);
+			}
+			return text;
+		}
+		return (index + 1) + ": " + ActiveProject.getTranslation(type);
+	}
+
+	private void showPreview(CaDoodleFile file, OperationBinding binding) {
+		CaDoodleOperation op = binding.operation;
+		clearPreview(binding);
+		int index = operationIndex(file, binding);
+		if (index < 0 || index == file.getCurrentIndex() - 1)
 			return;
-		ArrayList<CaDoodleOperation> operations = ap.get().getOperations();
-		op.setCaDoodleFile(ap.get());
+		List<CSG> state = file.getStateAtOperation(op);
+		List<CSG> previous = index == 0
+				? java.util.Collections.emptyList()
+				: file.getStateAtOperation(file.getOperations().get(index - 1));
+		List<CSG> shown = new ArrayList<>();
+		previews.put(binding, shown);
+		for (CSG c : state) {
+			if (c.isInGroup() || c.isHide())
+				continue;
+			CSG prev = getSameName(c, previous);
+			boolean changed = prev == null || !boundsSame(prev, c) || prev.isHide() || prev.isHole() != c.isHole();
+			if (changed) {
+				// Separate identities keep preview removal from touching live geometry;
+				CSG preview = c.clone();
+				preview.syncProperties(file.getCsgDBinstance(), c);
+				engine.addObject(preview, null, 0.4, file.getCsgDBinstance());
+				shown.add(preview);
+			}
+		}
+	}
+
+	private void clearPreview(OperationBinding binding) {
+		List<CSG> shown = previews.remove(binding);
+		if (shown != null)
+			for (CSG c : shown)
+				engine.removeObject(c);
+	}
+
+	private void clearPreviews() {
+		for (OperationBinding binding : new ArrayList<>(previews.keySet()))
+			clearPreview(binding);
+	}
+
+	private void makeButton(OperationBinding binding, Image image) {
+		CaDoodleOperation op = binding.operation;
+		if (op == null || !ap.isOpen())
+			return;
+		CaDoodleFile file = ap.get();
+		long build = revision.get();
+		op.setCaDoodleFile(file);
 		try {
 
-			List<CSG> state = ap.get().getStateAtOperation(op);
-			int myIndex = i;
-			List<CSG> previous = (myIndex == 0)
-					? new ArrayList<CSG>()
-					: ap.get().getStateAtOperation(operations.get(myIndex - 1));
 
-			CountDownLatch latch = new CountDownLatch(1);
-			String typeName = op.getClass().getSimpleName();
-
-			BowlerStudio.runLater(() -> {
+			onFx(() -> {
 				// The timeline GridPane is part of the scene graph, so reading its children
 				// and adding buttons must happen on the UI thread.
-				if (getNodeAt(timeline, myIndex, 0) != null) {
-					latch.countDown();
+				if (!isCurrent(file, build) || operationIndex(file, binding) < 0 || timeline == null)
+					return;
+				ButtonWithOverlayImage existing = operationButtons.get(binding);
+				if (existing != null) {
+					existing.updatemainImage(image);
+					orderButtons(file);
 					return;
 				}
-				addrem = true;
-				String text = (myIndex + 1) + ": " + ActiveProject.getTranslation(typeName);
-				if (MoveCenter.class.isInstance(op)) {
-					if (((MoveCenter) op).isDropMode()) {
-						text = (myIndex + 1) + ": " + ActiveProject.getTranslation("MoveCenter.Drop");
-					}
-				}
-				if (AddFromScript.class.isInstance(op)) {
-
-					text = (myIndex + 1) + ": " + ActiveProject.getTranslation("AddFromScript");
-
-				}
-				if (AddFromFile.class.isInstance(op) && !ConvertToFileOperation.class.isInstance(op)) {
-					AddFromFile af = (AddFromFile) op;
-					try {
-						text = (myIndex + 1) + "\n" + ActiveProject.getTranslation("AddFromFile") + " ";
-						File file = af.getFile();
-						if (file != null) {
-							String name = file.getName();
-							// text+=name+" ";
-							String[] split = name.split("\\.");
-							text += split[1].toUpperCase();
-						}
-					} catch (Exception e) {
-						Log.error(e);
-					}
-
-				}
-				ButtonWithOverlayImage toAdd = new ButtonWithOverlayImage(text, image, buttonSize, buttonSize / 3.0, 5);
+				int currentIndex = operationIndex(file, binding);
+				ButtonWithOverlayImage toAdd = new ButtonWithOverlayImage(buttonLabel(op, currentIndex), image,
+						buttonSize, buttonSize / 3.0, 5);
 				if (AddFromScript.class.isInstance(op) || AddFromFile.class.isInstance(op)
 						|| Sweep.class.isInstance(op)) {
 					setupCheckBox(timelineAddOpShow, toAdd, op);
@@ -470,68 +551,36 @@ public class TimelineManager {
 				} else {
 					setupCheckBox(timelineOtherShow, toAdd, op);
 				}
-				buttons.add(toAdd);
+				operationButtons.put(binding, toAdd);
+				orderButtons(file);
 
-				int my = myIndex;
 				ContextMenu contextMenu = new ContextMenu();
 				toAdd.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
-					session.setKeyBindingFocus();
-					if (ap.get().isRegenerating() || !ap.get().isInitialized())
+					if (!isCurrent(file, build) || operationIndex(file, binding) < 0 || file.isRegenerating()
+							|| !file.isInitialized())
 						return;
-					BowlerStudio.runLater(() -> {
-						if (event.getButton() == MouseButton.PRIMARY) {
-							int index = ap.get().getCurrentIndex() - 1;
-							Button button = buttons.get(index < 0 ? 0 : index);
-							contextMenu.hide();
-							if (button == toAdd)
+					clearPreviews();
+					session.setKeyBindingFocus();
+					if (event.getButton() == MouseButton.PRIMARY) {
+						contextMenu.hide();
+						ap.navigateHistory(target -> {
+							if (target != file || !isCurrent(file, build))
 								return;
-							for (CSG c : state)
-								engine.removeObject(c);
-							new Thread(() -> {
-								ap.get().moveToOpIndex(my);
-							}).start();
-
-						}
-						if (event.getButton() == MouseButton.SECONDARY && myIndex > 0) {
-							// Show context menu where the mouse was clicked
-							contextMenu.show(toAdd, event.getScreenX(), event.getScreenY());
-							new Thread(() -> {
-								try {
-									Thread.sleep(3000);
-								} catch (InterruptedException e) {
-									com.neuronrobotics.sdk.common.Log.error(e);
-								}
-								BowlerStudio.runLater(() -> contextMenu.hide());
-							}).start();
-						}
-					});
+							int index = operationIndex(file, binding);
+							if (index >= 0)
+								file.moveToOpIndex(index);
+						});
+					} else if (event.getButton() == MouseButton.SECONDARY && operationIndex(file, binding) > 0) {
+						contextMenu.show(toAdd, event.getScreenX(), event.getScreenY());
+					}
 				});
-				int myButtonIndex = myIndex;
 				toAdd.addEventHandler(MouseEvent.MOUSE_ENTERED, event -> {
-					int index = ap.get().getCurrentIndex() - 1;
-					if (index != myButtonIndex)
-						for (CSG c : state) {
-							if (c.isInGroup())
-								continue;
-							if (c.isHide())
-								continue;
-							CSG prev = getSameName(c, previous);
-							boolean b = !boundsSame(prev, c);
-							if (prev != null) {
-								if (prev.isHide() && !c.isHide())
-									b = true;
-								if (prev.isHole() != c.isHole())
-									b = true;
-							}
-							if (b || prev == null)
-								engine.addObject(c, null, 0.4, ap.get().getCsgDBinstance());
-						}
+					if (isCurrent(file, build) && !file.isRegenerating() && file.isInitialized())
+						showPreview(file, binding);
 				});
 				toAdd.addEventHandler(MouseEvent.MOUSE_EXITED, event -> {
-					int index = ap.get().getCurrentIndex() - 1;
-					if (index != myButtonIndex)
-						for (CSG c : state)
-							engine.removeObject(c);
+					if (isCurrent(file, build))
+						clearPreview(binding);
 				});
 
 				Separator verticalSeparator = new Separator();
@@ -543,25 +592,22 @@ public class TimelineManager {
 				MenuItem deleteItem = new MenuItem(ActiveProject.getTranslation("timeline.delete"));
 				deleteItem.getStyleClass().add("image-button-focus");
 				deleteItem.setOnAction(event -> {
-					if (ap.get().isRegenerating() || !ap.get().isInitialized())
+					if (!isCurrent(file, build) || file.isRegenerating() || !file.isInitialized()
+							|| operationIndex(file, binding) < 0)
 						return;
 					toAdd.setDisable(true);
-					buttons.remove(toAdd);
 					timeline.getChildren().remove(toAdd.hbox);
 					try {
-						ap.get().deleteOperation(op);
-						for (CSG c : state)
-							engine.removeObject(c);
+						clearPreview(binding);
+						file.deleteOperation(op);
 					} catch (FailedToApplyOperation t) {
 						Log.error(t);
 					}
 				});
 
 				deleteItem.addEventHandler(MouseEvent.MOUSE_EXITED, event -> {
-					int index = ap.get().getCurrentIndex() - 1;
-					if (index != myButtonIndex)
-						for (CSG c : state)
-							engine.removeObject(c);
+					if (isCurrent(file, build))
+						clearPreview(binding);
 				});
 				// Add the delete item to the context menu
 				contextMenu.getItems().add(deleteItem);
@@ -570,22 +616,31 @@ public class TimelineManager {
 				MenuItem deleteAfterItem = new MenuItem(ActiveProject.getTranslation("timeline.deleteAll"));
 				deleteAfterItem.setOnAction(event -> {
 					contextMenu.hide();
-					if (ap.get().isRegenerating() || !ap.get().isInitialized())
+					if (!isCurrent(file, build) || file.isRegenerating() || !file.isInitialized()
+							|| operationIndex(file, binding) < 0)
 						return;
 					contextMenu.hide();
-					for (CSG c : state)
-						engine.removeObject(c);
-					new Thread(() -> {
-						if (my != ap.get().getCurrentIndex())
-							ap.get().moveToOpIndex(my);
-						ap.get().deleteTailFromCurrent();
-					}).start();
+					clearPreview(binding);
+					ap.navigateHistory(target -> {
+						if (target != file || !isCurrent(file, build))
+							return;
+						int index = operationIndex(file, binding);
+						if (index < 0)
+							return;
+						file.moveToOpIndex(index);
+						file.deleteTailFromCurrent();
+					});
 
 				});
 				contextMenu.getItems().add(deleteAfterItem);
 				// unfreeze
 				MenuItem unfreeze = new MenuItem(ActiveProject.getTranslation("timeline.unfreeze"));
 				unfreeze.setOnAction(event -> {
+					if (!isCurrent(file, build) || file.isRegenerating() || !file.isInitialized()
+							|| operationIndex(file, binding) < 0
+							|| operationIndex(file, binding) != file.getFrozenIndex())
+						return;
+					clearPreview(binding);
 					boolean started = false;
 					try {
 						SplashManager.renderSplashFrame(1, "Un-Freezing");
@@ -595,7 +650,12 @@ public class TimelineManager {
 						new Thread(() -> {
 							boolean completed = false;
 							try {
-								ap.unfreezeTimeline(myIndex);
+								if (!isCurrent(file, build))
+									return;
+								int index = operationIndex(file, binding);
+								if (index < 0 || index != file.getFrozenIndex())
+									return;
+								ap.unfreezeTimeline(index);
 								completed = true;
 							} catch (InterruptedException e) {
 								Thread.currentThread().interrupt();
@@ -615,39 +675,51 @@ public class TimelineManager {
 					}
 
 				});
-				if (ap.get().getFrozenIndex() == myIndex) {
-
-					contextMenu.getItems().add(unfreeze);
-				} else {
+				{
 					// freeze
 					MenuItem freeze = new MenuItem(ActiveProject.getTranslation("timeline.freeze"));
 					freeze.setOnAction(event -> {
-						new Thread(() -> {
-							ap.get().setFrozenIndex(myIndex);
-							if (myIndex > ap.get().getCurrentIndex()) {
-								ap.get().moveToOpIndex(my);
-							}
-							BowlerKernel.runLater(() -> {
-								for (int j = 0; j < myIndex; j++) {
-									timeline.getChildren().remove(buttons.get(j).hbox);
+						if (!isCurrent(file, build) || file.isRegenerating() || !file.isInitialized())
+							return;
+						clearPreview(binding);
+						ap.navigateHistory(target -> {
+							if (target != file || !isCurrent(file, build))
+								return;
+							int index = operationIndex(file, binding);
+							if (index < 0)
+								return;
+							file.setFrozenIndex(index);
+							if (file.getCurrentIndex() <= index)
+								file.moveToOpIndex(index);
+							onFx(() -> {
+								if (!isCurrent(file, build))
+									return;
+								int frozenIndex = operationIndex(file, binding);
+								if (frozenIndex < 0)
+									return;
+								for (int j = 0; j < frozenIndex; j++) {
+									ButtonWithOverlayImage button = operationButtons
+											.get(operationBinding(file.getOperations(), j));
+									if (button != null)
+										timeline.getChildren().remove(button.hbox);
 								}
-								contextMenu.getItems().remove(freeze);
+								contextMenu.getItems().removeAll(freeze, unfreeze);
 								contextMenu.getItems().add(unfreeze);
-
 							});
-						}).start();
+						});
 
 					});
-					contextMenu.getItems().add(freeze);
+					contextMenu.setOnShowing(event -> {
+						contextMenu.getItems().removeAll(freeze, unfreeze);
+						if (isCurrent(file, build))
+							contextMenu.getItems()
+									.add(file.getFrozenIndex() == operationIndex(file, binding) ? unfreeze : freeze);
+					});
 				}
 
-				boolean value = ap.get().getFrozenIndex() > myIndex;
-				if (!value)
-					timeline.add(toAdd.hbox, myIndex, 0);
-				latch.countDown();
+				orderButtons(file);
+				refreshIndicator(file);
 			});
-			// synchronize the thred to the UI operation completion
-			latch.await(100, TimeUnit.MILLISECONDS);
 			// Add event handler for right-click
 		} catch (Exception ex) {
 			com.neuronrobotics.sdk.common.Log.error(ex);
@@ -695,11 +767,19 @@ public class TimelineManager {
 	}
 
 	public void clear() {
-		// com.neuronrobotics.sdk.common.Log.debug("Old Timeline buttons cleared");
-		if (buttons != null)
-			buttons.clear();
+		revision.incrementAndGet();
+		onFx(this::clearContents);
+	}
+
+	private void clearContents() {
+		clearPreviews();
+		displayedFile = Optional.empty();
+		operationButtons.clear();
+		buttonTypes.clear();
 		if (timeline != null)
 			timeline.getChildren().clear();
+		if (timelineShowAll == null)
+			return;
 
 		showAllAction = e -> {
 			for (CheckBox cb : boxes) {
@@ -715,20 +795,25 @@ public class TimelineManager {
 	}
 
 	public void updateSelected(LinkedHashSet<CSG> selected) {
+		if (!Platform.isFxApplicationThread()) {
+			LinkedHashSet<CSG> snapshot = new LinkedHashSet<>(selected);
+			onFx(() -> updateSelected(snapshot));
+			return;
+		}
 		if (!ap.isOpen())
 			return;
 		CaDoodleFile caDoodleFile = ap.get();
-		ArrayList<CaDoodleOperation> operations = caDoodleFile.getOperations();
-		int index = caDoodleFile.getCurrentIndex() - 1;
+		List<CaDoodleOperation> operations = new ArrayList<>(caDoodleFile.getOperations());
+		List<OperationBinding> bindings = operationBindings(operations);
 
-		for (int i = 0; ((i < operations.size()) && (i < buttons.size())); i++) {
+		for (int i = 0; (i < operations.size()); i++) {
 			CaDoodleOperation op = operations.get(i);
 			if (op == null)
 				continue;
-			ButtonWithOverlayImage b = buttons.get(i);
-			boolean applyToMe = false;
-			if (index >= buttons.size())
+			ButtonWithOverlayImage b = operationButtons.get(bindings.get(i));
+			if (b == null)
 				continue;
+			boolean applyToMe = false;
 			for (String s : op.getNamesAddedInThisOperation()) {
 				for (CSG p : selected) {
 					if (s.contentEquals(p.getName()))
@@ -737,7 +822,6 @@ public class TimelineManager {
 			}
 			// Determine the desired states
 			String desiredButtonClass = applyToMe ? "image-button-highlight" : "image-button";
-			String desiredSeparatorClass = (i == index) ? "timeline-place" : "separator";
 
 			// Guard button style — only touch it if it doesn't already match
 			List<String> btnClasses = b.getStyleClass();
@@ -746,16 +830,8 @@ public class TimelineManager {
 				btnClasses.add(desiredButtonClass);
 			}
 
-			// Guard separator style — only touch it if it doesn't already match
-			List<String> sepClasses = b.separator.getStyleClass();
-			if (sepClasses.size() != 1 || !sepClasses.get(0).equals(desiredSeparatorClass)) {
-				sepClasses.clear();
-				if (i == index) {
-					sepClasses.add("separator"); // separator is always the base
-					sepClasses.add("timeline-place"); // then stack the active class on top
-				}
-			}
 		}
+		refreshIndicator(caDoodleFile);
 
 	}
 

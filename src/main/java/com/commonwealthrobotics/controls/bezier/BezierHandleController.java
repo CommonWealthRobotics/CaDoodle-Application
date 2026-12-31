@@ -134,11 +134,6 @@ public class BezierHandleController {
 				return;
 			pendingCommit = false;
 			restoreOutputs();
-			operation.getEditor().ifPresent(editor -> {
-				state.refresh(editor.getControlOne(), editor.getControlTwo());
-				start = editor.getStartPoint();
-				end = editor.getEndPoint();
-			});
 			state.select(selected);
 			dragging = false;
 			for (BezierControlHandle handle : handles)
@@ -295,6 +290,13 @@ public class BezierHandleController {
 	private void updateView() {
 		if (session.isPhysicsActive())
 			return;
+		// Follow regenerated contact frames while idle; retain drafts and pending edits;
+		if (!state.isDragging() && !pendingCommit)
+			operation.getEditor().ifPresent(editor -> {
+				state.refresh(editor.getControlOne(), editor.getControlTwo());
+				start = editor.getStartPoint();
+				end = editor.getEndPoint();
+			});
 		if (!dragging) {
 			displayTransform = new Transform();
 			if (displayObject.isPresent())

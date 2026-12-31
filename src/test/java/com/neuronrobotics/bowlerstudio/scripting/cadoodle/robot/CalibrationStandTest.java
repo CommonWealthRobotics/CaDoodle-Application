@@ -68,12 +68,12 @@ class CalibrationStandTest {
 		CSG pin = new Cylinder(3.2, 3.2, 15.2, 32).toCSG().movez(-7.6);
 		CSG cone = CalibrationStandGeometry.cone(pin);
 		assertEquals(11, cone.getMaxX() - cone.getMinX(), 1e-6);
-		assertEquals(-5, cone.getMinZ(), 1e-6);
-		assertEquals(0, cone.getMaxZ(), 1e-6);
+		assertEquals(0, cone.getMinZ(), 1e-6);
+		assertEquals(8, cone.getMaxZ(), 1e-6);
 		Transform back = TransformFactory.nrToCSG(CalibrationStandGeometry.coneBack(new TransformNR()));
-		assertVector(new Vector3d(0, 0, -5), new Vector3d(0, 0, 0).transformed(back));
-		assertVector(new Vector3d(0, 0, -6), new Vector3d(0, 0, 1).transformed(back));
-		assertEquals(5, cone.getMaxZ() - cone.getMinZ(), 1e-6);
+		assertVector(new Vector3d(0, 0, -8), new Vector3d(0, 0, 0).transformed(back));
+		assertVector(new Vector3d(0, 0, -9), new Vector3d(0, 0, 1).transformed(back));
+		assertEquals(8, cone.getMaxZ() - cone.getMinZ(), 1e-6);
 		assertTrue(volume(cone.difference(pin)) < volume(cone));
 		CSG hole = RobotFiducialGeometry.capture(Arrays.asList(pin, pin.movex(8), pin.movey(8))).createHole("marker",
 				"robot");
@@ -174,16 +174,73 @@ class CalibrationStandTest {
 		when(limb.getNumberOfLinks()).thenReturn(1);
 		when(limb.getLinkConfiguration(0)).thenReturn(link);
 		when(limb.getCurrentTaskSpaceTransform()).thenReturn(tip);
-		CSG centeredPin = new Cylinder(3.2, 3.2, 15.2, 24).toCSG().movez(-7.6);
+		CSG pin = new Cylinder(3.2, 3.2, 15.2, 24).toCSG();
+		CalibrationStandPinPlacement placement = CalibrationStandPinPlacement.forLimb(limb, pin);
+		Transform rawPose = TransformFactory.nrToCSG(tip.times(pinPose));
 		Transform expected = TransformFactory.nrToCSG(tip.times(pinPose).times(new TransformNR(0, 0, 7.6)));
-		Transform actual = TransformFactory.nrToCSG(CalibrationStandGeometry.limbFiducial(limb, centeredPin));
-		for (Vector3d point : Arrays.asList(new Vector3d(0, 0, 0), new Vector3d(0, 0, 1)))
+		Transform actual = TransformFactory.nrToCSG(placement.getCenterPose());
+		for (Vector3d point : Arrays.asList(new Vector3d(0, 0, 0), new Vector3d(0, 0, 1))) {
 			assertVector(point.transformed(expected), point.transformed(actual));
+			assertVector(point.transformed(rawPose),
+					point.transformed(TransformFactory.nrToCSG(placement.getRawPinPose())));
+		}
 		link.getVitamins().clear();
 		link.setLinkFiducialTransform(new TransformNR(1, 2, 3));
-		Transform fallback = TransformFactory.nrToCSG(CalibrationStandGeometry.limbFiducial(limb, centeredPin));
+		CalibrationStandPinPlacement fallbackPlacement = CalibrationStandPinPlacement.forLimb(limb, pin);
+		Transform fallback = TransformFactory.nrToCSG(fallbackPlacement.getCenterPose());
 		assertVector(new Vector3d(1, 2, 3).transformed(TransformFactory.nrToCSG(tip)),
 				new Vector3d(0, 0, 0).transformed(fallback));
+		assertVector(new Vector3d(0, 0, 0).transformed(fallback),
+				new Vector3d(0, 0, 7.6).transformed(TransformFactory.nrToCSG(fallbackPlacement.getRawPinPose())));
+	}
+
+	@Test
+	void coneTopMeetsPinCenterAndItsSocketCoversTheOuterHalf() throws Exception {
+		Fixture f = new Fixture(directory.resolve("pin-placement.doodle").toFile());
+		com.neuronrobotics.sdk.addons.kinematics.LinkConfiguration link = new com.neuronrobotics.sdk.addons.kinematics.LinkConfiguration();
+		TransformNR pinPose = TransformFactory.csgToNR(new Transform().translate(-10.7, 12.6, 0).rotX(-90));
+		link.getVitamins().add(new com.neuronrobotics.sdk.addons.kinematics.VitaminLocation(false, "linkFiducialPin",
+				"ElecFreakPin", "RoundRound", pinPose));
+		when(f.limb.getNumberOfLinks()).thenReturn(1);
+		when(f.limb.getLinkConfiguration(0)).thenReturn(link);
+		when(f.limb.getCurrentTaskSpaceTransform()).thenReturn(new TransformNR(40, 0, 60));
+		List<CSG> result = f.operation.process(f.input);
+		assertTrue(f.operation.getConnectionFailures().isEmpty(), f.operation.getConnectionFailures().toString());
+		CSG cone = CaDoodleFile.getByName(result, f.operation.getName() + "_3");
+		CSG rawPin = new Cylinder(3.2, 3.2, 15.2, 24).toCSG();
+		TransformNR rawPose = new TransformNR(40, 0, 60).times(pinPose);
+		TransformNR centerPose = rawPose.times(new TransformNR(0, 0, 7.6));
+		CSG pinWorld = rawPin.transformed(TransformFactory.nrToCSG(rawPose));
+		CSG blank = CalibrationStandGeometry.cone(rawPin).toZMax().transformed(TransformFactory.nrToCSG(centerPose));
+		assertEquals(volume(pinWorld) / 2, volume(blank) - volume(cone), 1e-3);
+		assertEquals(0, volume(cone.intersect(pinWorld)), 1e-5);
+		assertEquals(5, cone.getMinY(), 1e-5);
+		assertEquals(13, cone.getMaxY(), 1e-5);
+		Transform back = TransformFactory.nrToCSG(f.operation.getLofts().get(1).getContact2());
+		assertVector(new Vector3d(29.3, 13, 60), new Vector3d(0, 0, 0).transformed(back));
+		assertVector(new Vector3d(29.3, 14, 60), new Vector3d(0, 0, 1).transformed(back));
+	}
+
+	@Test
+	void coneTopStaysAtTheFiducialInTranslatedAndRotatedFrames() throws Exception {
+		Fixture f = new Fixture(directory.resolve("top-anchor.doodle").toFile());
+		List<TransformNR> poses = Arrays.asList(new TransformNR(40, 5, 70),
+				TransformFactory.csgToNR(new Transform().translate(45, -23, 90).rotX(31).rotY(-47).rotZ(19)));
+		for (TransformNR fiducial : poses) {
+			when(f.limb.getCurrentTaskSpaceTransform()).thenReturn(fiducial);
+			List<CSG> result = f.operation.process(f.input);
+			assertTrue(f.operation.getConnectionFailures().isEmpty(), f.operation.getConnectionFailures().toString());
+			CSG cone = CaDoodleFile.getByName(result, f.operation.getName() + "_3")
+					.transformed(TransformFactory.nrToCSG(fiducial.inverse()));
+			assertEquals(0, cone.getMaxZ(), 1e-5);
+			assertEquals(-8, cone.getMinZ(), 1e-5);
+			assertEquals(11, cone.getTotalX(), 1e-5);
+			assertEquals(11, cone.getTotalY(), 1e-5);
+			Transform back = TransformFactory
+					.nrToCSG(fiducial.inverse().times(f.operation.getLofts().get(1).getContact2()));
+			assertVector(new Vector3d(0, 0, -8), new Vector3d(0, 0, 0).transformed(back));
+			assertVector(new Vector3d(0, 0, -9), new Vector3d(0, 0, 1).transformed(back));
+		}
 	}
 
 	@Test

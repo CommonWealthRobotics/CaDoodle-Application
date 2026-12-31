@@ -43,7 +43,7 @@ final class LimbElbowControl {
 	private final Sphere grip = new Sphere(ArmPointManipulator.HANDLE_RADIUS);
 	private final Sphere outline = new Sphere(ArmPointManipulator.HANDLE_RADIUS);
 	private final Affine outlineOrientation = new Affine();
-	private final PhongMaterial material = new PhongMaterial(Color.TEAL);
+	private final PhongMaterial material = new PhongMaterial(Color.ORANGE);
 	private final DottedLine upper = new DottedLine(0.45, 3, new Affine(), Color.TEAL);
 	private final DottedLine lower = new DottedLine(0.45, 3, new Affine(), Color.TEAL);
 	private final ThreedNumber upperNumber, lowerNumber;
@@ -64,6 +64,8 @@ final class LimbElbowControl {
 		lowerNumber = measurement(ruler);
 		grip.setMaterial(material);
 		grip.setFocusTraversable(true);
+		grip.addEventFilter(MouseEvent.MOUSE_ENTERED, event -> material.setDiffuseColor(Color.LIGHTBLUE));
+		grip.addEventFilter(MouseEvent.MOUSE_EXITED, event -> material.setDiffuseColor(Color.ORANGE));
 		outline.setMaterial(new PhongMaterial(Color.BLACK));
 		outline.setMouseTransparent(true);
 		outline.getTransforms().addAll(outlineOrientation, new Scale(ResizingHandle.OUTLINE_SCALE,
@@ -192,7 +194,6 @@ final class LimbElbowControl {
 		if (state != State.IDLE || !geometry.isPresent() || !enabled.getAsBoolean())
 			return false;
 		state = State.DRAGGING;
-		material.setDiffuseColor(Color.PINK);
 		begin.run();
 		render.run();
 		return true;
@@ -223,7 +224,6 @@ final class LimbElbowControl {
 			} finally {
 				BowlerStudio.runLater(() -> {
 					state = State.IDLE;
-					material.setDiffuseColor(Color.TEAL);
 					render.run();
 				});
 			}
@@ -235,13 +235,13 @@ final class LimbElbowControl {
 			return;
 		geometry.get().restore();
 		state = State.IDLE;
-		material.setDiffuseColor(Color.TEAL);
 		cancel.run();
 		render.run();
 	}
 
 	void hide() {
 		cancelDrag();
+		material.setDiffuseColor(Color.ORANGE);
 		setVisible(false);
 	}
 

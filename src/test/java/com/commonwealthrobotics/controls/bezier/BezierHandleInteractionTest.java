@@ -49,6 +49,104 @@ import javafx.util.Duration;
 
 class BezierHandleInteractionTest {
 	@Test
+	void idleUpdatesReadCurrentEditorPointsAndAnchorsAfterRegeneration() throws Exception {
+		Fixture fixture = selectedFixture();
+		try {
+			fx(() -> {
+				BezierEditor editor = fixture.operation.getEditor().get();
+				Transform moved = new Transform().translate(30, -15, 70).rotY(35).rotZ(60);
+				setEditorFrame(editor, moved);
+				fixture.controller.updateControls();
+				assertHandle(fixture, 0, new Vector3d(10, 20, 30).transformed(moved));
+				assertHandle(fixture, 1, new Vector3d(80, 20, 30).transformed(moved));
+				assertGuideAnchor(fixture, 0, new Vector3d(0, 0, 0).transformed(moved));
+				assertGuideAnchor(fixture, 1, new Vector3d(100, 0, 0).transformed(moved));
+			});
+			verify(fixture.operation, never()).commitControlPoints(any(), any());
+		} finally {
+			fx(() -> fixture.controller.dispose());
+		}
+	}
+
+	@Test
+	void selectingALoftReadsItsReplacementEditorInsteadOfCachedControls() throws Exception {
+		Fixture fixture = selectedFixture();
+		try {
+			fx(() -> {
+				fixture.controller.setSelected(false);
+				BezierEditor replacement = mock(BezierEditor.class);
+				Transform moved = new Transform().translate(-40, 25, 15).rotX(55);
+				setEditorFrame(replacement, moved);
+				when(fixture.operation.getEditor()).thenReturn(Optional.of(replacement));
+				fixture.controller.setDisplayObject("loft-output");
+				fixture.controller.setSelected(true);
+				assertHandle(fixture, 0, new Vector3d(10, 20, 30).transformed(moved));
+				assertHandle(fixture, 1, new Vector3d(80, 20, 30).transformed(moved));
+				assertGuideAnchor(fixture, 1, new Vector3d(100, 0, 0).transformed(moved));
+				assertEquals(10, fixture.nodes.size());
+			});
+			verify(fixture.operation, never()).commitControlPoints(any(), any());
+		} finally {
+			fx(() -> fixture.controller.dispose());
+		}
+	}
+
+	@Test
+	void draggingAfterRegenerationPreservesTheOtherCurrentControl() throws Exception {
+		Fixture fixture = selectedFixture();
+		Transform moved = new Transform().translate(100, 200, 300);
+		try {
+			fx(() -> {
+				setEditorFrame(fixture.operation.getEditor().get(), moved);
+				fixture.controller.updateControls();
+			});
+			beginDrag(fixture, 0);
+			fx(() -> fixture.fire("plane", MouseEvent.MOUSE_RELEASED));
+			fixture.commit.get().get().run();
+			org.mockito.ArgumentCaptor<Vector3d> untouched = org.mockito.ArgumentCaptor.forClass(Vector3d.class);
+			verify(fixture.operation).commitControlPoints(any(), untouched.capture());
+			assertPoint(new Vector3d(80, 20, 30).transformed(moved), untouched.getValue());
+		} finally {
+			fx(() -> fixture.controller.dispose());
+		}
+	}
+
+	@Test
+	void editorSynchronizationPreservesActiveAndPendingDragPoints() throws Exception {
+		Fixture fixture = selectedFixture();
+		try {
+			beginDrag(fixture, 0);
+			fx(() -> {
+				Point3D point = fixture.nodes.get(0).localToParent(Point3D.ZERO);
+				Vector3d draft = new Vector3d(point.getX(), point.getY(), point.getZ());
+				setEditorFrame(fixture.operation.getEditor().get(), new Transform().translate(1000, 2000, 3000));
+				fixture.controller.updateControls();
+				assertTrue(fixture.controller.isDragging());
+				assertHandle(fixture, draft);
+				fixture.fire("plane", MouseEvent.MOUSE_RELEASED);
+				assertTrue(fixture.commit.get().isPresent());
+				fixture.controller.updateControls();
+				assertHandle(fixture, draft);
+			});
+		} finally {
+			fx(() -> fixture.controller.dispose());
+		}
+	}
+
+	private static void setEditorFrame(BezierEditor editor, Transform frame) {
+		when(editor.getStartPoint()).thenReturn(new Vector3d(0, 0, 0).transformed(frame));
+		when(editor.getEndPoint()).thenReturn(new Vector3d(100, 0, 0).transformed(frame));
+		when(editor.getControlOne()).thenReturn(new Vector3d(10, 20, 30).transformed(frame));
+		when(editor.getControlTwo()).thenReturn(new Vector3d(80, 20, 30).transformed(frame));
+	}
+
+	private static void assertGuideAnchor(Fixture fixture, int index, Vector3d expected) {
+		javafx.scene.shape.Cylinder guide = (javafx.scene.shape.Cylinder) fixture.nodes.get(8 + index);
+		Point3D anchor = guide.localToParent(new Point3D(0, -guide.getHeight() / 2, 0));
+		assertPoint(expected, new Vector3d(anchor.getX(), anchor.getY(), anchor.getZ()));
+	}
+
+	@Test
 	void transformRefreshAndUndoRepositionAnAlreadySelectedHandle() throws Exception {
 		Fixture fixture = selectedFixture();
 		Vector3d original = new Vector3d(10, 20, 30);
@@ -95,7 +193,11 @@ class BezierHandleInteractionTest {
 	}
 
 	private static void assertHandle(Fixture fixture, Vector3d expected) {
-		Point3D point = fixture.nodes.get(0).localToParent(Point3D.ZERO);
+		assertHandle(fixture, 0, expected);
+	}
+
+	private static void assertHandle(Fixture fixture, int index, Vector3d expected) {
+		Point3D point = fixture.nodes.get(index * 4).localToParent(Point3D.ZERO);
 		assertPoint(expected, new Vector3d(point.getX(), point.getY(), point.getZ()));
 	}
 

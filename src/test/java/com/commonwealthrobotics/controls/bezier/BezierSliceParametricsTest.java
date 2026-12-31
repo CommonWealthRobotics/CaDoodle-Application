@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,9 +26,15 @@ import com.neuronrobotics.bowlerstudio.scripting.cadoodle.BezierLoftOperation;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.CalibrationStand;
+import com.neuronrobotics.bowlerkernel.Bezier3d.BezierEditor;
+import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
+import com.neuronrobotics.bowlerstudio.threed.SceneStyleConfig;
+import com.neuronrobotics.bowlerstudio.threed.VirtualCameraMobileBase;
+import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import com.neuronrobotics.bowlerstudio.util.FileChangeWatcher;
 
 import eu.mihosoft.vrl.v3d.CSG;
+import eu.mihosoft.vrl.v3d.Vector3d;
 import eu.mihosoft.vrl.v3d.parametrics.CSGDatabaseInstance;
 import eu.mihosoft.vrl.v3d.parametrics.LengthParameter;
 import javafx.application.Platform;
@@ -168,6 +175,113 @@ class BezierSliceParametricsTest {
 		first.slices().setMM(20);
 		second.slices().setMM(21);
 		verify(session, times(2)).submit(any(Runnable.class));
+	}
+
+	@Test
+	void nonStandUpdateReconcilesExistingAndRecoveredChildrenWithoutRenderer() throws Exception {
+		new javafx.embed.swing.JFXPanel();
+		FutureTask<Void> task = new FutureTask<>(() -> {
+			CaDoodleFile file = spy(document());
+			doReturn(1.0).when(file).getPercentInitialized();
+			ActiveProject project = mock(ActiveProject.class);
+			when(project.isOpen()).thenReturn(true);
+			when(project.get()).thenReturn(file);
+			SelectionSession session = mock(SelectionSession.class);
+			when(session.isEditingControlsSuppressed()).thenReturn(true);
+			field(session, "ap", project);
+			field(session, "bezierSliceBindings", new BezierSliceBindings());
+			field(session, "bezierSourceChanges", new HashMap<BezierLoftOperation, BezierSourceChanges>());
+			BezierHandleControllers controllers = new BezierHandleControllers();
+			field(session, "bezierHandleControllers", controllers);
+			BowlerStudio3dEngine engine = mock(BowlerStudio3dEngine.class);
+			VirtualCameraMobileBase camera = mock(VirtualCameraMobileBase.class);
+			when(engine.getFlyingCamera()).thenReturn(camera);
+			when(camera.getCamerFrame()).thenReturn(new TransformNR());
+			when(engine.screenToSceneMMscale(any())).thenReturn(1.0 / SceneStyleConfig.getDouble("handle.scale", 0.75));
+			field(session, "engine", engine);
+			BezierLoftOperation first = editableOperation(file), recovered = editableOperation(file);
+			CalibrationStand stand = mock(CalibrationStand.class);
+			when(stand.getLofts()).thenReturn(Collections.singletonList(first));
+			when(stand.getNamesAddedInThisOperation()).thenReturn(Collections.singletonList("support"));
+			CaDoodleOperation event = mock(CaDoodleOperation.class);
+			doReturn(new ArrayList<CaDoodleOperation>(Arrays.asList(stand, event))).when(file).getOperations();
+			doReturn(2).when(file).getCurrentIndex();
+			HashMap<FileChangeWatcher, CaDoodleOperation> watchers = new HashMap<>();
+			for (BezierLoftOperation child : Arrays.asList(first, recovered)) {
+				FileChangeWatcher watcher = mock(FileChangeWatcher.class);
+				doReturn(child.getFile()).when(watcher).getFileToWatch();
+				watchers.put(watcher, stand);
+			}
+			field(session, "myWatchers", watchers);
+			CSG shape = mock(CSG.class);
+			when(shape.getName()).thenReturn("support");
+			CSGDatabaseInstance database = file.getCsgDBinstance();
+			doReturn(Collections.singleton(first.slices().getName())).when(shape).getParameters(database);
+			Method setup = SelectionSession.class.getDeclaredMethod("setUpUpdatedParametrics", java.util.List.class,
+					CaDoodleOperation.class, CaDoodleFile.class);
+			setup.setAccessible(true);
+			try {
+				setup.invoke(session, Collections.singletonList(shape), event, file);
+				assertEquals(1, controllers.getControllers().size());
+				BezierHandleController original = controllers.getControllers().get(0);
+				assertSame(first, original.getOperation());
+				first.slices().setMM(18);
+				verify(session).submit(any(Runnable.class));
+
+				when(stand.getLofts()).thenReturn(Arrays.asList(first, recovered));
+				doReturn(new HashSet<>(Arrays.asList(first.slices().getName(), recovered.slices().getName())))
+						.when(shape).getParameters(database);
+				setup.invoke(session, Collections.singletonList(shape), event, file);
+				assertEquals(2, controllers.getControllers().size());
+				assertSame(original, controllers.getControllers().get(0));
+				assertSame(recovered, controllers.getControllers().get(1).getOperation());
+				assertSame(stand, BezierOperationOwnership.ownerOf(file.getOperations(), recovered).get());
+				first.slices().setMM(19);
+				recovered.slices().setMM(20);
+				verify(session, times(3)).submit(any(Runnable.class));
+
+				doReturn(new ArrayList<CaDoodleOperation>()).when(file).getOperations();
+				first.slices().setMM(21);
+				recovered.slices().setMM(22);
+				verify(session, times(3)).submit(any(Runnable.class));
+			} finally {
+				controllers.clear();
+			}
+			return null;
+		});
+		Platform.runLater(task);
+		task.get(30, TimeUnit.SECONDS);
+	}
+
+	@Test
+	void updateSetupIgnoresForeignAndClosedProjects() throws Exception {
+		ActiveProject project = mock(ActiveProject.class);
+		CaDoodleFile current = mock(CaDoodleFile.class), foreign = mock(CaDoodleFile.class);
+		when(project.isOpen()).thenReturn(true);
+		when(project.get()).thenReturn(current);
+		SelectionSession session = mock(SelectionSession.class);
+		field(session, "ap", project);
+		CalibrationStand stand = mock(CalibrationStand.class);
+		Method setup = SelectionSession.class.getDeclaredMethod("setUpUpdatedParametrics", java.util.List.class,
+				CaDoodleOperation.class, CaDoodleFile.class);
+		setup.setAccessible(true);
+		setup.invoke(session, Collections.emptyList(), stand, foreign);
+		when(project.isOpen()).thenReturn(false);
+		setup.invoke(session, Collections.emptyList(), stand, current);
+		verify(stand, never()).getLofts();
+		verify(current, never()).getOperations();
+		verify(foreign, never()).getOperations();
+	}
+
+	private static BezierLoftOperation editableOperation(CaDoodleFile file) {
+		BezierLoftOperation operation = spy(operation(file));
+		BezierEditor editor = mock(BezierEditor.class);
+		when(editor.getStartPoint()).thenReturn(new Vector3d(0, 0, 0));
+		when(editor.getEndPoint()).thenReturn(new Vector3d(100, 0, 0));
+		when(editor.getControlOne()).thenReturn(new Vector3d(10, 20, 30));
+		when(editor.getControlTwo()).thenReturn(new Vector3d(80, 20, 30));
+		doReturn(Optional.of(editor)).when(operation).getEditor();
+		return operation;
 	}
 
 	@Test

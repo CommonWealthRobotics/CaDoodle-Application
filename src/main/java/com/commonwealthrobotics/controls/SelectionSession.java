@@ -31,6 +31,7 @@ import com.commonwealthrobotics.robot.RobotCadScriptSession;
 import com.commonwealthrobotics.controls.bezier.BezierLoftDiagnostics;
 import com.commonwealthrobotics.controls.bezier.BezierLoftPicking;
 import com.commonwealthrobotics.controls.bezier.BezierOperationOwnership;
+import com.commonwealthrobotics.controls.bezier.BezierParametricSources;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.CalibrationStand;
 import com.commonwealthrobotics.controls.bezier.BezierSliceBindings;
 import com.commonwealthrobotics.controls.bezier.BezierSliceControl;
@@ -319,6 +320,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private final LimbBoundsLifecycle limbBounds = new LimbBoundsLifecycle();
 	private final EditingControlsVisibility editingControlsVisibility = new EditingControlsVisibility();
 	private volatile boolean physicsActive;
+	private final PhysicsObjectVisibility physicsObjectVisibility = new PhysicsObjectVisibility();
 	private volatile boolean physicsDisplayRefreshPending;
 	private volatile boolean physicsHaloRefreshPending;
 	private boolean editingSuppressionRequested;
@@ -483,6 +485,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	@Override
 	public void onUpdate(List<CSG> currentState, CaDoodleOperation source, CaDoodleFile f) {
+		if (!ap.isOpen() || ap.get() != f)
+			return;
 		this.source = source;
 		if (isPhysicsActive()) {
 			physicsDisplayRefreshPending = true;
@@ -496,7 +500,7 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		// manipulation.set(0, 0, 0);
 
 		intitialization = false;
-		setUpParametrics(currentState, source);
+		setUpUpdatedParametrics(currentState, source, f);
 		refreshBezierSelection();
 		displayCurrent(source);
 
@@ -601,6 +605,15 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 		tr.start();
 		return tr;
+	}
+
+	private void setUpUpdatedParametrics(List<CSG> currentState, CaDoodleOperation source, CaDoodleFile project) {
+		if (!ap.isOpen() || ap.get() != project)
+			return;
+		setUpParametrics(currentState, source);
+		for (CalibrationStand stand : BezierParametricSources.indirectlyUpdated(
+				new ArrayList<>(project.getOperations()), project.getCurrentIndex(), currentState, source))
+			setUpParametrics(currentState, stand);
 	}
 
 	private void setUpParametrics(List<CSG> currentState, CaDoodleOperation source) {
@@ -4024,11 +4037,15 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	public void setPhysicsActive(boolean active) {
 		physicsActive = active;
 		Runnable refresh = () -> {
+			if (physicsActive)
+				physicsObjectVisibility.hide(getMeshes());
 			if (!physicsActive && physicsHaloRefreshPending) {
 				physicsHaloRefreshPending = false;
 				setHalosEnabled(halosEnabled);
 			}
 			applyEditingControlsSuppression();
+			if (!physicsActive)
+				physicsObjectVisibility.restore();
 			for (Runnable listener : physicsModeListeners)
 				listener.run();
 			if (!physicsActive && physicsDisplayRefreshPending) {
