@@ -1042,3 +1042,12 @@
 /* Robot Lab script navigation and editor actions */
 .robot-scripts-icon { -fx-image: url("light/bowler-script.png"); }
 .robot-script-eclipse-icon { -fx-image: url("light/eclipse.png"); }
+
+/* Robot Lab parts and firmware */
+.robot-parts-icon { -fx-image: url("light/robot-parts.png"); }
+.robot-firmware-icon { -fx-image: url("light/robot-firmware.png"); }
+.robot-firmware-folder-icon { -fx-image: url("light/robot-firmware-folder.png"); }
+.robot-firmware-thonny-icon { -fx-image: url("light/robot-firmware-thonny.png"); }
+.robot-parts-content, .robot-firmware-content { -fx-spacing: 8px; -fx-padding: 12px; }
+.robot-parts-number { -fx-alignment: center-right; }
+.robot-parts-total { -fx-font-weight: bold; }
