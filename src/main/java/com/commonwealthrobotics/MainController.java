@@ -790,8 +790,13 @@ public class MainController implements ICaDoodleStateUpdate, ICameraChangeListen
 		session.submit(() -> {
 			TransformNR scale = session.getFocusCenter();
 
-			engine.focusOrientation(null, new TransformNR(scale.getX(), -scale.getY(), -scale.getZ()),
+			Runnable focus = () -> engine.focusOrientation(null,
+					engine.worldFocusToUserFrame(new javafx.geometry.Point3D(scale.getX(), scale.getY(), scale.getZ())),
 					engine.getFlyingCamera().getZoomDepth());
+			if (Platform.isFxApplicationThread())
+				focus.run();
+			else
+				Platform.runLater(focus);
 		});
 		session.setKeyBindingFocus();
 	}

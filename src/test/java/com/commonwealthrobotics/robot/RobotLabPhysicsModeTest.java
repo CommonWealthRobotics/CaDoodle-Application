@@ -56,6 +56,20 @@ class RobotLabPhysicsModeTest {
 			Tab physics = new Tab();
 			TabPane tabs = new TabPane(body, head, physics);
 			set(lab, "session", session);
+			com.commonwealthrobotics.ActiveProject project = mock(com.commonwealthrobotics.ActiveProject.class);
+			com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile file = mock(
+					com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile.class);
+			when(project.get()).thenReturn(file);
+			when(file.getRobots()).thenReturn(new java.util.HashMap<>());
+			when(file.getMobileBases()).thenReturn(new java.util.ArrayList<>());
+			set(lab, "ap", project);
+			set(lab, "cameraTracking",
+					new PhysicsCameraTracking(mock(com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine.class)));
+			set(lab, "cameraInput", new com.commonwealthrobotics.robot.gamecontroller.PhysicsCameraInput(value -> {
+			}, value -> {
+			}));
+			set(lab, "jogController", new com.commonwealthrobotics.robot.gamecontroller.FxmlJogWidget((name, value) -> {
+			}));
 			set(lab, "fiducialPlacement",
 					new RobotFiducialPlacement(session, mock(com.commonwealthrobotics.ActiveProject.class),
 							mock(com.commonwealthrobotics.WorkplaneManager.class), () -> {

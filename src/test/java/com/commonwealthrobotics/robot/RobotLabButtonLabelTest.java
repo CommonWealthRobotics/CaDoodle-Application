@@ -74,6 +74,12 @@ class RobotLabButtonLabelTest {
 			set(lab, "robotLabTabPane", new TabPane(body, head, advanced));
 			set(lab, "robotBasePanel", new GridPane());
 			set(lab, "scriptsTab", scripts);
+			set(lab, "partsTab", new RobotPartsTab(new Tab(), new VBox(), taskToRun -> {
+				fail("Unselected parts tab should not schedule work");
+			}));
+			set(lab, "firmwareTab", new RobotFirmwareTab(new Tab(), new VBox(), taskToRun -> {
+				fail("Unselected firmware tab should not schedule work");
+			}));
 			set(lab, "jogController", jog);
 			set(lab, "restoringBuilders", true);
 

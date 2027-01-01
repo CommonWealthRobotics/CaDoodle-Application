@@ -99,6 +99,20 @@ class SelectionPhysicsDisplayTest {
 		});
 	}
 
+	@Test
+	void forwardsAuthoritativeBasePoseIndependentlyOfMeshBindings() {
+		com.neuronrobotics.sdk.addons.kinematics.MobileBase base = mock(
+				com.neuronrobotics.sdk.addons.kinematics.MobileBase.class);
+		TransformNR pose = new TransformNR(12, -7, 19, new RotationNR(20, 60, -10));
+		java.util.concurrent.atomic.AtomicReference<TransformNR> received = new java.util.concurrent.atomic.AtomicReference<>();
+		SelectionPhysicsDisplay display = new SelectionPhysicsDisplay(mock(SelectionSession.class), (robot, frame) -> {
+			assertSame(base, robot);
+			received.set(frame);
+		});
+		display.updateBasePose(base, pose);
+		assertSame(pose, received.get());
+	}
+
 	private static final class Fixture {
 		final SelectionSession session = mock(SelectionSession.class);
 		final HashMap<CSG, SelectionSession.MeshHolder> meshes = new HashMap<>();

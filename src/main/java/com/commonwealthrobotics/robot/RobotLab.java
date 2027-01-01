@@ -13,6 +13,7 @@ import com.commonwealthrobotics.WorkplaneManager;
 import com.commonwealthrobotics.controls.ControlSprites;
 import com.commonwealthrobotics.controls.SelectionSession;
 import com.commonwealthrobotics.robot.gamecontroller.FxmlJogWidget;
+import com.commonwealthrobotics.robot.gamecontroller.PhysicsCameraInput;
 import com.commonwealthrobotics.robot.gamecontroller.MobileBaseJogController;
 import com.commonwealthrobotics.robot.gamecontroller.RobotControllerScriptSession;
 import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
@@ -21,10 +22,13 @@ import com.neuronrobotics.bowlerstudio.creature.ControllerFeatures;
 import com.neuronrobotics.bowlerstudio.creature.ControllerOption;
 import com.neuronrobotics.bowlerstudio.creature.LimbOption;
 import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
+import com.neuronrobotics.bowlerstudio.physics.TransformFactory;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.AddRobotController;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.AddRobotLimb;
 import com.neuronrobotics.bowlerstudio.threed.BowlerStudio3dEngine;
+import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
+import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 import com.neuronrobotics.sdk.common.Log;
 
 import eu.mihosoft.vrl.v3d.CSG;
@@ -37,6 +41,7 @@ import javafx.scene.control.TabPane;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.transform.Affine;
 
 public class RobotLab {
 
@@ -70,7 +75,11 @@ public class RobotLab {
 	private final RobotFiducialPlacement fiducialPlacement;
 	private final FxmlJogWidget jogController;
 	private final RobotPhysicsPanel physicsPanel;
+	private final PhysicsCameraTracking cameraTracking;
+	private final PhysicsCameraInput cameraInput;
 	private final RobotScriptsTab scriptsTab;
+	private final RobotPartsTab partsTab;
+	private final RobotFirmwareTab firmwareTab;
 	private final RobotRestorationCoordinator restoration = new RobotRestorationCoordinator();
 	private volatile Optional<MobileBase> restorationTarget = Optional.empty();
 	private volatile boolean restoringBuilders;
@@ -102,10 +111,17 @@ public class RobotLab {
 		scriptsTab = new RobotScriptsTab(robotScriptsTab, robotScriptsContent, work -> session.submit(work),
 				BowlerStudio::runLater, (file, button) -> new GroovyEclipseExternalEditor().launch(file, button, () -> {
 				}), Log::error, () -> ap.isOpen() ? Optional.of(ap.get().getCsgDBinstance()) : Optional.empty());
+		partsTab = new RobotPartsTab(new Tab(), new VBox(8), work -> session.submit(work));
+		firmwareTab = new RobotFirmwareTab(new Tab(), new VBox(8), work -> session.submit(work));
+		robotLabTabPane.getTabs().addAll(partsTab.getTab(), firmwareTab.getTab());
+		partsTab.getTab().selectedProperty().addListener((observable, oldValue, selected) -> refreshParts());
+		firmwareTab.getTab().selectedProperty().addListener((observable, oldValue, selected) -> refreshFirmware());
 		robotLabTabPane.sceneProperty().addListener((observable, oldScene, newScene) -> {
-			if (newScene == null)
+			if (newScene == null) {
 				scriptsTab.diagnostics().close();
-			else
+				partsTab.clear();
+				firmwareTab.clear();
+			} else
 				scriptsTab.diagnostics().connect();
 		});
 		scriptsTab.getTab().selectedProperty().addListener((observable, oldValue, selected) -> {
@@ -114,6 +130,9 @@ public class RobotLab {
 			else
 				scriptsTab.clear();
 		});
+		cameraTracking = new PhysicsCameraTracking(engine);
+		cameraInput = new PhysicsCameraInput(engine::zoomIncrement, degrees -> engine.moveCamera(new TransformNR(0, 0,
+				0, new RotationNR(0, engine.getFlyingCamera().getTiltAngle() > 0 ? -degrees : degrees, 0))));
 		jogController = new FxmlJogWidget(this::onControllerEvent);
 		jogController.attachHardware(ap::get);
 		jogController.setWalkingSpeedListener(speed -> baseJog.setWalkingSpeedMetersPerSecond(speed));
@@ -123,11 +142,16 @@ public class RobotLab {
 		controllerScript = scriptFactory.apply(baseJog);
 		session.addRobotBodyMoveListener(this::stopController);
 		session.addOperationStartListener(this::stopController);
-		physicsPanel = new RobotPhysicsPanel(ap, session, this::restoreAfterPhysics);
+		physicsPanel = new RobotPhysicsPanel(ap, session, this::restoreAfterPhysics, cameraTracking::update);
 		advancedTab.setContent(new VBox(8, physicsPanel, jogController.getNode()));
 		advancedTab.getContent().sceneProperty().addListener((observable, oldScene, newScene) -> {
-			if (oldScene != null && newScene == null)
+			if (oldScene != null && newScene == null) {
+				cameraInput.stop();
+				cameraTracking.stop();
 				physicsPanel.stop();
+			} else if (newScene != null && physicsUiActive) {
+				cameraInput.start(newScene);
+			}
 		});
 		advancedTab.selectedProperty().addListener((observable, oldValue, selected) -> updateJogTarget());
 		advancedTab.disabledProperty().addListener((observable, oldValue, disabled) -> updateJogTarget());
@@ -175,6 +199,11 @@ public class RobotLab {
 			return;
 		physicsUiActive = active;
 		if (active) {
+			Optional<MobileBase> followed = selectedBuilder().map(MobileBaseBuilder::getMobileBase);
+			if (!followed.isPresent() && ap.get().getMobileBases().size() == 1)
+				followed = Optional.of(ap.get().getMobileBases().iterator().next());
+			followed.ifPresent(
+					base -> cameraTracking.start(base, TransformFactory.affineToNr((Affine) base.getRootListener())));
 			fiducialPlacement.cancel();
 			bodyDisabledBeforePhysics = bodyTab.isDisable();
 			headDisabledBeforePhysics = headTab.isDisable();
@@ -183,8 +212,12 @@ public class RobotLab {
 			advancedTab.setDisable(false);
 			robotLabTabPane.setDisable(false);
 			robotLabTabPane.getSelectionModel().select(advancedTab);
+			if (jogController.getNode().getScene() != null)
+				cameraInput.start(jogController.getNode().getScene());
 			getManager().hideEditingControls();
 		} else {
+			cameraInput.stop();
+			cameraTracking.stop();
 			bodyTab.setDisable(bodyDisabledBeforePhysics);
 			headTab.setDisable(headDisabledBeforePhysics);
 			updateDisplay();
@@ -453,6 +486,8 @@ public class RobotLab {
 	}
 
 	private void onControllerEvent(String name, float value) {
+		if (cameraInput.onControllerEvent(name, value))
+			return;
 		if (restoringBuilders)
 			return;
 		Optional<MobileBase> selected = selectedJogBase();
@@ -587,6 +622,8 @@ public class RobotLab {
 			advancedTab.setDisable(!ap.isOpen());
 			jogController.getNode().setDisable(builder == null);
 			scriptsTab.refresh(ap.get(), Optional.ofNullable(builder));
+			refreshParts();
+			refreshFirmware();
 			if (makeRobotButton.getParent() == null)
 				baseRobotBox.getChildren().add(0, makeRobotButton);
 			makeRobotButton.setText(builder == null ? RobotText.text("mainwindow.make_robot") : "Move Feducial");
@@ -596,7 +633,8 @@ public class RobotLab {
 				if (baseRobotBox.getChildren().contains(robotBasePanel))
 					baseRobotBox.getChildren().remove(robotBasePanel);
 				headTab.setDisable(true);
-				if (!value && !advancedTab.isSelected() && !scriptsTab.getTab().isSelected())
+				if (!value && !advancedTab.isSelected() && !scriptsTab.getTab().isSelected()
+						&& !partsTab.getTab().isSelected() && !firmwareTab.getTab().isSelected())
 					robotLabTabPane.getSelectionModel().select(bodyTab);
 			} else {
 				if (!baseRobotBox.getChildren().contains(robotBasePanel))
@@ -606,6 +644,22 @@ public class RobotLab {
 			updateJogTarget();
 			robotLabTabPane.requestLayout();
 		});
+	}
+
+	private void refreshParts() {
+		if (ap.isOpen() && partsTab.getTab().isSelected())
+			partsTab.refresh(ap.get());
+		else
+			partsTab.clear();
+	}
+
+	private void refreshFirmware() {
+		if (!ap.isOpen() || !firmwareTab.getTab().isSelected()) {
+			firmwareTab.clear();
+			return;
+		}
+		CaDoodleFile project = ap.get();
+		firmwareTab.refresh(() -> RobotFirmwareCatalog.export(project));
 	}
 
 	private void setupLimbsPanel() {

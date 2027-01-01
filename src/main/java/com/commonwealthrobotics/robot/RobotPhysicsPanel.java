@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 import com.commonwealthrobotics.ActiveProject;
@@ -17,6 +18,7 @@ import com.neuronrobotics.bowlerstudio.physics.CaDoodlePhysicsDisplay;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleOperation;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.ICaDoodleStateUpdate;
+import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
 import eu.mihosoft.vrl.v3d.CSG;
@@ -49,7 +51,13 @@ final class RobotPhysicsPanel extends VBox implements ICaDoodleStateUpdate, Auto
 	}
 
 	RobotPhysicsPanel(ActiveProject project, SelectionSession session, Consumer<CaDoodleFile> sessionStopped) {
-		this(project, () -> new SelectionPhysicsDisplay(session), session::setPhysicsActive, sessionStopped);
+		this(project, session, sessionStopped, (base, pose) -> {
+		});
+	}
+
+	RobotPhysicsPanel(ActiveProject project, SelectionSession session, Consumer<CaDoodleFile> sessionStopped,
+			BiConsumer<MobileBase, TransformNR> basePoses) {
+		this(project, () -> new SelectionPhysicsDisplay(session, basePoses), session::setPhysicsActive, sessionStopped);
 	}
 
 	private RobotPhysicsPanel(ActiveProject project, Supplier<CaDoodlePhysicsDisplay> displays,

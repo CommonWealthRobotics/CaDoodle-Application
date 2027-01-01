@@ -113,12 +113,33 @@ class PhysicsFocusNavigationTest {
 				f.controller.handleEditorKeyTyped(event);
 				assertTrue(event.isConsumed());
 			}
+			verify(f.engine, times(2)).worldFocusToUserFrame(new Point3D(4, 5, 6));
 			ArgumentCaptor<TransformNR> focus = ArgumentCaptor.forClass(TransformNR.class);
 			verify(f.engine, times(2)).focusOrientation(eq((TransformNR) null), focus.capture(), eq(-432d));
 			for (TransformNR point : focus.getAllValues())
-				assertPoint(point, 4, -5, -6);
+				assertPoint(point, 14, 25, 36);
 			verify(f.session, never()).clearSelection();
 			verify(f.session, never()).updateControls();
+		});
+	}
+
+	@Test
+	void fitViewDispatchesCameraFrameAccessFromSessionWorkerToFx() throws Exception {
+		Fixture[] fixture = new Fixture[1];
+		ArgumentCaptor<Runnable> submitted = ArgumentCaptor.forClass(Runnable.class);
+		onFx(() -> {
+			Fixture f = new Fixture(false);
+			fixture[0] = f;
+			doReturn(new TransformNR(4, 5, 6)).when(f.session).getFocusCenter();
+			doNothing().when(f.session).submit(any(Runnable.class));
+			f.controller.onFitView(null);
+			verify(f.session).submit(submitted.capture());
+			verify(f.engine, never()).worldFocusToUserFrame(any(Point3D.class));
+		});
+		submitted.getValue().run();
+		onFx(() -> {
+			verify(fixture[0].engine).worldFocusToUserFrame(new Point3D(4, 5, 6));
+			verify(fixture[0].engine).focusOrientation(eq((TransformNR) null), any(TransformNR.class), eq(-432d));
 		});
 	}
 
@@ -186,6 +207,10 @@ class PhysicsFocusNavigationTest {
 			VirtualCameraMobileBase camera = mock(VirtualCameraMobileBase.class);
 			when(camera.getZoomDepth()).thenReturn(-432d);
 			when(engine.getFlyingCamera()).thenReturn(camera);
+			when(engine.worldFocusToUserFrame(any(Point3D.class))).thenAnswer(call -> {
+				assertTrue(Platform.isFxApplicationThread());
+				return new TransformNR(14, 25, 36);
+			});
 			set(controller, MainController.class, "session", session);
 			set(controller, MainController.class, "robotLab", robotLab);
 			set(controller, MainController.class, "engine", engine);

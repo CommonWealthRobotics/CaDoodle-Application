@@ -926,6 +926,7 @@ class RobotLabControllerTest {
 			when(firstBase.getFiducialToGlobalTransform()).thenReturn(new TransformNR());
 			when(secondBase.getFiducialToGlobalTransform()).thenReturn(new TransformNR());
 			for (MobileBase base : new MobileBase[]{firstBase, secondBase}) {
+				when(base.getRootListener()).thenReturn(new javafx.scene.transform.Affine());
 				when(base.getRobotToFiducialTransform()).thenReturn(new TransformNR());
 				when(base.getIMUFromCentroid()).thenReturn(new TransformNR());
 				when(base.getAllDHChains()).thenReturn(new ArrayList<DHParameterKinematics>());
