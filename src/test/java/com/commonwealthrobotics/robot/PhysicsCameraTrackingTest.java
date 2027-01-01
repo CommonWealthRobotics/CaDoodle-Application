@@ -68,15 +68,61 @@ class PhysicsCameraTrackingTest {
 	}
 
 	@Test
-	void smoothsFullOrientationAroundAllAxesAndUsesWorldDeltaOrder() throws Exception {
+	void followsOnlyWorldAzimuthAndKeepsRollAndPitchStable() throws Exception {
 		onFx(() -> {
 			try (Fixture f = new Fixture()) {
-				TransformNR initial = new TransformNR(30, -10, 20, new RotationNR(25, -33, 17));
+				TransformNR initial = new TransformNR(30, -10, 20, yawPitchRoll(25, -33, 17));
 				Affine affine = f.start(initial);
-				TransformNR relative = rotation(120, 1, 2, 3);
-				f.tracking.update(f.base, initial.times(relative));
+				f.tracking.update(f.base, new TransformNR(70, 50, 40, yawPitchRoll(145, 42, -70)));
 				f.tracking.advance(HALF_RESPONSE_SECONDS);
-				assertPose(initial.times(rotation(60, 1, 2, 3)).times(initial.inverse()), affine);
+				TransformNR anchor = new TransformNR(30, -10, 20, RotationNR.getRotationZ(25));
+				TransformNR halfway = new TransformNR(50, 20, 30, RotationNR.getRotationZ(85));
+				assertPose(halfway.times(anchor.inverse()), affine);
+				assertEquals(0, affine.getMxz(), 1e-12);
+				assertEquals(0, affine.getMyz(), 1e-12);
+				assertEquals(1, affine.getMzz(), 1e-12);
+			}
+		});
+	}
+
+	@Test
+	void changesInRollAndPitchAloneNeverRotateTheCamera() throws Exception {
+		onFx(() -> {
+			try (Fixture f = new Fixture()) {
+				Affine affine = f.start(new TransformNR(20, 30, 40, yawPitchRoll(62, 15, -25)));
+				for (double pitch : new double[]{-89.999, -45, 0, 45, 89.999}) {
+					for (double roll : new double[]{-180, -95, 0, 110, 180}) {
+						f.tracking.update(f.base, new TransformNR(20, 30, 40, yawPitchRoll(62, pitch, roll)));
+						f.tracking.advance(0.5);
+						assertPose(new TransformNR(), affine);
+					}
+				}
+			}
+		});
+	}
+
+	@Test
+	void verticalForwardAxisRetainsHeadingUntilAzimuthIsDefinedAgain() throws Exception {
+		onFx(() -> {
+			for (double pitch : new double[]{-90, 90}) {
+				try (Fixture f = new Fixture()) {
+					Affine affine = f.start(new TransformNR(yawPitchRoll(42, 0, 0)));
+					for (double yaw : new double[]{-170, 0, 125}) {
+						for (double roll : new double[]{-180, -45, 0, 75, 180}) {
+							f.tracking.update(f.base, new TransformNR(yawPitchRoll(yaw, pitch, roll)));
+							f.tracking.advance(0.1);
+							assertPose(new TransformNR(), affine);
+						}
+					}
+					f.tracking.update(f.base, new TransformNR(yawPitchRoll(62, 0, 0)));
+					f.tracking.advance(HALF_RESPONSE_SECONDS);
+					assertPose(rotation(10, 0, 0, 1), affine);
+				}
+				try (Fixture f = new Fixture()) {
+					Affine affine = f.start(new TransformNR(10, 20, 30, yawPitchRoll(120, pitch, 55)));
+					f.tracking.advance(1);
+					assertPose(new TransformNR(), affine);
+				}
 			}
 		});
 	}
@@ -84,11 +130,13 @@ class PhysicsCameraTrackingTest {
 	@Test
 	void crossesAngleWrapAlongShortestArc() throws Exception {
 		onFx(() -> {
-			try (Fixture f = new Fixture()) {
-				Affine affine = f.start(rotation(179, 0, 0, 1));
-				f.tracking.update(f.base, rotation(-179, 0, 0, 1));
-				f.tracking.advance(HALF_RESPONSE_SECONDS);
-				assertPose(rotation(1, 0, 0, 1), affine);
+			for (double direction : new double[]{-1, 1}) {
+				try (Fixture f = new Fixture()) {
+					Affine affine = f.start(rotation(direction * 179, 0, 0, 1));
+					f.tracking.update(f.base, rotation(-direction * 179, 0, 0, 1));
+					f.tracking.advance(HALF_RESPONSE_SECONDS);
+					assertPose(rotation(direction, 0, 0, 1), affine);
+				}
 			}
 		});
 	}
@@ -96,12 +144,12 @@ class PhysicsCameraTrackingTest {
 	@Test
 	void handlesCoincidentTinyAndHalfTurnOrientations() throws Exception {
 		onFx(() -> {
-			for (double angle : new double[]{0, 0.000001, 0.01, 179.999, 180}) {
+			for (double angle : new double[]{-180, -179.999, -0.000001, 0, 0.000001, 0.01, 179.999, 180}) {
 				try (Fixture f = new Fixture()) {
 					Affine affine = f.start(new TransformNR());
-					f.tracking.update(f.base, rotation(angle, 1, 2, 3));
+					f.tracking.update(f.base, rotation(angle, 0, 0, 1));
 					f.tracking.advance(HALF_RESPONSE_SECONDS);
-					assertPose(rotation(angle / 2, 1, 2, 3), affine);
+					assertPose(rotation(angle / 2, 0, 0, 1), affine);
 				}
 			}
 		});
@@ -172,6 +220,11 @@ class PhysicsCameraTrackingTest {
 					assertThrows(IllegalArgumentException.class, () -> f.tracking.advance(seconds));
 			}
 		});
+	}
+
+	private static RotationNR yawPitchRoll(double yaw, double pitch, double roll) {
+		return new TransformNR(RotationNR.getRotationZ(yaw)).times(new TransformNR(RotationNR.getRotationY(pitch)))
+				.times(new TransformNR(RotationNR.getRotationX(roll))).getRotation();
 	}
 
 	private static TransformNR rotation(double degrees, double x, double y, double z) {
