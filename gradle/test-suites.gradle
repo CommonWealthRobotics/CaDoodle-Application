@@ -1,0 +1,70 @@
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.testing.Test
+import org.gradle.api.tasks.testing.junit.JUnitOptions
+import org.gradle.api.tasks.testing.junitplatform.JUnitPlatformOptions
+import org.gradle.process.JavaForkOptions
+
+apply from: rootProject.file('gradle/integration-tests.gradle')
+
+def processorText = rootProject.findProperty('testProcessors')?.toString() ?: '2'
+def testProcessors
+try {
+	testProcessors = Integer.parseInt(processorText)
+} catch (NumberFormatException failure) {
+	throw new GradleException('testProcessors must be a positive integer', failure)
+}
+if (testProcessors < 1)
+	throw new GradleException('testProcessors must be a positive integer')
+
+// Subproject scripts configure their frameworks and JavaFX/native JVM options first.
+gradle.projectsEvaluated {
+	def membership = rootProject.ext.integrationTestsByProject
+	membership.keySet().each { path ->
+		if (rootProject.findProject(path) == null)
+			throw new GradleException("Unknown integration-test project: ${path}")
+	}
+	rootProject.allprojects.each { candidate ->
+		if (!candidate.plugins.hasPlugin('java'))
+			return
+		Test unit = candidate.tasks.named('test', Test).get()
+		def patterns = membership.getOrDefault(candidate.path, [])
+		unit.maxParallelForks = 1
+		unit.jvmArgs "-XX:ActiveProcessorCount=${testProcessors}"
+		patterns.each { pattern -> unit.filter.excludeTestsMatching(pattern) }
+		if (patterns.isEmpty())
+			return
+
+		candidate.tasks.register('integrationTest', Test) { integration ->
+			group = 'verification'
+			description = 'Runs opt-in native physics, external CAD, network, and large-fixture tests.'
+			testClassesDirs = unit.testClassesDirs
+			classpath = unit.classpath
+			dependsOn candidate.tasks.named('testClasses')
+			shouldRunAfter unit
+			unit.copyTo((JavaForkOptions) integration)
+			javaLauncher.set(unit.javaLauncher)
+			modularity.inferModulePath.set(unit.modularity.inferModulePath)
+			maxParallelForks = 1
+			if (unit.options instanceof JUnitPlatformOptions) {
+				useJUnitPlatform()
+				options.copyFrom(unit.options)
+			} else if (unit.options instanceof JUnitOptions) {
+				useJUnit()
+				options.copyFrom(unit.options)
+			} else {
+				throw new GradleException("Unsupported test framework in ${candidate.path}")
+			}
+			patterns.each { pattern -> filter.includeTestsMatching(pattern) }
+			inputs.files(unit.inputs.files).withPropertyName('sharedTestInputs')
+					.withPathSensitivity(PathSensitivity.RELATIVE)
+			testLogging {
+				events = unit.testLogging.events
+				exceptionFormat = unit.testLogging.exceptionFormat
+				showStandardStreams = unit.testLogging.showStandardStreams
+				showExceptions = unit.testLogging.showExceptions
+				showCauses = unit.testLogging.showCauses
+				showStackTraces = unit.testLogging.showStackTraces
+			}
+		}
+	}
+}

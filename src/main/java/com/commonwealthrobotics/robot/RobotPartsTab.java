@@ -98,9 +98,10 @@ final class RobotPartsTab {
 		table.getColumns().add(column("unitPrice", row -> amount(row.unitPrice), true));
 		table.getColumns().add(column("lineTotal", row -> amount(row.lineTotal), true));
 		table.getItems().setAll(model.rows);
+		VBox.setVgrow(table, javafx.scene.layout.Priority.ALWAYS);
 		Label total = new Label(RobotText.text("robot.parts.total") + ": " + amount(model.grandTotal));
 		total.getStyleClass().add("robot-parts-total");
-		content.getChildren().setAll(table, total);
+		content.getChildren().setAll(table);
 		if (!model.grandTotal.isPresent()) {
 			Label subtotal = new Label(
 					RobotText.text("robot.parts.subtotal") + ": " + amount(Optional.of(model.knownSubtotal)));
@@ -108,6 +109,7 @@ final class RobotPartsTab {
 			explanation.setWrapText(true);
 			content.getChildren().addAll(subtotal, explanation);
 		}
+		content.getChildren().add(total);
 	}
 
 	private TableColumn<RobotBomViewModel.Row, String> column(String key,

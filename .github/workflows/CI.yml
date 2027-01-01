@@ -9,6 +9,12 @@ on:
   pull_request:
     branches:
       - '**'
+  workflow_dispatch:
+    inputs:
+      integration_tests:
+        description: Run integration tests
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,6 +65,9 @@ jobs:
           bash build.sh
       - name: Run unit tests
         run: xvfb-run -a -s '-screen 0 1024x768x24' ./gradlew spotlessCheck test -x spotlessApply
+      - name: Run integration tests
+        if: github.event_name == 'workflow_dispatch' && inputs.integration_tests
+        run: xvfb-run -a -s '-screen 0 1024x768x24' ./gradlew integrationTest -x spotlessApply
       - name: Copy release jar
         if: github.event_name == 'push' && github.ref_type == 'tag'
         run: cp build/libs/CaDoodle-Application.jar .

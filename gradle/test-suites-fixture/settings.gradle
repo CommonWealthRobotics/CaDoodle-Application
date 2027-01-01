@@ -1,0 +1,2 @@
+rootProject.name = 'test-suites-fixture'
+include 'legacy', 'unitOnly'

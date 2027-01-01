@@ -320,6 +320,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	private final LimbBoundsLifecycle limbBounds = new LimbBoundsLifecycle();
 	private final EditingControlsVisibility editingControlsVisibility = new EditingControlsVisibility();
 	private volatile boolean physicsActive;
+	// Reject work from before physics starts, including completions arriving after stop
+	private volatile long edgeBuildGeneration;
+	private volatile boolean featureEdgeRefreshPending;
+	private volatile boolean edgeWidthRefreshPending;
 	private final PhysicsObjectVisibility physicsObjectVisibility = new PhysicsObjectVisibility();
 	private volatile boolean physicsDisplayRefreshPending;
 	private volatile boolean physicsHaloRefreshPending;
@@ -1094,8 +1098,10 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	// Snapshot highlighting before queuing; do not read the selected set during builds
 	private javafx.scene.Group buildFeatureEdgeGroup(CSG csg, List<FeatureEdgeExtractor.Edge> visibleEdges,
-			boolean highlighted) {
+			boolean highlighted, long generation) {
 		javafx.scene.Group group = new javafx.scene.Group();
+		if (!canBuildEdges(generation))
+			return group;
 		group.setMouseTransparent(true);
 		group.setDepthTest(DepthTest.ENABLE);
 
@@ -1139,6 +1145,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			int count = 0;
 
 			for (FeatureEdgeExtractor.Edge edge : visibleEdges) {
+				if (!canBuildEdges(generation))
+					return group;
 				cx += edge.a.x + edge.b.x;
 				cy += edge.a.y + edge.b.y;
 				cz += edge.a.z + edge.b.z;
@@ -1157,6 +1165,8 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 		List<Integer> faces = new ArrayList<>();
 
 		for (FeatureEdgeExtractor.Edge edge : visibleEdges) {
+			if (!canBuildEdges(generation))
+				return group;
 			double radius = worldRadius;
 
 			if (screenWidth) {
@@ -1274,12 +1284,22 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 			styleEdgesForStateChange(entry.getValue(), entry.getKey());
 	}
 
+	private boolean canBuildEdges(long generation) {
+		return !isPhysicsActive() && edgeBuildGeneration == generation;
+	}
+
 	private void requestFeatureEdgeRebuild() {
+		featureEdgeRefreshPending = true;
+		long generation = edgeBuildGeneration;
+		if (!canBuildEdges(generation))
+			return;
 		if (!ap.get().isInitialized())
 			return;
 		if (!SceneStyleConfig.getBoolean("edges.enabled", true))
 			return;
 		BowlerStudio.runLater(() -> {
+			if (!canBuildEdges(generation))
+				return;
 			double delayMs = SceneStyleConfig.getDouble("edges.sceneSettleDelayMs", 500.0);
 
 			if (edgeRebuildTimer == null) {
@@ -1297,12 +1317,20 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	 * hairline widths. Both are re-derived once the camera stops, not per frame.
 	 */
 	private void requestCameraSettleUpdate() {
+		edgeWidthRefreshPending = true;
+		long generation = edgeBuildGeneration;
+		if (!canBuildEdges(generation))
+			return;
 		BowlerStudio.runLater(() -> {
+			if (!canBuildEdges(generation))
+				return;
 			double delayMs = SceneStyleConfig.getDouble("edges.cameraSettleDelayMs", 120.0);
 
 			if (cameraSettleTimer == null) {
 				cameraSettleTimer = new PauseTransition();
 				cameraSettleTimer.setOnFinished(event -> {
+					if (isPhysicsActive())
+						return;
 					if (engine.isMoving((long) delayMs)) {
 						requestCameraSettleUpdate();
 					} else {
@@ -1321,66 +1349,64 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void rebuildFeatureEdges() {
+		featureEdgeRefreshPending = true;
+		long generation = edgeBuildGeneration;
+		if (!canBuildEdges(generation))
+			return;
 		if (!SceneStyleConfig.getBoolean("edges.enabled", true)) {
-			for (MeshHolder holder : getMeshes().values()) {
-				if (holder.edges != null)
-					holder.edges.getChildren().clear();
-			}
+			clearFeatureEdges();
 			return;
 		}
 		if (!ap.get().isInitialized())
 			return;
 		List<Map.Entry<CSG, MeshHolder>> current = new ArrayList<>(getMeshes().entrySet());
-
 		submit(() -> {
 			for (Map.Entry<CSG, MeshHolder> entry : current) {
+				if (!canBuildEdges(generation))
+					return;
 				CSG csg = entry.getKey();
 				MeshHolder holder = entry.getValue();
-
 				if (holder.edges == null)
 					continue;
-
-				entry.getValue().visibleEdges = FeatureEdgeExtractor.extract(csg,
+				List<FeatureEdgeExtractor.Edge> visibleEdges = FeatureEdgeExtractor.extract(csg,
 						SceneStyleConfig.getDouble("edges.angleDegrees", 35.0),
 						SceneStyleConfig.getDouble("edges.topologyPrecision", 0.00001),
 						SceneStyleConfig.getDouble("edges.stitchTolerance", 0.002));
-			}
-			BowlerStudio.runLater(() -> {
-				for (Map.Entry<CSG, MeshHolder> entry : current) {
-					CSG csg = entry.getKey();
-					MeshHolder holder = entry.getValue();
-
-					if (holder.edges == null)
-						continue;
-					javafx.scene.Group rebuilt = buildFeatureEdgeGroup(csg, entry.getValue().visibleEdges,
-							holder.edgeHighlighted);
+				if (!canBuildEdges(generation))
+					return;
+				BowlerStudio.runLater(() -> {
+					if (!canBuildEdges(generation) || getMeshes().get(csg) != holder)
+						return;
+					javafx.scene.Group rebuilt = buildFeatureEdgeGroup(csg, visibleEdges, holder.edgeHighlighted,
+							generation);
+					if (!canBuildEdges(generation))
+						return;
+					holder.visibleEdges = visibleEdges;
 					holder.edges.getChildren().setAll(rebuilt.getChildren());
 					applyEdgeColorNow(holder, csg);
-				}
+				});
+			}
+			BowlerStudio.runLater(() -> {
+				if (canBuildEdges(generation))
+					featureEdgeRefreshPending = false;
 			});
-
 		});
-
 	}
 
 	private void requestEdgeWidthRebuild(CSG csg, MeshHolder holder) {
-		if (!SceneStyleConfig.getBoolean("edges.enabled", true))
+		edgeWidthRefreshPending = true;
+		long generation = edgeBuildGeneration;
+		if (!canBuildEdges(generation) || !SceneStyleConfig.getBoolean("edges.enabled", true))
 			return;
-
 		submit(() -> {
-			if (holder.edges == null)
+			if (!canBuildEdges(generation) || holder.edges == null)
 				return;
-
 			List<FeatureEdgeExtractor.Edge> visibleEdges = holder.visibleEdges;
-
 			if (visibleEdges == null)
 				return;
-
-			javafx.scene.Group rebuilt = buildFeatureEdgeGroup(csg, visibleEdges, holder.edgeHighlighted);
+			javafx.scene.Group rebuilt = buildFeatureEdgeGroup(csg, visibleEdges, holder.edgeHighlighted, generation);
 			BowlerStudio.runLater(() -> {
-				if (getMeshes().get(csg) != holder)
-					return;
-				if (holder.edges == null)
+				if (!canBuildEdges(generation) || getMeshes().get(csg) != holder || holder.edges == null)
 					return;
 				holder.edges.getChildren().setAll(rebuilt.getChildren());
 				applyEdgeColorNow(holder, csg);
@@ -1389,42 +1415,37 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 	}
 
 	private void refreshFeatureEdgeWidths() {
-		if (!SceneStyleConfig.getBoolean("edges.enabled", true))
+		edgeWidthRefreshPending = true;
+		long generation = edgeBuildGeneration;
+		if (!canBuildEdges(generation) || !SceneStyleConfig.getBoolean("edges.enabled", true))
 			return;
-
+		List<Map.Entry<CSG, MeshHolder>> current = new ArrayList<>(getMeshes().entrySet());
 		submit(() -> {
-			List<Map.Entry<CSG, MeshHolder>> current = new ArrayList<>(getMeshes().entrySet());
-			List<Runnable> onUI = new ArrayList<Runnable>();
+			List<Runnable> updates = new ArrayList<>();
 			for (Map.Entry<CSG, MeshHolder> entry : current) {
+				if (!canBuildEdges(generation))
+					return;
+				CSG csg = entry.getKey();
 				MeshHolder holder = entry.getValue();
-
-				if (holder.edges == null)
+				if (holder.edges == null || holder.visibleEdges == null)
 					continue;
-
-				List<FeatureEdgeExtractor.Edge> visibleEdges = entry.getValue().visibleEdges;
-
-				if (visibleEdges == null)
-					continue;
-
-				javafx.scene.Group rebuilt = buildFeatureEdgeGroup(entry.getKey(), visibleEdges,
-						holder.edgeHighlighted);
-				onUI.add(() -> {
+				javafx.scene.Group rebuilt = buildFeatureEdgeGroup(csg, holder.visibleEdges, holder.edgeHighlighted,
+						generation);
+				updates.add(() -> {
+					if (!canBuildEdges(generation) || getMeshes().get(csg) != holder || holder.edges == null)
+						return;
 					holder.edges.getChildren().setAll(rebuilt.getChildren());
-					applyEdgeColorNow(holder, entry.getKey());
+					applyEdgeColorNow(holder, csg);
 				});
 			}
-
-			for (Runnable r : onUI) {
-				Platform.runLater(() -> {
-					try {
-						r.run();
-					} catch (Throwable t) {
-						Log.error(t);
-					}
-				});
-			}
-			onUI.clear();
-
+			BowlerStudio.runLater(() -> {
+				if (!canBuildEdges(generation))
+					return;
+				for (Runnable update : updates)
+					update.run();
+				if (canBuildEdges(generation))
+					edgeWidthRefreshPending = false;
+			});
 		});
 	}
 
@@ -4035,8 +4056,28 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	/** Publish input gating immediately; change scene-graph visibility on FX. */
 	public void setPhysicsActive(boolean active) {
+		boolean starting = active && !physicsActive;
 		physicsActive = active;
+		if (starting)
+			edgeBuildGeneration++;
 		Runnable refresh = () -> {
+			if (physicsActive) {
+				if (edgeRebuildTimer != null)
+					edgeRebuildTimer.stop();
+				if (cameraSettleTimer != null)
+					cameraSettleTimer.stop();
+			} else if (featureEdgeRefreshPending || edgeWidthRefreshPending) {
+				boolean rebuild = featureEdgeRefreshPending;
+				featureEdgeRefreshPending = false;
+				edgeWidthRefreshPending = false;
+				if (!SceneStyleConfig.getBoolean("edges.enabled", true))
+					clearFeatureEdges();
+				else if (rebuild)
+					requestFeatureEdgeRebuild();
+				else
+					requestCameraSettleUpdate();
+			}
+
 			if (physicsActive)
 				physicsObjectVisibility.hide(getMeshes());
 			if (!physicsActive && physicsHaloRefreshPending) {
@@ -4816,7 +4857,13 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	// Settings numeric edit: rebuild highlighted prisms at the new width
 	public void refreshEdgeWidths() {
+		edgeWidthRefreshPending = true;
+		long generation = edgeBuildGeneration;
+		if (!canBuildEdges(generation))
+			return;
 		BowlerStudio.runLater(() -> {
+			if (!canBuildEdges(generation))
+				return;
 			for (Map.Entry<CSG, MeshHolder> entry : getMeshes().entrySet()) {
 				CSG csg = entry.getKey();
 				MeshHolder holder = entry.getValue();
@@ -4833,7 +4880,14 @@ public class SelectionSession implements ICaDoodleStateUpdate {
 
 	// Settings screen hook: detach every edge prism from the scene
 	public void clearFeatureEdges() {
+		featureEdgeRefreshPending = true;
+		long generation = edgeBuildGeneration;
+		if (!canBuildEdges(generation))
+			return;
 		BowlerStudio.runLater(() -> {
+			if (!canBuildEdges(generation))
+				return;
+			featureEdgeRefreshPending = false;
 			for (MeshHolder holder : getMeshes().values())
 				if (holder.edges != null)
 					holder.edges.getChildren().clear();

@@ -6,8 +6,11 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -22,6 +25,7 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
@@ -45,9 +49,9 @@ final class RobotFirmwareTab {
 	private final TreeView<String> tree = new TreeView<>();
 	private final Label status = new Label();
 	private final Button browse = new Button(RobotText.text("robot.firmware.folder"));
-	private final Button edit = new Button(RobotText.text("robot.firmware.thonny"));
+	private final FlowPane actions = new FlowPane(8, 8);
 	private Optional<File> folder = Optional.empty();
-	private long revision;
+	private volatile long revision;
 
 	RobotFirmwareTab(Tab tab, VBox content, Consumer<Runnable> worker) {
 		this(tab, content, worker, BowlerStudio::runLater, RobotFirmwareLauncher::browse, RobotFirmwareLauncher::thonny,
@@ -70,12 +74,11 @@ final class RobotFirmwareTab {
 		tab.setText(RobotText.text("robot.firmware.tab"));
 		tab.setGraphic(icon("robot-firmware-icon"));
 		browse.setGraphic(icon("robot-firmware-folder-icon"));
-		edit.setGraphic(icon("robot-firmware-thonny-icon"));
-		browse.setOnAction(event -> open(browser, browse, "robot.firmware.failed"));
-		edit.setOnAction(event -> open(thonny, edit, "robot.firmware.thonnyMissing"));
+		browse.setOnAction(event -> folder
+				.ifPresent(selected -> open(selected, revision, browser, browse, "robot.firmware.failed")));
 		status.setWrapText(true);
 		tree.setAccessibleText(RobotText.text("robot.firmware.tab"));
-		FlowPane actions = new FlowPane(8, 8, browse, edit);
+		actions.getChildren().add(browse);
 		content.getStyleClass().add("robot-firmware-content");
 		content.getChildren().setAll(actions, status, tree);
 		VBox.setVgrow(tree, Priority.ALWAYS);
@@ -91,22 +94,27 @@ final class RobotFirmwareTab {
 	}
 
 	void refresh(FolderResolver resolver) {
+		refresh(resolver, Collections.emptyMap());
+	}
+
+	void refresh(FolderResolver resolver, Map<String, String> deviceLabels) {
+		Map<String, String> labels = new HashMap<>(deviceLabels);
 		clear();
 		long requested = revision;
 		status.setText(RobotText.text("robot.firmware.loading"));
 		worker.accept(() -> {
 			try {
 				Optional<File> resolved = resolver.resolve();
-				Optional<Entry> snapshot = resolved.isPresent()
-						? Optional.of(read(resolved.get().toPath()))
+				Optional<FolderSnapshot> snapshot = resolved.isPresent()
+						? Optional.of(FolderSnapshot.read(resolved.get().toPath()))
 						: Optional.empty();
 				ui.accept(() -> {
 					if (revision != requested)
 						return;
 					folder = resolved;
-					tree.setRoot(snapshot.map(RobotFirmwareTab::item).orElse(null));
+					tree.setRoot(snapshot.map(value -> item(value.root)).orElse(null));
 					browse.setDisable(!resolved.isPresent());
-					edit.setDisable(!resolved.isPresent());
+					snapshot.ifPresent(value -> renderDevices(value.devices, labels, requested));
 					status.setText(resolved.isPresent()
 							? resolved.get().getAbsolutePath()
 							: RobotText.text("robot.firmware.unavailable"));
@@ -122,18 +130,31 @@ final class RobotFirmwareTab {
 		folder = Optional.empty();
 		tree.setRoot(null);
 		browse.setDisable(true);
-		edit.setDisable(true);
+		for (javafx.scene.Node action : actions.getChildren())
+			action.setDisable(true);
+		actions.getChildren().setAll(browse);
 		status.setText(RobotText.text("robot.firmware.unavailable"));
 	}
 
-	private void open(FolderOpener opener, Button button, String failureKey) {
-		if (!folder.isPresent())
+	private void renderDevices(List<File> devices, Map<String, String> labels, long requested) {
+		for (File device : devices) {
+			Button edit = new Button(labels.getOrDefault(device.getName(),
+					RobotText.text("robot.firmware.thonny") + ": " + device.getName()));
+			edit.setGraphic(icon("robot-firmware-thonny-icon"));
+			edit.setTooltip(new Tooltip(RobotText.text("robot.firmware.thonny") + ": " + device.getAbsolutePath()));
+			edit.setOnAction(event -> open(device, requested, thonny, edit, "robot.firmware.thonnyMissing"));
+			actions.getChildren().add(edit);
+		}
+	}
+
+	private void open(File selected, long requested, FolderOpener opener, Button button, String failureKey) {
+		if (revision != requested)
 			return;
-		File selected = folder.get();
-		long requested = revision;
 		button.setDisable(true);
 		worker.accept(() -> {
 			try {
+				if (revision != requested)
+					return;
 				opener.open(selected);
 			} catch (Exception failure) {
 				failed(requested, failureKey, failure);
@@ -176,6 +197,28 @@ final class RobotFirmwareTab {
 				children.add(readEntry(child));
 		}
 		return new Entry(path.getFileName() == null ? path.toString() : path.getFileName().toString(), children);
+	}
+
+	static final class FolderSnapshot {
+		final Entry root;
+		final List<File> devices;
+
+		private FolderSnapshot(Entry root, List<File> devices) {
+			this.root = root;
+			this.devices = devices;
+		}
+
+		static FolderSnapshot read(Path folder) throws IOException {
+			Entry root = RobotFirmwareTab.read(folder);
+			List<File> devices = new ArrayList<>();
+			for (Entry child : root.children) {
+				Path device = folder.resolve(child.name);
+				if (Files.isDirectory(device, LinkOption.NOFOLLOW_LINKS)
+						&& Files.isRegularFile(device.resolve("main.py"), LinkOption.NOFOLLOW_LINKS))
+					devices.add(device.toFile());
+			}
+			return new FolderSnapshot(root, devices);
+		}
 	}
 
 	static final class Entry {

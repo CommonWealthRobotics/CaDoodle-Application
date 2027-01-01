@@ -17,11 +17,12 @@ import com.neuronrobotics.sdk.addons.kinematics.math.RotationNR;
 import com.neuronrobotics.sdk.addons.kinematics.math.TransformNR;
 
 import javafx.application.Platform;
+import javafx.geometry.Point3D;
 import javafx.scene.transform.Affine;
 import javafx.scene.transform.Transform;
 
 class PhysicsCameraTrackingTest {
-	private static final double HALF_RESPONSE_SECONDS = Math.log(2) / 8;
+	private static final double HALF_HEADING_RESPONSE_SECONDS = Math.log(2) / 8;
 
 	@BeforeAll
 	static void startFx() {
@@ -46,23 +47,78 @@ class PhysicsCameraTrackingTest {
 				f.tracking.update(f.base, target);
 				target.setX(-900);
 				target.setRotation(new RotationNR());
-				f.tracking.advance(HALF_RESPONSE_SECONDS);
-				assertPose(new TransformNR(10, 20, -10), affine);
+				f.tracking.advance(10);
+				assertPose(new TransformNR(20, 40, -20), affine);
 			}
 		});
 	}
 
 	@Test
-	void smoothsTranslationExponentiallyRatherThanJumping() throws Exception {
+	void translationStartsGentlyAndConvergesWithoutRinging() throws Exception {
 		onFx(() -> {
 			try (Fixture f = new Fixture()) {
 				Affine affine = f.start(new TransformNR());
 				f.tracking.update(f.base, new TransformNR(100, -40, 20));
 				assertPose(new TransformNR(), affine);
-				f.tracking.advance(HALF_RESPONSE_SECONDS);
-				assertPose(new TransformNR(50, -20, 10), affine);
-				f.tracking.advance(HALF_RESPONSE_SECONDS);
-				assertPose(new TransformNR(75, -30, 15), affine);
+				f.tracking.advance(0.0001);
+				assertTrue(affine.getTx() > 0 && affine.getTx() < 0.001);
+				double previousX = affine.getTx();
+				for (int frame = 0; frame < 120; frame++) {
+					f.tracking.advance(1.0 / 60);
+					assertTrue(affine.getTx() >= previousX && affine.getTx() <= 100);
+					assertEquals(-0.4 * affine.getTx(), affine.getTy(), 1e-8);
+					assertTrue(affine.getTz() >= 0 && affine.getTz() <= 20);
+					previousX = affine.getTx();
+				}
+				f.tracking.advance(10);
+				assertPose(new TransformNR(100, -40, 20), affine);
+			}
+		});
+	}
+
+	@Test
+	void filtersGaitWobbleFromThirtyHertzPhysicsSamples() throws Exception {
+		onFx(() -> {
+			try (Fixture f = new Fixture()) {
+				Affine affine = f.start(new TransformNR());
+				double horizontalEnergy = 0;
+				double verticalEnergy = 0;
+				int samples = 0;
+				for (int frame = 0; frame < 8 * 120; frame++) {
+					if (frame % 4 == 0) {
+						double wobble = 10 * Math.sin(2 * Math.PI * 3 * frame / 120.0);
+						f.tracking.update(f.base, new TransformNR(wobble, 0, wobble));
+					}
+					f.tracking.advance(1.0 / 120);
+					if (frame >= 3 * 120) {
+						horizontalEnergy += affine.getTx() * affine.getTx();
+						verticalEnergy += affine.getTz() * affine.getTz();
+						samples++;
+					}
+				}
+				assertTrue(Math.sqrt(horizontalEnergy / samples) < 1);
+				assertTrue(Math.sqrt(verticalEnergy / samples) < 0.5);
+				assertTrue(verticalEnergy < horizontalEnergy);
+			}
+		});
+	}
+
+	@Test
+	void headingChangesDoNotWobbleTheSmoothedCenterAtANonOriginAnchor() throws Exception {
+		onFx(() -> {
+			try (Fixture turning = new Fixture(); Fixture straight = new Fixture()) {
+				TransformNR initial = new TransformNR(300, -150, 20, yawPitchRoll(30, 12, -20));
+				Affine a = turning.start(initial);
+				Affine b = straight.start(initial);
+				Point3D anchor = new Point3D(300, -150, 20);
+				for (int frame = 0; frame < 120; frame++) {
+					turning.tracking.update(turning.base,
+							new TransformNR(350, -100, 30, yawPitchRoll(30 + frame, 0, 0)));
+					straight.tracking.update(straight.base, new TransformNR(350, -100, 30, yawPitchRoll(30, 0, 0)));
+					turning.tracking.advance(1.0 / 60);
+					straight.tracking.advance(1.0 / 60);
+					assertEquals(0, a.transform(anchor).distance(b.transform(anchor)), 1e-8);
+				}
 			}
 		});
 	}
@@ -73,10 +129,10 @@ class PhysicsCameraTrackingTest {
 			try (Fixture f = new Fixture()) {
 				TransformNR initial = new TransformNR(30, -10, 20, yawPitchRoll(25, -33, 17));
 				Affine affine = f.start(initial);
-				f.tracking.update(f.base, new TransformNR(70, 50, 40, yawPitchRoll(145, 42, -70)));
-				f.tracking.advance(HALF_RESPONSE_SECONDS);
+				f.tracking.update(f.base, new TransformNR(30, -10, 20, yawPitchRoll(145, 42, -70)));
+				f.tracking.advance(HALF_HEADING_RESPONSE_SECONDS);
 				TransformNR anchor = new TransformNR(30, -10, 20, RotationNR.getRotationZ(25));
-				TransformNR halfway = new TransformNR(50, 20, 30, RotationNR.getRotationZ(85));
+				TransformNR halfway = new TransformNR(30, -10, 20, RotationNR.getRotationZ(85));
 				assertPose(halfway.times(anchor.inverse()), affine);
 				assertEquals(0, affine.getMxz(), 1e-12);
 				assertEquals(0, affine.getMyz(), 1e-12);
@@ -115,7 +171,7 @@ class PhysicsCameraTrackingTest {
 						}
 					}
 					f.tracking.update(f.base, new TransformNR(yawPitchRoll(62, 0, 0)));
-					f.tracking.advance(HALF_RESPONSE_SECONDS);
+					f.tracking.advance(HALF_HEADING_RESPONSE_SECONDS);
 					assertPose(rotation(10, 0, 0, 1), affine);
 				}
 				try (Fixture f = new Fixture()) {
@@ -134,7 +190,7 @@ class PhysicsCameraTrackingTest {
 				try (Fixture f = new Fixture()) {
 					Affine affine = f.start(rotation(direction * 179, 0, 0, 1));
 					f.tracking.update(f.base, rotation(-direction * 179, 0, 0, 1));
-					f.tracking.advance(HALF_RESPONSE_SECONDS);
+					f.tracking.advance(HALF_HEADING_RESPONSE_SECONDS);
 					assertPose(rotation(direction, 0, 0, 1), affine);
 				}
 			}
@@ -148,7 +204,7 @@ class PhysicsCameraTrackingTest {
 				try (Fixture f = new Fixture()) {
 					Affine affine = f.start(new TransformNR());
 					f.tracking.update(f.base, rotation(angle, 0, 0, 1));
-					f.tracking.advance(HALF_RESPONSE_SECONDS);
+					f.tracking.advance(HALF_HEADING_RESPONSE_SECONDS);
 					assertPose(rotation(angle / 2, 0, 0, 1), affine);
 				}
 			}
@@ -186,21 +242,29 @@ class PhysicsCameraTrackingTest {
 				f.tracking.advance(1);
 				assertPose(new TransformNR(), old);
 				f.tracking.update(f.base, new TransformNR(100, 0, 0));
-				f.tracking.advance(HALF_RESPONSE_SECONDS);
+				f.tracking.advance(HALF_HEADING_RESPONSE_SECONDS);
+				TransformNR paused = TransformFactory.affineToNr(old);
 				f.tracking.stop();
 				f.tracking.stop();
 				verify(f.engine, times(1)).clearCameraTrackingTransform();
 				f.tracking.update(f.base, new TransformNR(900, 0, 0));
 				f.tracking.advance(1);
-				assertPose(new TransformNR(50, 0, 0), old);
+				assertPose(paused, old);
 				Affine restarted = f.start(new TransformNR(35, 0, 0));
 				assertNotSame(old, restarted);
 				assertPose(new TransformNR(), restarted);
 				f.tracking.advance(1);
 				assertPose(new TransformNR(), restarted);
 				f.tracking.update(f.base, new TransformNR(55, 0, 0));
-				f.tracking.advance(HALF_RESPONSE_SECONDS);
-				assertPose(new TransformNR(10, 0, 0), restarted);
+				f.tracking.advance(0.1);
+				try (Fixture fresh = new Fixture()) {
+					Affine expected = fresh.start(new TransformNR(35, 0, 0));
+					fresh.tracking.update(fresh.base, new TransformNR(55, 0, 0));
+					fresh.tracking.advance(0.1);
+					assertPose(TransformFactory.affineToNr(expected), restarted);
+				}
+				f.tracking.advance(10);
+				assertPose(new TransformNR(20, 0, 0), restarted);
 				Affine replacement = f.start(rotation(33, 1, 0, 0));
 				assertPose(new TransformNR(), replacement);
 				verify(f.engine, times(2)).clearCameraTrackingTransform();

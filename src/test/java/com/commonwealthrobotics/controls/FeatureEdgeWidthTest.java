@@ -91,9 +91,9 @@ class FeatureEdgeWidthTest {
 
 	private static MeshView build(SelectionSession session, CSG part, List<Edge> edges) throws Exception {
 		Method method = SelectionSession.class.getDeclaredMethod("buildFeatureEdgeGroup", CSG.class, List.class,
-				boolean.class);
+				boolean.class, long.class);
 		method.setAccessible(true);
-		Group group = (Group) method.invoke(session, part, edges, false);
+		Group group = (Group) method.invoke(session, part, edges, false, 0L);
 		return (MeshView) group.getChildren().get(0);
 	}
 }

@@ -115,12 +115,19 @@ class RobotFeaturesComparisonTest {
 			assertSame(content, scroll.getContent());
 			List<Tab> declaredTabs = new ArrayList<>(tabs.getTabs());
 			RobotLab lab = createRobotLab(loader);
-			assertEquals(declaredTabs, tabs.getTabs(), "Controller must not append a duplicate Scripts tab");
+			assertEquals(declaredTabs, tabs.getTabs().subList(0, declaredTabs.size()));
+			assertEquals(declaredTabs.size() + 2, tabs.getTabs().size());
+			List<Tab> initializedTabs = new ArrayList<>(tabs.getTabs());
+			for (Tab added : initializedTabs.subList(declaredTabs.size(), initializedTabs.size())) {
+				assertFalse(added.isClosable());
+				assertTrue(added.getContent() instanceof ScrollPane);
+				assertNotNull(added.getGraphic());
+			}
 			assertSame(scroll, scripts.getContent());
 			assertSame(content, scroll.getContent());
 			assertFalse(content.getChildren().isEmpty(), "Controller must render into the declared content");
 			refreshPanels(lab);
-			assertEquals(declaredTabs, tabs.getTabs());
+			assertEquals(initializedTabs, tabs.getTabs(), "Refreshing must preserve all tabs without duplicates");
 			assertSame(scroll, scripts.getContent());
 			assertSame(content, scroll.getContent());
 			return null;

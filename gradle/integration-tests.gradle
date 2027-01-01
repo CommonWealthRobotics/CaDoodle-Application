@@ -1,0 +1,55 @@
+// Explicit suite membership; keep inexpensive methods in mixed classes in the unit suite.
+ext.integrationTestsByProject = [
+	':': [
+		'com.neuronrobotics.bowlerstudio.physics.CaDoodlePhysicsNativeTest'
+	],
+	':BowlerStudio:libraries:bowler-script-kernel': [
+		'com.neuronrobotics.bowlerstudio.physics.MotorHoldingStabilityTest',
+		'com.neuronrobotics.bowlerstudio.physics.MuJoCoPhysicsManagerTimingTest',
+		'com.neuronrobotics.bowlerstudio.physics.MuJoCoMassPropertiesTest.nativeModelUsesExplicitMassAndCentroidInsteadOfConvexHullProperties',
+		'com.neuronrobotics.bowlerstudio.physics.MuJoCoMassPropertiesTest.sceneIdentityCopyKeepsVitaminMassThroughNativeCompilation',
+		'com.neuronrobotics.bowlerstudio.physics.MuJoCoMeshPathTest.hierarchicalNamesWithIdenticalLeavesLoadAsDistinctNativeMeshes',
+		'com.neuronrobotics.bowlerstudio.physics.MuJoCoMeshPathTest.temporaryModelsUseResolvableFilesWithoutTreatingNamesAsPaths',
+		'junit.bowler.AdversarialNametagStepExportTest',
+		'junit.bowler.ArduinoLoaderTest',
+		'junit.bowler.BlenderLoadingTest',
+		'junit.bowler.Build123dTest',
+		'junit.bowler.CaDoodleWorkflowTest',
+		'junit.bowler.CharmingTrollBRepCoverageTest',
+		'junit.bowler.CharmingTrollStepRoundTripTest',
+		'junit.bowler.ConvertToFileTest',
+		'junit.bowler.ConvertToOpenSCADTest',
+		'junit.bowler.EclipseExternalEditorTest',
+		'junit.bowler.FreeCADLoaderTest',
+		'junit.bowler.Freecad3MFLoadingTest',
+		'junit.bowler.FreecadStepRoundTripIntegrationTest',
+		'junit.bowler.InksacpeCLI',
+		'junit.bowler.MeshLabTest',
+		'junit.bowler.MobileBaseBuilderTest',
+		'junit.bowler.MuJoCoBowlerIntegrationTest',
+		'junit.bowler.MuJoCoTest',
+		'junit.bowler.OpenSCADTest',
+		'junit.bowler.PyTorchResNetTest.testYolo',
+		'junit.bowler.RobotStackUndoTest',
+		'junit.bowler.StepFileTest.readsEveryFileInTheCorpusWithoutFailing',
+		'junit.bowler.StepFileTest.exportsAPartWithThinFacetsAsOneSolid',
+		'junit.bowler.StepFileTest.exportsAPartWithThinFacetsWithoutLosingArea',
+		'junit.bowler.StepFileTest.readsAPartWithThinFacets',
+		'junit.bowler.SubmoduleManagerTest.testCaDoodleRecursiveSubmodules',
+		'junit.bowler.TestCheckout',
+		'junit.bowler.TTSTest',
+		'junit.bowler.VoiceTest'
+	],
+	':BowlerStudio:libraries:bowler-script-kernel:JCSG': [
+		'eu.mihosoft.vrl.v3d.ParallelComputeTest',
+		'eu.mihosoft.vrl.v3d.ServerClientTest',
+		'eu.mihosoft.vrl.v3d.StlExportTest',
+		'eu.mihosoft.vrl.v3d.loft.LoftContourRefinementTest.boundedContourSamplingReducesActualDiagonalCreases',
+		'eu.mihosoft.vrl.v3d.loft.LoftSmoothRuledTest.concaveComparisonsPreserveBoundariesWithoutCollapsedArcs',
+		'eu.mihosoft.vrl.v3d.loft.LoftNearestBoundaryTest.concaveComparisonsAndLargeBoundaryQueries',
+		'com.neuronrobotics.manifold3d.CSGManifold3dBindingsTest.threeMFRoundTripPreservesEachObject',
+		'com.neuronrobotics.manifold3d.CSGManifold3dBindingsTest.threeMFRoundTripKeepsGeometry',
+		'com.neuronrobotics.manifold3d.CSGManifold3dBindingsTest.stlRoundTripKeepsVolumeWithinFloatPrecision',
+		'eu.mihosoft.vrl.v3d.loft.LoftTestArtifactsTest.nativeExportRoundTripsWithoutChangingTheTestedMeshOrSource'
+	]
+]

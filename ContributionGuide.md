@@ -74,8 +74,53 @@ For a Linux environment without a display, use Xvfb for the JavaFX tests:
 ./format.sh && xvfb-run -a -s '-screen 0 1024x768x24' ./gradlew test
 ```
 
+### Test suites
+
+From the application repository root, `test` runs the regular unit and UI regression
+tests. Real MuJoCo simulations, external CAD applications, network-backed fixtures,
+hardware-dependent checks, and large export fixtures are selected separately by
+`integrationTest`:
+
+```sh
+# Opt in to the expensive integration suite
+./format.sh && ./gradlew integrationTest
+
+# Run one native physics integration test
+./format.sh && ./gradlew :integrationTest --tests '*CaDoodlePhysicsNativeTest'
+
+# Run both suites
+./format.sh && ./gradlew test integrationTest
+```
+
+The two suites reuse the existing test sources, JVM options, and classpaths, and
+write separate reports under each project's `build/reports/tests/` directory.
+Existing disabled tests remain disabled. `check` runs the unit suite; integration
+tests require an explicit request.
+
+Each test task runs at most one fork at a time and advertises two processors to
+Java thread pools. Use `-PtestProcessors=4` to change that processor count. Native
+libraries and CAD subprocesses can still use more CPUs.
+`--max-workers=2` can also limit concurrent Gradle work.
+
+Suite membership is explicit in `gradle/integration-tests.gradle`. Add expensive
+tests there by fully qualified class name, or by `Class.method` for mixed classes.
+Keep mocked physics lifecycle tests, camera math, and small geometry regressions in
+the regular suite. The routing applies to builds launched from this repository
+root; standalone dependency builds retain their own configuration.
+
+When changing the routing configuration, also run its isolated configuration checks:
+
+```sh
+./format.sh && ./gradlew -p gradle/test-suites-fixture verifyRouting --max-workers=1
+```
+
+These checks exercise JUnit 4/Jupiter selection, JVM-option inheritance, and task
+dependencies without launching physics or CAD tools.
+
 CI checks formatting instead of fixing it. CI uses `spotlessCheck` and excludes
 `spotlessApply` from builds and tests with `-x spotlessApply`.
+The workflow's manual **Run integration tests** option enables the expensive suite
+on a CI runner.
 
 ## 6) Finalizing the feature and merging
 

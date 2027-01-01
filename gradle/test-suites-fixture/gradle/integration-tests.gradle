@@ -1,0 +1,4 @@
+ext.integrationTestsByProject = [
+	':': ['fixture.NativeTest', 'fixture.MixedTest.nativeCase'],
+	':legacy': ['fixture.LegacyNativeTest']
+]

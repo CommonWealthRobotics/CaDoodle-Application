@@ -65,7 +65,7 @@ class RobotFirmwareTabTest {
 
 	@Test
 	void resolverAndLaunchersRunOnWorkerAndButtonsRecoverAfterFailures() throws Exception {
-		Files.createFile(directory.resolve("main.py"));
+		Files.createFile(Files.createDirectory(directory.resolve("Controller")).resolve("main.py"));
 		onFx(() -> {
 			Deque<Runnable> workers = new ArrayDeque<>();
 			Deque<Runnable> ui = new ArrayDeque<>();
@@ -79,7 +79,6 @@ class RobotFirmwareTabTest {
 			assertNotNull(tab.getContent());
 			assertFalse(tab.isClosable());
 			Button browse = action(content, 0);
-			Button thonny = action(content, 1);
 			assertTrue(browse.isDisabled());
 			List<String> calls = new ArrayList<>();
 			panel.refresh(() -> {
@@ -92,7 +91,8 @@ class RobotFirmwareTabTest {
 			assertTrue(browse.isDisabled());
 			ui.remove().run();
 			assertFalse(browse.isDisabled());
-			assertEquals("main.py", tree(content).getRoot().getChildren().get(0).getValue());
+			assertEquals("Controller", tree(content).getRoot().getChildren().get(0).getValue());
+			Button thonny = action(content, 1);
 			browse.fire();
 			assertTrue(opened.isEmpty());
 			assertTrue(browse.isDisabled());
@@ -143,7 +143,142 @@ class RobotFirmwareTabTest {
 			workers.remove().run();
 			ui.remove().run();
 			assertNull(tree(content).getRoot());
-			assertTrue(action(content, 1).isDisabled());
+			assertEquals(1, actions(content).getChildren().size());
+		});
+	}
+
+	@Test
+	void eachTopLevelDeviceHasItsOwnThonnyActionAndAllArtifactsRemainVisible() throws Exception {
+		List<File> devices = new ArrayList<>();
+		for (String name : Arrays.asList("Controller", "robotA-board1-Robot", "robotB-board2-Robot")) {
+			Path device = Files.createDirectory(directory.resolve(name));
+			Files.createFile(device.resolve("main.py"));
+			Files.createFile(device.resolve("config.json"));
+			Files.createFile(Files.createDirectories(device.resolve("lib/nested")).resolve("driver.py"));
+			devices.add(device.toFile());
+		}
+		Files.createFile(directory.resolve("main.py"));
+		Files.createFile(Files.createDirectories(directory.resolve("sources/nested")).resolve("main.py"));
+		Files.createDirectories(directory.resolve("not-a-device/main.py"));
+		Files.createDirectory(directory.resolve("empty"));
+		RobotFirmwareTab.FolderSnapshot snapshot = RobotFirmwareTab.FolderSnapshot.read(directory);
+		assertEquals(devices, snapshot.devices);
+		assertEquals(7, snapshot.root.children.size());
+		onFx(() -> {
+			Deque<Runnable> workers = new ArrayDeque<>();
+			Deque<Runnable> ui = new ArrayDeque<>();
+			List<File> opened = new ArrayList<>();
+			VBox content = new VBox();
+			RobotFirmwareTab panel = new RobotFirmwareTab(new Tab(), content, workers::add, ui::add,
+					folder -> fail("Unexpected browser launch"), opened::add, failure -> fail(failure));
+			panel.refresh(Optional.of(directory.toFile()));
+			assertEquals(1, actions(content).getChildren().size());
+			workers.remove().run();
+			assertEquals(1, actions(content).getChildren().size());
+			ui.remove().run();
+			assertEquals(4, actions(content).getChildren().size());
+			assertEquals(7, tree(content).getRoot().getChildren().size());
+			for (int index = 1; index <= devices.size(); index++) {
+				Button button = action(content, index);
+				assertTrue(button.getText().contains(devices.get(index - 1).getName()));
+				button.fire();
+				assertTrue(button.isDisabled());
+				workers.remove().run();
+				ui.remove().run();
+				assertFalse(button.isDisabled());
+			}
+			assertEquals(devices, opened);
+		});
+	}
+
+	@Test
+	void mainAndDeviceSymlinksDoNotCreateLaunchActions() throws Exception {
+		org.junit.jupiter.api.Assumptions.assumeFalse(System.getProperty("os.name").startsWith("Windows"));
+		Path actual = Files.createDirectory(directory.resolve("actual"));
+		Files.createFile(actual.resolve("main.py"));
+		Path linkedMain = Files.createDirectory(directory.resolve("linked-main"));
+		Files.createSymbolicLink(linkedMain.resolve("main.py"), actual.resolve("main.py"));
+		Files.createSymbolicLink(directory.resolve("linked-device"), actual);
+		RobotFirmwareTab.FolderSnapshot snapshot = RobotFirmwareTab.FolderSnapshot.read(directory);
+		assertEquals(Collections.singletonList(actual.toFile()), snapshot.devices);
+		assertEquals(Arrays.asList("actual", "linked-main", "linked-device"), names(snapshot.root.children));
+	}
+
+	@Test
+	void friendlyLabelsKeepTheirDeviceTargetsAndAreCapturedForTheRefresh() throws Exception {
+		Path controller = Files.createDirectory(directory.resolve("Controller"));
+		Path receiver = Files.createDirectory(directory.resolve("robot-operation-board-operation-Robot"));
+		Files.createFile(controller.resolve("main.py"));
+		Files.createFile(receiver.resolve("main.py"));
+		onFx(() -> {
+			Deque<Runnable> workers = new ArrayDeque<>();
+			Deque<Runnable> ui = new ArrayDeque<>();
+			List<File> opened = new ArrayList<>();
+			VBox content = new VBox();
+			RobotFirmwareTab panel = new RobotFirmwareTab(new Tab(), content, workers::add, ui::add,
+					folder -> fail("Unexpected browser launch"), opened::add, failure -> fail(failure));
+			java.util.Map<String, String> labels = new java.util.HashMap<>();
+			labels.put("Controller", RobotText.text("robot.type.controller"));
+			String receiverLabel = RobotText.text("robot.firmware.robot", 1,
+					RobotText.controllerType("Micro:BIT ElecFreak"));
+			labels.put(receiver.getFileName().toString(), receiverLabel);
+			panel.refresh(() -> Optional.of(directory.toFile()), labels);
+			labels.clear();
+			workers.remove().run();
+			ui.remove().run();
+			assertEquals(RobotText.text("robot.type.controller"), action(content, 1).getText());
+			assertEquals(receiverLabel, action(content, 2).getText());
+			assertTrue(action(content, 2).getTooltip().getText().contains(receiver.toString()));
+			action(content, 2).fire();
+			workers.remove().run();
+			ui.remove().run();
+			assertEquals(Collections.singletonList(receiver.toFile()), opened);
+		});
+	}
+
+	@Test
+	void staleDeviceButtonsCannotLaunchOrReportErrorsAfterRefresh() throws Exception {
+		Files.createFile(Files.createDirectory(directory.resolve("Controller")).resolve("main.py"));
+		onFx(() -> {
+			Deque<Runnable> workers = new ArrayDeque<>();
+			Deque<Runnable> ui = new ArrayDeque<>();
+			List<File> opened = new ArrayList<>();
+			List<Exception> errors = new ArrayList<>();
+			VBox content = new VBox();
+			RobotFirmwareTab panel = new RobotFirmwareTab(new Tab(), content, workers::add, ui::add, opened::add,
+					folder -> {
+						opened.add(folder);
+						throw new IOException("Missing executable");
+					}, errors::add);
+			panel.refresh(Optional.of(directory.toFile()));
+			workers.remove().run();
+			ui.remove().run();
+			Button stale = action(content, 1);
+			stale.fire();
+			panel.clear();
+			workers.remove().run();
+			while (!ui.isEmpty())
+				ui.remove().run();
+			assertTrue(opened.isEmpty());
+			assertTrue(stale.isDisabled());
+			assertEquals(1, actions(content).getChildren().size());
+			stale.setDisable(false);
+			stale.fire();
+			assertTrue(workers.isEmpty());
+			panel.refresh(Optional.of(directory.toFile()));
+			workers.remove().run();
+			ui.remove().run();
+			Button current = action(content, 1);
+			current.fire();
+			workers.remove().run();
+			panel.refresh(Optional.empty());
+			workers.remove().run();
+			while (!ui.isEmpty())
+				ui.remove().run();
+			assertTrue(errors.isEmpty());
+			assertTrue(current.isDisabled());
+			assertEquals(RobotText.text("robot.firmware.unavailable"),
+					((Label) content.getChildren().get(1)).getText());
 		});
 	}
 
@@ -171,7 +306,11 @@ class RobotFirmwareTabTest {
 	}
 
 	private static Button action(VBox content, int index) {
-		return (Button) ((FlowPane) content.getChildren().get(0)).getChildren().get(index);
+		return (Button) actions(content).getChildren().get(index);
+	}
+
+	private static FlowPane actions(VBox content) {
+		return (FlowPane) content.getChildren().get(0);
 	}
 
 	@SuppressWarnings("unchecked")

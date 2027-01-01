@@ -1,0 +1,62 @@
+import org.gradle.api.tasks.testing.Test
+import org.gradle.api.tasks.testing.junit.JUnitOptions
+import org.gradle.api.tasks.testing.junitplatform.JUnitPlatformOptions
+
+allprojects {
+	apply plugin: 'java'
+	tasks.named('test', Test) {
+		jvmArgs '--enable-preview', '--add-opens=java.base/java.lang=ALL-UNNAMED'
+		systemProperty 'suite.fixture', 'shared'
+		environment 'SUITE_FIXTURE', 'shared'
+		maxHeapSize = '64m'
+		if (project == rootProject) {
+			useJUnitPlatform {
+				includeTags 'fixture'
+			}
+		} else {
+			useJUnit {
+				includeCategories 'fixture.Category'
+			}
+		}
+	}
+}
+
+apply from: '../test-suites.gradle'
+
+tasks.register('verifyRouting') {
+	group = 'verification'
+	description = 'Checks suite partitioning and fork/framework inheritance without running native tests.'
+	doLast {
+		integrationTestsByProject.each { path, patterns ->
+			def candidate = project(path)
+			Test unit = candidate.tasks.named('test', Test).get()
+			Test integration = candidate.tasks.named('integrationTest', Test).get()
+			assert unit.filter.excludePatterns == patterns.toSet()
+			assert integration.filter.includePatterns == patterns.toSet()
+			assert integration.filter.excludePatterns.isEmpty()
+			assert !unit.options.is(integration.options)
+			assert unit.options.class == integration.options.class
+			assert integration.allJvmArgs.contains('--enable-preview')
+			assert integration.allJvmArgs.contains('--add-opens=java.base/java.lang=ALL-UNNAMED')
+			assert integration.allJvmArgs.contains('-XX:ActiveProcessorCount=' + (findProperty('testProcessors') ?: '2'))
+			assert integration.systemProperties['suite.fixture'] == 'shared'
+			assert integration.environment['SUITE_FIXTURE'] == 'shared'
+			assert integration.maxHeapSize == '64m'
+			assert integration.workingDir == unit.workingDir
+			assert integration.testClassesDirs.files == unit.testClassesDirs.files
+			assert integration.classpath.files == unit.classpath.files
+			assert integration.maxParallelForks == 1
+			assert unit.maxParallelForks == 1
+			assert !integration.taskDependencies.getDependencies(integration).contains(unit)
+			assert !unit.taskDependencies.getDependencies(unit).contains(integration)
+			def check = candidate.tasks.named('check').get()
+			assert !check.taskDependencies.getDependencies(check).contains(integration)
+			if (unit.options instanceof JUnitPlatformOptions)
+				assert integration.options.includeTags == unit.options.includeTags
+			else if (unit.options instanceof JUnitOptions)
+				assert integration.options.includeCategories == unit.options.includeCategories
+		}
+		assert project(':unitOnly').tasks.findByName('integrationTest') == null
+		println 'Suite partitioning, optional tasks, and JVM/framework inheritance verified.'
+	}
+}
