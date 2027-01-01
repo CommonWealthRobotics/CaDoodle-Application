@@ -107,11 +107,10 @@ class RobotPartsTabTest {
 	}
 
 	@Test
-	void rendersQuantitiesPricesAndLineTotalsWhilePreservingHostLayout() throws Exception {
+	void rendersQuantitiesPricesAndLineTotalsInScrollableNonClosableTab() throws Exception {
 		onFx(() -> {
 			VBox content = new VBox();
-			ScrollPane scroll = new ScrollPane(content);
-			Tab tab = new Tab("", scroll);
+			Tab tab = new Tab();
 			RobotPartsTab panel = new RobotPartsTab(tab, content, Runnable::run, Runnable::run,
 					failure -> fail(failure));
 			RobotBomViewModel.Row priced = new RobotBomViewModel.Row("motor", "small", 3,
@@ -131,7 +130,10 @@ class RobotPartsTabTest {
 			assertEquals(2, content.getChildren().size());
 			panel.clear();
 			assertSame(tab, panel.getTab());
-			assertSame(scroll, tab.getContent());
+			assertFalse(tab.isClosable());
+			ScrollPane scroll = (ScrollPane) tab.getContent();
+			assertTrue(scroll.isFitToWidth());
+			assertTrue(scroll.isFitToHeight());
 			assertSame(content, scroll.getContent());
 		});
 	}

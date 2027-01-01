@@ -11,6 +11,7 @@ import com.neuronrobotics.sdk.common.Log;
 
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -32,6 +33,11 @@ final class RobotPartsTab {
 	RobotPartsTab(Tab tab, VBox content, Consumer<Runnable> worker, Consumer<Runnable> ui, Consumer<Exception> errors) {
 		this.tab = tab;
 		this.content = content;
+		ScrollPane scroll = new ScrollPane(content);
+		scroll.setFitToWidth(true);
+		scroll.setFitToHeight(true);
+		tab.setContent(scroll);
+		tab.setClosable(false);
 		this.worker = worker;
 		this.ui = ui;
 		this.errors = errors;
