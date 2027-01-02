@@ -287,7 +287,7 @@ class RobotFirmwareTabTest {
 		String config = new String(Files.readAllBytes(profile.resolve("configuration.ini")), StandardCharsets.UTF_8);
 		assertTrue(config.contains("FilesView.visible = True"));
 		assertTrue(config.contains("single_instance = False"));
-		assertTrue(config.contains("firmware \\' quoted & space"));
+		assertTrue(config.contains("working_directory = " + folder.getCanonicalPath() + "\n"));
 		assertThrows(IOException.class, () -> com.neuronrobotics.bowlerstudio.scripting.external.ThonnyExternalEditor
 				.prepareCommand("thonny", directory.resolve("missing").toFile(), profile));
 	}

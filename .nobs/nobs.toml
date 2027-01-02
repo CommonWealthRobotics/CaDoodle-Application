@@ -532,3 +532,15 @@ source = "/home/hephaestus/Documents/bowler-workspace/gitcache/github.com/Common
 dest = "/home/hephaestus/Documents/bowler-workspace/gitcache/github.com/CommonWealthRobotics/ExternalEditorsBowlerStudio"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/ExternalEditorsBowlerStudio"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/ExternalEditorsBowlerStudio"
+read_only = false
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/microbitCadGenerator"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/microbitCadGenerator"
+read_only = false
+enabled = true

@@ -40,6 +40,33 @@ class ThonnyExternalEditorTest {
 	}
 
 	@Test
+	void workingDirectoryIsTheLiteralFolderPathThonnyReadsFromItsIniFile() throws Exception {
+		for (String name : Arrays.asList("firmware", "firmware ' quoted & 100% # ; =", "firmware Ω")) {
+			File folder = Files.createDirectory(directory.resolve(name)).toFile();
+			Path profile = Files.createTempDirectory(directory, "profile-");
+			ThonnyExternalEditor.prepareCommand("thonny", folder, profile);
+			java.util.List<String> settings = Files.readAllLines(profile.resolve("configuration.ini"),
+					StandardCharsets.UTF_8);
+			String prefix = "working_directory = ";
+			java.util.List<String> paths = settings.stream().filter(line -> line.startsWith(prefix))
+					.map(line -> line.substring(prefix.length())).collect(java.util.stream.Collectors.toList());
+			assertEquals(Collections.singletonList(folder.getCanonicalPath()), paths);
+		}
+	}
+
+	@Test
+	void lineBreaksInFolderNamesAreRejectedBeforeWritingAnInvalidProfile() throws Exception {
+		org.junit.jupiter.api.Assumptions.assumeFalse(System.getProperty("os.name").startsWith("Windows"));
+		for (String name : Arrays.asList("firmware\nfolder", "firmware\rfolder")) {
+			File folder = Files.createDirectory(directory.resolve(name)).toFile();
+			Path profile = directory.resolve("unused-profile");
+			assertThrows(java.io.IOException.class,
+					() -> ThonnyExternalEditor.prepareCommand("thonny", folder, profile));
+			assertFalse(Files.exists(profile));
+		}
+	}
+
+	@Test
 	void folderLaunchUsesResolvedExecutableEnvironmentAndProcessRunner() throws Exception {
 		File executable = Files.createFile(directory.resolve("thonny executable")).toFile();
 		File folder = Files.createDirectory(directory.resolve("Firmware ' & space")).toFile();
