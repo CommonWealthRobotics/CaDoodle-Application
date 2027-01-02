@@ -6,11 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -94,11 +91,6 @@ final class RobotFirmwareTab {
 	}
 
 	void refresh(FolderResolver resolver) {
-		refresh(resolver, Collections.emptyMap());
-	}
-
-	void refresh(FolderResolver resolver, Map<String, String> deviceLabels) {
-		Map<String, String> labels = new HashMap<>(deviceLabels);
 		clear();
 		long requested = revision;
 		status.setText(RobotText.text("robot.firmware.loading"));
@@ -114,7 +106,7 @@ final class RobotFirmwareTab {
 					folder = resolved;
 					tree.setRoot(snapshot.map(value -> item(value.root)).orElse(null));
 					browse.setDisable(!resolved.isPresent());
-					snapshot.ifPresent(value -> renderDevices(value.devices, labels, requested));
+					snapshot.ifPresent(value -> renderDevices(value.devices, requested));
 					status.setText(resolved.isPresent()
 							? resolved.get().getAbsolutePath()
 							: RobotText.text("robot.firmware.unavailable"));
@@ -136,13 +128,12 @@ final class RobotFirmwareTab {
 		status.setText(RobotText.text("robot.firmware.unavailable"));
 	}
 
-	private void renderDevices(List<File> devices, Map<String, String> labels, long requested) {
+	private void renderDevices(List<File> devices, long requested) {
 		for (File device : devices) {
-			Button edit = new Button(labels.getOrDefault(device.getName(),
-					RobotText.text("robot.firmware.thonny") + ": " + device.getName()));
+			Button edit = new Button(device.getName());
 			edit.setGraphic(icon("robot-firmware-thonny-icon"));
 			edit.setTooltip(new Tooltip(RobotText.text("robot.firmware.thonny") + ": " + device.getAbsolutePath()));
-			edit.setOnAction(event -> open(device, requested, thonny, edit, "robot.firmware.thonnyMissing"));
+			edit.setOnAction(event -> open(device, requested, thonny, edit, "robot.firmware.failed"));
 			actions.getChildren().add(edit);
 		}
 	}

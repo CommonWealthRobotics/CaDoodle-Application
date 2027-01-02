@@ -22,6 +22,8 @@ import com.google.gson.JsonObject;
 import com.neuronrobotics.bowlerstudio.creature.ControllerOption;
 import com.neuronrobotics.bowlerstudio.creature.MobileBaseBuilder;
 import com.neuronrobotics.bowlerstudio.creature.firmware.FirmwareExporter;
+import com.neuronrobotics.bowlerstudio.creature.firmware.FirmwareDirectory;
+import com.neuronrobotics.bowlerstudio.creature.firmware.FirmwareDirectory.Scope;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.robot.AddRobotController;
 import com.neuronrobotics.sdk.addons.kinematics.DHChain;
@@ -81,15 +83,16 @@ class FirmwareExporterTest {
 		List<String> sources = new ArrayList<>();
 		FirmwareExporter exporter = new FirmwareExporter((git, path) -> {
 			sources.add(git + "/" + path);
-			return template.toFile();
+			return template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile();
 		});
 		CaDoodleFile project = project(temporary, "17-robot", fixture.builder);
 		Path output = exporter.export(project, fixture.builder).toPath();
 		assertEquals(temporary.resolve("Firmware"), output);
-		assertEquals(java.util.Collections.singletonList(FirmwareExporter.CARL_GIT + "/Firmware"), sources);
+		assertEquals(Arrays.asList(FirmwareExporter.CARL_GIT + "/Firmware/Controller",
+				FirmwareExporter.CARL_GIT + "/Firmware/Robot"), sources);
 		assertEquals("controller entry", read(output.resolve("Controller/main.py")));
 		for (int board = 0; board < 2; board++) {
-			Path directory = output.resolve("17-robot-board-" + board + "-Robot");
+			Path directory = output.resolve("Robot " + (board + 1) + " Micro-BIT ElecFreak");
 			assertEquals("receiver entry", read(directory.resolve("main.py")));
 			assertEquals("runtime", read(directory.resolve("protocol.py")));
 			JsonObject receiver = readJson(directory.resolve("receiver_config.json"));
@@ -114,22 +117,23 @@ class FirmwareExporterTest {
 			}
 		}
 		assertTrue(Files.isRegularFile(output.resolve("Controller/DHParameterKinematics.py")));
-		assertFalse(Files.exists(output.resolve("17-robot-board-0-Robot/DHParameterKinematics.py")));
+		assertFalse(Files.exists(output.resolve("Robot 1 Micro-BIT ElecFreak/DHParameterKinematics.py")));
 	}
 
 	@Test
 	void repeatedExportPreservesEditedScriptsButRegeneratesEveryConfiguration() throws Exception {
 		Fixture fixture = new Fixture();
 		Path template = template();
-		FirmwareExporter exporter = new FirmwareExporter((git, path) -> template.toFile());
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
 		CaDoodleFile project = project(temporary, "17-robot", fixture.builder);
 		Path output = exporter.export(project, fixture.builder).toPath();
-		String[] scripts = {"Controller/protocol.py", "Controller/main.py", "17-robot-board-0-Robot/main.py",
-				"17-robot-board-1-Robot/protocol.py"};
+		String[] scripts = {"Controller/protocol.py", "Controller/main.py", "Robot 1 Micro-BIT ElecFreak/main.py",
+				"Robot 2 Micro-BIT ElecFreak/protocol.py"};
 		for (String script : scripts)
 			write(output.resolve(script), "user edit " + script);
-		String[] configs = {"Controller/controller.json", "17-robot-board-0-Robot/receiver_config.json",
-				"17-robot-board-1-Robot/receiver_config.json"};
+		String[] configs = {"Controller/controller.json", "Robot 1 Micro-BIT ElecFreak/receiver_config.json",
+				"Robot 2 Micro-BIT ElecFreak/receiver_config.json"};
 		for (String config : configs)
 			write(output.resolve(config), "not json");
 		when(fixture.links.get(0).getStaticOffset()).thenReturn(123.0);
@@ -140,8 +144,149 @@ class FirmwareExporterTest {
 			assertEquals(1, readJson(output.resolve(config)).get("schema_version").getAsInt());
 		assertEquals(123.0, readJson(output.resolve("Controller/controller.json")).getAsJsonArray("robots").get(0)
 				.getAsJsonObject().getAsJsonArray("links").get(0).getAsJsonObject().get("offset").getAsDouble());
-		assertEquals(123.0, readJson(output.resolve("17-robot-board-0-Robot/receiver_config.json"))
+		assertEquals(123.0, readJson(output.resolve("Robot 1 Micro-BIT ElecFreak/receiver_config.json"))
 				.getAsJsonArray("links").get(0).getAsJsonObject().get("offset").getAsDouble());
+	}
+
+	@Test
+	void removingAControllerRejectsReassignedCustomizedFoldersBeforeAnyWrites() throws Exception {
+		assertRenumberingRejected(true);
+	}
+
+	@Test
+	void reversingControllersRejectsReassignedCustomizedFoldersBeforeAnyWrites() throws Exception {
+		assertRenumberingRejected(false);
+	}
+
+	private void assertRenumberingRejected(boolean remove) throws Exception {
+		Fixture fixture = new Fixture();
+		fixture.limbs.clear();
+		Path template = template();
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
+		CaDoodleFile project = project(temporary, "robot", fixture.builder);
+		Path output = exporter.export(project, fixture.builder).toPath();
+		for (int number = 1; number <= 2; number++) {
+			Path folder = output.resolve("Robot " + number + " Micro-BIT ElecFreak");
+			write(folder.resolve("main.py"), "custom script for board-" + (number - 1));
+			write(folder.resolve("receiver_config.json"), "not json");
+		}
+		write(output.resolve("Controller/controller.json"), "not json");
+		Map<String, String> before = snapshot(output);
+		if (remove)
+			fixture.controllers.remove(0);
+		else
+			java.util.Collections.reverse(fixture.controllers);
+		IOException failure = assertThrows(IOException.class, () -> exporter.export(project, fixture.builder));
+		assertTrue(failure.getMessage().contains("ownership conflict"));
+		assertTrue(failure.getMessage().contains("Rename or move"));
+		assertTrue(failure.getMessage().contains("Robot 1 Micro-BIT ElecFreak"));
+		assertEquals(before, snapshot(output));
+	}
+
+	@Test
+	void legacyFoldersAreAdoptedAndSharedOwnershipDoesNotDependOnFirstBoard() throws Exception {
+		Fixture fixture = new Fixture();
+		fixture.limbs.clear();
+		Path template = template();
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
+		Path legacy = Files.createDirectories(temporary.resolve("Firmware/Robot 1 Micro-BIT ElecFreak"));
+		write(legacy.resolve("main.py"), "legacy custom script");
+		CaDoodleFile project = project(temporary, "robot", fixture.builder);
+		Path output = exporter.export(project, fixture.builder).toPath();
+		assertEquals("legacy custom script", read(legacy.resolve("main.py")));
+		JsonObject owner = readJson(legacy.resolve(".cad-firmware-owner.json"));
+		assertEquals("CONTROLLER", owner.get("scope").getAsString());
+		assertEquals("robot", owner.get("robot").getAsString());
+		assertEquals("board-0", owner.get("board").getAsString());
+		String sharedOwner = read(output.resolve("Controller/.cad-firmware-owner.json"));
+		assertEquals("SHARED",
+				readJson(output.resolve("Controller/.cad-firmware-owner.json")).get("scope").getAsString());
+		fixture.controllers.remove(0);
+		Files.move(legacy, output.resolve("saved-board-0"));
+		Files.move(output.resolve("Robot 2 Micro-BIT ElecFreak"), legacy);
+		exporter.export(project, fixture.builder);
+		assertEquals(sharedOwner, read(output.resolve("Controller/.cad-firmware-owner.json")));
+		assertEquals("board-1", readJson(legacy.resolve("receiver_config.json")).get("board").getAsString());
+	}
+
+	@Test
+	void ownershipChecksBothScopeAndRobotIdentityBeforeWritingEarlierProjects() throws Exception {
+		Fixture fixture = new Fixture();
+		Path template = template();
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
+		CaDoodleFile project = project(temporary, "robot", fixture.builder);
+		Path output = exporter.export(project, fixture.builder).toPath();
+		Path marker = output.resolve("Robot 2 Micro-BIT ElecFreak/.cad-firmware-owner.json");
+		write(output.resolve("Controller/controller.json"), "not json");
+		for (String conflicting : Arrays.asList("{\"scope\":\"SHARED\"}",
+				"{\"scope\":\"CONTROLLER\",\"robot\":\"other-robot\",\"board\":\"board-1\"}")) {
+			write(marker, conflicting);
+			Map<String, String> before = snapshot(output);
+			IOException failure = assertThrows(IOException.class, () -> exporter.export(project, fixture.builder));
+			assertTrue(failure.getMessage().contains("ownership conflict"));
+			assertEquals(before, snapshot(output));
+		}
+	}
+
+	@Test
+	void malformedOwnershipMarkersFailBeforeAnyExportWrites() throws Exception {
+		Fixture fixture = new Fixture();
+		Path template = template();
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
+		CaDoodleFile project = project(temporary, "robot", fixture.builder);
+		Path output = exporter.export(project, fixture.builder).toPath();
+		Path marker = output.resolve("Robot 2 Micro-BIT ElecFreak/.cad-firmware-owner.json");
+		write(output.resolve("Controller/controller.json"), "not json");
+		for (String malformed : Arrays.asList("not json", "null", "{}", "[]", "{\"scope\":true}",
+				"{\"scope\":\"CONTROLLER\",\"robot\":\"robot\"}", "{\"scope\":\"SHARED\",\"scope\":\"SHARED\"}",
+				"{scope:'SHARED'}")) {
+			write(marker, malformed);
+			Map<String, String> before = snapshot(output);
+			IOException failure = assertThrows(IOException.class, () -> exporter.export(project, fixture.builder));
+			assertTrue(failure.getMessage().contains("Malformed ownership marker"));
+			assertEquals(before, snapshot(output));
+		}
+		Files.delete(marker);
+		Files.createDirectory(marker);
+		Map<String, String> before = snapshot(output);
+		assertThrows(IOException.class, () -> exporter.export(project, fixture.builder));
+		assertEquals(before, snapshot(output));
+	}
+
+	@Test
+	void symbolicLinkOwnershipMarkersFailBeforeAnyExportWrites() throws Exception {
+		org.junit.jupiter.api.Assumptions.assumeFalse(System.getProperty("os.name").startsWith("Windows"));
+		Fixture fixture = new Fixture();
+		Path template = template();
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
+		CaDoodleFile project = project(temporary, "robot", fixture.builder);
+		Path output = exporter.export(project, fixture.builder).toPath();
+		Path marker = output.resolve("Robot 2 Micro-BIT ElecFreak/.cad-firmware-owner.json");
+		Files.delete(marker);
+		Path external = temporary.resolve("external-owner.json");
+		write(external, "{\"scope\":\"CONTROLLER\",\"robot\":\"robot\",\"board\":\"board-1\"}");
+		Files.createSymbolicLink(marker, external);
+		Map<String, String> before = snapshot(output);
+		assertThrows(IOException.class, () -> exporter.export(project, fixture.builder));
+		assertEquals(before, snapshot(output));
+		assertTrue(Files.isSymbolicLink(marker));
+	}
+
+	private static Map<String, String> snapshot(Path directory) throws IOException {
+		Map<String, String> files = new HashMap<>();
+		try (java.util.stream.Stream<Path> paths = Files.walk(directory)) {
+			for (Path path : paths.collect(java.util.stream.Collectors.toList()))
+				files.put(directory.relativize(path).toString(),
+						Files.isSymbolicLink(path)
+								? "symlink:" + Files.readSymbolicLink(path)
+								: Files.isDirectory(path) ? "directory" : "file:" + read(path));
+		}
+		return files;
 	}
 
 	@Test
@@ -149,7 +294,8 @@ class FirmwareExporterTest {
 		Fixture z = new Fixture();
 		Fixture a = new Fixture();
 		Path template = template();
-		FirmwareExporter exporter = new FirmwareExporter((git, path) -> template.toFile());
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
 		CaDoodleFile project = project(temporary, "90-zebra", z.builder);
 		project.getRobots().put("10-ant", a.builder);
 		Path zOutput = exporter.export(project, z.builder).toPath();
@@ -167,10 +313,16 @@ class FirmwareExporterTest {
 			assertEquals(5, projects.count());
 		}
 		assertEquals(robots, readJson(aOutput.resolve("Controller/controller.json")).getAsJsonArray("robots"));
-		assertEquals(1, readJson(zOutput.resolve("90-zebra-board-0-Robot/receiver_config.json"))
+		for (int number = 1; number <= 4; number++) {
+			JsonObject receiver = readJson(
+					aOutput.resolve("Robot " + number + " Micro-BIT ElecFreak/receiver_config.json"));
+			assertEquals(number <= 2 ? "10-ant" : "90-zebra", receiver.get("robot").getAsString());
+			assertEquals("board-" + ((number - 1) % 2), receiver.get("board").getAsString());
+		}
+		assertEquals(1, readJson(zOutput.resolve("Robot 3 Micro-BIT ElecFreak/receiver_config.json"))
 				.getAsJsonObject("radio").get("channel").getAsInt());
-		assertEquals(0, readJson(aOutput.resolve("10-ant-board-0-Robot/receiver_config.json")).getAsJsonObject("radio")
-				.get("channel").getAsInt());
+		assertEquals(0, readJson(aOutput.resolve("Robot 1 Micro-BIT ElecFreak/receiver_config.json"))
+				.getAsJsonObject("radio").get("channel").getAsInt());
 	}
 
 	@Test
@@ -180,15 +332,18 @@ class FirmwareExporterTest {
 		List<String> sources = new ArrayList<>();
 		FirmwareExporter exporter = new FirmwareExporter((git, path) -> {
 			sources.add(git + "/" + path);
-			return template.toFile();
+			return template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile();
 		});
 		ControllerOption option = fixture.controllers.get(0).getController();
-		when(option.getFirmwareGit()).thenReturn("https://example.invalid/firmware.git");
-		when(option.getFirmwareFile()).thenReturn("custom");
+		for (AddRobotController controller : fixture.controllers) {
+			when(controller.getController().getFirmwareGit()).thenReturn("https://example.invalid/firmware.git");
+			when(controller.getController().getFirmwareFile()).thenReturn("custom");
+		}
 		exporter.export(project(temporary, "17-robot", fixture.builder), fixture.builder);
-		assertEquals("https://example.invalid/firmware.git/custom", sources.get(0));
+		assertEquals(Arrays.asList("https://example.invalid/firmware.git/custom/Controller",
+				"https://example.invalid/firmware.git/custom/Robot"), sources);
 		when(option.getFirmwareGit()).thenReturn(null);
-		assertThrows(IOException.class,
+		assertThrows(IllegalArgumentException.class,
 				() -> exporter.export(project(temporary, "17-robot", fixture.builder), fixture.builder));
 		when(option.getFirmwareFile()).thenReturn(null);
 		when(option.getType()).thenReturn("Unrecognized board");
@@ -198,6 +353,101 @@ class FirmwareExporterTest {
 		assertThrows(IOException.class,
 				() -> exporter.export(project(temporary, "17-robot", fixture.builder), fixture.builder));
 		assertTrue(sources.isEmpty());
+	}
+
+	@Test
+	void explicitDirectoryListUsesCustomNamesAndExactRepositoryPaths() throws Exception {
+		Fixture fixture = new Fixture();
+		Path template = template();
+		List<FirmwareDirectory> directories = Arrays.asList(
+				new FirmwareDirectory("Console", "https://example.invalid/shared.git", "tools/console", Scope.SHARED),
+				new FirmwareDirectory("Servo", "https://example.invalid/device.git", "devices/servo",
+						Scope.CONTROLLER));
+		for (AddRobotController controller : fixture.controllers) {
+			ControllerOption option = controller.getController();
+			doReturn(directories).when(option).getFirmwareDirectories();
+		}
+		List<String> sources = new ArrayList<>();
+		FirmwareExporter exporter = new FirmwareExporter((git, path) -> {
+			sources.add(git + "/" + path);
+			if (path.equals("tools/console"))
+				return template.resolve("Controller").toFile();
+			assertEquals("devices/servo", path);
+			return template.resolve("Robot").toFile();
+		});
+		Path output = exporter.export(project(temporary, "robot", fixture.builder), fixture.builder).toPath();
+		assertEquals(Arrays.asList("https://example.invalid/shared.git/tools/console",
+				"https://example.invalid/device.git/devices/servo"), sources);
+		assertEquals("controller entry", read(output.resolve("Console/main.py")));
+		for (int board = 0; board < 2; board++) {
+			Path directory = output.resolve("Servo " + (board + 1) + " Micro-BIT ElecFreak");
+			assertEquals("receiver entry", read(directory.resolve("main.py")));
+			assertEquals("board-" + board,
+					readJson(directory.resolve("receiver_config.json")).get("board").getAsString());
+		}
+		assertFalse(Files.exists(output.resolve("Controller")));
+	}
+
+	@Test
+	void explicitEmptyDirectoryListDoesNotFallBackToLegacyTemplates() throws Exception {
+		Fixture fixture = new Fixture();
+		for (AddRobotController controller : fixture.controllers) {
+			ControllerOption option = controller.getController();
+			doReturn(java.util.Collections.emptyList()).when(option).getFirmwareDirectories();
+		}
+		Path output = exporter().export(project(temporary, "robot", fixture.builder), fixture.builder).toPath();
+		assertTrue(Files.isDirectory(output));
+		try (java.util.stream.Stream<Path> projects = Files.list(output)) {
+			assertEquals(0, projects.count());
+		}
+	}
+
+	@Test
+	void sharedProjectsWithSameNameButDifferentSourcesAreRejected() throws Exception {
+		Fixture fixture = new Fixture();
+		Path template = template();
+		for (int index = 0; index < fixture.controllers.size(); index++) {
+			ControllerOption option = fixture.controllers.get(index).getController();
+			doReturn(Arrays.asList(new FirmwareDirectory("Console", "https://example.invalid/source-" + index + ".git",
+					"tools/console", Scope.SHARED))).when(option).getFirmwareDirectories();
+		}
+		FirmwareExporter exporter = new FirmwareExporter((git, path) -> template.resolve("Controller").toFile());
+		assertThrows(IOException.class,
+				() -> exporter.export(project(temporary, "robot", fixture.builder), fixture.builder));
+		assertFalse(Files.exists(temporary.resolve("Firmware")));
+	}
+
+	@Test
+	void sharedAndControllerProjectsCannotPublishToTheSameFolder() throws Exception {
+		Fixture fixture = new Fixture();
+		Path template = template();
+		ControllerOption first = fixture.controllers.get(0).getController();
+		ControllerOption second = fixture.controllers.get(1).getController();
+		doReturn(Arrays.asList(
+				new FirmwareDirectory("Robot 1 Micro-BIT ElecFreak", FirmwareExporter.CARL_GIT, "Firmware/Controller",
+						Scope.SHARED),
+				new FirmwareDirectory("Robot", FirmwareExporter.CARL_GIT, "Firmware/Robot", Scope.CONTROLLER)))
+				.when(first).getFirmwareDirectories();
+		doReturn(java.util.Collections.emptyList()).when(second).getFirmwareDirectories();
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
+		assertThrows(IOException.class,
+				() -> exporter.export(project(temporary, "robot", fixture.builder), fixture.builder));
+		assertFalse(Files.exists(temporary.resolve("Firmware")));
+	}
+
+	@Test
+	void controllerNumbersFollowBoardOrderInsteadOfBoardNames() throws Exception {
+		Fixture fixture = new Fixture();
+		java.util.Collections.reverse(fixture.controllers);
+		Path template = template();
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
+		Path output = exporter.export(project(temporary, "robot", fixture.builder), fixture.builder).toPath();
+		assertEquals("board-1", readJson(output.resolve("Robot 1 Micro-BIT ElecFreak/receiver_config.json"))
+				.get("board").getAsString());
+		assertEquals("board-0", readJson(output.resolve("Robot 2 Micro-BIT ElecFreak/receiver_config.json"))
+				.get("board").getAsString());
 	}
 
 	@Test
@@ -312,6 +562,7 @@ class FirmwareExporterTest {
 			when(controller.getName()).thenReturn(id);
 			when(controller.getController()).thenReturn(option);
 			when(option.getType()).thenReturn("Micro:BIT ElecFreak");
+			when(option.getFirmwareDirectories()).thenCallRealMethod();
 			controllers.add(controller);
 		}
 		when(builder.getControllers()).thenReturn(controllers);
@@ -330,7 +581,8 @@ class FirmwareExporterTest {
 		Fixture fixture = new Fixture();
 		Path template = template();
 		Files.delete(template.resolve("Robot/main.py"));
-		FirmwareExporter exporter = new FirmwareExporter((git, path) -> template.toFile());
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
 		assertThrows(IOException.class,
 				() -> exporter.export(project(temporary, "robot", fixture.builder), fixture.builder));
 		assertFalse(Files.exists(temporary.resolve("Firmware")));
@@ -372,7 +624,8 @@ class FirmwareExporterTest {
 		write(target.resolve("main.py"), "previous entry");
 		write(target.resolve("protocol.py"), "user edited protocol");
 		write(target.resolve("controller_config.json"), "previous configuration");
-		FirmwareExporter exporter = new FirmwareExporter((git, path) -> template.toFile());
+		FirmwareExporter exporter = new FirmwareExporter(
+				(git, path) -> template.resolve(java.nio.file.Paths.get(path).getFileName()).toFile());
 		exporter.export(project(temporary, "robot", fixture.builder), fixture.builder);
 		assertEquals("controller entry", read(target.resolve("main.py")));
 		assertEquals("user edited protocol", read(target.resolve("protocol.py")));
@@ -465,6 +718,7 @@ class FirmwareExporterTest {
                 when(controller.getName()).thenReturn("board-" + board);
                 when(controller.getController()).thenReturn(option);
                 when(option.getType()).thenReturn("Micro:BIT ElecFreak");
+                when(option.getFirmwareDirectories()).thenCallRealMethod();
                 controllers.add(controller);
             }
             for (int leg = 0; leg < 4; leg++) {

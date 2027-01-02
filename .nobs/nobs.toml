@@ -520,3 +520,15 @@ source = "/tmp/.X11-unix"
 dest = "/tmp/.X11-unix"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/controllerOptions.json"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/CommonWealthRobotics/BowlerStudioExampleRobots/controllerOptions.json"
+read_only = false
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/bowler-workspace/gitcache/github.com/CommonWealthRobotics/ExternalEditorsBowlerStudio"
+dest = "/home/hephaestus/Documents/bowler-workspace/gitcache/github.com/CommonWealthRobotics/ExternalEditorsBowlerStudio"
+read_only = false
+enabled = true

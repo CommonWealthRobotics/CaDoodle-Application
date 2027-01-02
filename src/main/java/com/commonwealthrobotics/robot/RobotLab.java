@@ -673,7 +673,7 @@ public class RobotLab {
 			return;
 		}
 		CaDoodleFile project = ap.get();
-		firmwareTab.refresh(() -> RobotFirmwareCatalog.export(project), RobotFirmwareCatalog.labels(project));
+		firmwareTab.refresh(() -> RobotFirmwareCatalog.export(project));
 	}
 
 	private void setupLimbsPanel() {

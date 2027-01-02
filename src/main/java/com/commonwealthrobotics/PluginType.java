@@ -9,7 +9,7 @@ import java.util.Optional;
 public enum PluginType {
 
 	SVG("inkscape"), BLENDER("blender"), FREECAD("freecad"), BUILD123D("build123d"), OPENSCAD("openscad"), ECLIPSE(
-			"eclipse");
+			"eclipse"), THONNY("thonny");
 
 	private final String key;
 	private final ObservableList<String> styleClass;
@@ -51,6 +51,8 @@ public enum PluginType {
 		if (value == null) {
 			return Optional.empty();
 		}
+		if ("Jython".equalsIgnoreCase(value.trim()))
+			return Optional.of(THONNY);
 		return Arrays.stream(values()).filter(v -> v.key.equalsIgnoreCase(value.trim())).findFirst();
 	}
 }

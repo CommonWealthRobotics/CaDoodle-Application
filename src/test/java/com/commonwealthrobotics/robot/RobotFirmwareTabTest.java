@@ -106,8 +106,7 @@ class RobotFirmwareTabTest {
 				ui.remove().run();
 			assertEquals(1, errors.size());
 			assertFalse(thonny.isDisabled());
-			assertEquals(RobotText.text("robot.firmware.thonnyMissing"),
-					((Label) content.getChildren().get(1)).getText());
+			assertEquals(RobotText.text("robot.firmware.failed"), ((Label) content.getChildren().get(1)).getText());
 			thonny.fire();
 			assertEquals(1, workers.size());
 		});
@@ -180,7 +179,7 @@ class RobotFirmwareTabTest {
 			assertEquals(7, tree(content).getRoot().getChildren().size());
 			for (int index = 1; index <= devices.size(); index++) {
 				Button button = action(content, index);
-				assertTrue(button.getText().contains(devices.get(index - 1).getName()));
+				assertEquals(devices.get(index - 1).getName(), button.getText());
 				button.fire();
 				assertTrue(button.isDisabled());
 				workers.remove().run();
@@ -205,9 +204,9 @@ class RobotFirmwareTabTest {
 	}
 
 	@Test
-	void friendlyLabelsKeepTheirDeviceTargetsAndAreCapturedForTheRefresh() throws Exception {
+	void folderNamesAreButtonLabelsAndLaunchTheMatchingFirmware() throws Exception {
 		Path controller = Files.createDirectory(directory.resolve("Controller"));
-		Path receiver = Files.createDirectory(directory.resolve("robot-operation-board-operation-Robot"));
+		Path receiver = Files.createDirectory(directory.resolve("Robot 1 Micro-BIT ElecFreak"));
 		Files.createFile(controller.resolve("main.py"));
 		Files.createFile(receiver.resolve("main.py"));
 		onFx(() -> {
@@ -217,17 +216,11 @@ class RobotFirmwareTabTest {
 			VBox content = new VBox();
 			RobotFirmwareTab panel = new RobotFirmwareTab(new Tab(), content, workers::add, ui::add,
 					folder -> fail("Unexpected browser launch"), opened::add, failure -> fail(failure));
-			java.util.Map<String, String> labels = new java.util.HashMap<>();
-			labels.put("Controller", RobotText.text("robot.type.controller"));
-			String receiverLabel = RobotText.text("robot.firmware.robot", 1,
-					RobotText.controllerType("Micro:BIT ElecFreak"));
-			labels.put(receiver.getFileName().toString(), receiverLabel);
-			panel.refresh(() -> Optional.of(directory.toFile()), labels);
-			labels.clear();
+			panel.refresh(() -> Optional.of(directory.toFile()));
 			workers.remove().run();
 			ui.remove().run();
-			assertEquals(RobotText.text("robot.type.controller"), action(content, 1).getText());
-			assertEquals(receiverLabel, action(content, 2).getText());
+			assertEquals(controller.getFileName().toString(), action(content, 1).getText());
+			assertEquals(receiver.getFileName().toString(), action(content, 2).getText());
 			assertTrue(action(content, 2).getTooltip().getText().contains(receiver.toString()));
 			action(content, 2).fire();
 			workers.remove().run();
@@ -286,7 +279,8 @@ class RobotFirmwareTabTest {
 	void thonnyCommandPreservesSpacesAndMetacharactersWithoutShellOrUnsupportedFlags() throws Exception {
 		File folder = Files.createDirectory(directory.resolve("firmware ' quoted & space")).toFile();
 		Path profile = directory.resolve("profile");
-		ProcessBuilder command = RobotFirmwareLauncher.command("/tools/Thonny IDE/thonny", folder, profile);
+		ProcessBuilder command = com.neuronrobotics.bowlerstudio.scripting.external.ThonnyExternalEditor
+				.prepareCommand("/tools/Thonny IDE/thonny", folder, profile);
 		assertEquals(Collections.singletonList("/tools/Thonny IDE/thonny"), command.command());
 		assertEquals(folder.getCanonicalFile(), command.directory());
 		assertEquals(profile.toAbsolutePath().toString(), command.environment().get("THONNY_USER_DIR"));
@@ -294,8 +288,8 @@ class RobotFirmwareTabTest {
 		assertTrue(config.contains("FilesView.visible = True"));
 		assertTrue(config.contains("single_instance = False"));
 		assertTrue(config.contains("firmware \\' quoted & space"));
-		assertThrows(IOException.class,
-				() -> RobotFirmwareLauncher.command("thonny", directory.resolve("missing").toFile(), profile));
+		assertThrows(IOException.class, () -> com.neuronrobotics.bowlerstudio.scripting.external.ThonnyExternalEditor
+				.prepareCommand("thonny", directory.resolve("missing").toFile(), profile));
 	}
 
 	private static List<String> names(List<RobotFirmwareTab.Entry> entries) {
