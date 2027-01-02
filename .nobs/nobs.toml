@@ -544,3 +544,27 @@ source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madh
 dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/microbitCadGenerator"
 read_only = false
 enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/gist.github.com"
+read_only = true
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/SmallKatElectronicsCad"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/OperationSmallKat/SmallKatElectronicsCad"
+read_only = false
+enabled = true
+
+[[sandbox.extra_binds]]
+source = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/RoundMotorVitamin"
+dest = "/home/hephaestus/Documents/CaDoodle-workspace/gitcache/github.com/madhephaestus/RoundMotorVitamin"
+read_only = false
+enabled = true
