@@ -1,6 +1,7 @@
 package com.commonwealthrobotics.robot;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
@@ -113,7 +114,7 @@ public class RobotLab {
 				}), Log::error, () -> ap.isOpen() ? Optional.of(ap.get().getCsgDBinstance()) : Optional.empty());
 		partsTab = new RobotPartsTab(new Tab(), new VBox(8), work -> session.submit(work));
 		firmwareTab = new RobotFirmwareTab(new Tab(), new VBox(8), work -> session.submit(work));
-		robotLabTabPane.getTabs().addAll(partsTab.getTab(), firmwareTab.getTab());
+		updateRobotTabs(false);
 		partsTab.getTab().selectedProperty().addListener((observable, oldValue, selected) -> refreshParts());
 		firmwareTab.getTab().selectedProperty().addListener((observable, oldValue, selected) -> refreshFirmware());
 		robotLabTabPane.sceneProperty().addListener((observable, oldScene, newScene) -> {
@@ -127,8 +128,6 @@ public class RobotLab {
 		scriptsTab.getTab().selectedProperty().addListener((observable, oldValue, selected) -> {
 			if (selected)
 				scriptsTab.refresh(ap.get(), selectedBuilder());
-			else
-				scriptsTab.clear();
 		});
 		cameraTracking = new PhysicsCameraTracking(engine);
 		cameraInput = new PhysicsCameraInput(engine::zoomIncrement, degrees -> engine.moveCamera(new TransformNR(0, 0,
@@ -620,6 +619,7 @@ public class RobotLab {
 			robotLabTabPane.setDisable(!ap.isOpen());
 			bodyTab.setDisable(value);
 			advancedTab.setDisable(!ap.isOpen());
+			updateRobotTabs(ap.isOpen() && builder != null);
 			jogController.getNode().setDisable(builder == null);
 			scriptsTab.refresh(ap.get(), Optional.ofNullable(builder));
 			refreshParts();
@@ -646,15 +646,29 @@ public class RobotLab {
 		});
 	}
 
+	private void updateRobotTabs(boolean available) {
+		List<Tab> robotTabs = Arrays.asList(scriptsTab.getTab(), partsTab.getTab(), firmwareTab.getTab());
+		if (!available && robotTabs.contains(robotLabTabPane.getSelectionModel().getSelectedItem()))
+			robotLabTabPane.getSelectionModel().select(bodyTab.isDisabled() ? advancedTab : bodyTab);
+		for (Tab tab : robotTabs) {
+			tab.setDisable(!available);
+			if (available) {
+				if (!robotLabTabPane.getTabs().contains(tab))
+					robotLabTabPane.getTabs().add(robotLabTabPane.getTabs().indexOf(advancedTab), tab);
+			} else
+				robotLabTabPane.getTabs().remove(tab);
+		}
+	}
+
 	private void refreshParts() {
-		if (ap.isOpen() && partsTab.getTab().isSelected())
+		if (ap.isOpen() && builder != null && partsTab.getTab().isSelected())
 			partsTab.refresh(ap.get());
 		else
 			partsTab.clear();
 	}
 
 	private void refreshFirmware() {
-		if (!ap.isOpen() || !firmwareTab.getTab().isSelected()) {
+		if (!ap.isOpen() || builder == null || !firmwareTab.getTab().isSelected()) {
 			firmwareTab.clear();
 			return;
 		}

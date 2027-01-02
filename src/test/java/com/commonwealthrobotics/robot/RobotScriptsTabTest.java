@@ -102,6 +102,7 @@ class RobotScriptsTabTest {
 			assertEquals(1, errors.size());
 			button.fire();
 			assertEquals(2, errors.size());
+			assertTrue(((javafx.scene.control.TextArea) panel.diagnostics().getChildren().get(1)).getText().isEmpty());
 		});
 	}
 

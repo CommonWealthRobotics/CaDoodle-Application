@@ -96,7 +96,7 @@ class RobotFeaturesComparisonTest {
 	}
 
 	@Test
-	void mainWindowDeclaresScriptsBetweenOptionsAndAdvancedAndControllerPreservesThoseNodes() throws Exception {
+	void scriptTabContentsSurviveHidingAndRestoringRobotTabs() throws Exception {
 		FutureTask<Void> task = new FutureTask<>(() -> {
 			FXMLLoader loader = loadRobotLabHolder();
 			TabPane tabs = (TabPane) loader.getNamespace().get("robotLabTabPane");
@@ -115,10 +115,18 @@ class RobotFeaturesComparisonTest {
 			assertSame(content, scroll.getContent());
 			List<Tab> declaredTabs = new ArrayList<>(tabs.getTabs());
 			RobotLab lab = createRobotLab(loader);
-			assertEquals(declaredTabs, tabs.getTabs().subList(0, declaredTabs.size()));
+			List<Tab> withoutRobot = new ArrayList<>(declaredTabs);
+			withoutRobot.remove(scripts);
+			assertEquals(withoutRobot, tabs.getTabs());
+			Method visibility = RobotLab.class.getDeclaredMethod("updateRobotTabs", boolean.class);
+			visibility.setAccessible(true);
+			visibility.invoke(lab, true);
+			assertEquals(declaredTabs.subList(0, declaredTabs.size() - 1),
+					tabs.getTabs().subList(0, declaredTabs.size() - 1));
+			assertSame(advanced, tabs.getTabs().get(tabs.getTabs().size() - 1));
 			assertEquals(declaredTabs.size() + 2, tabs.getTabs().size());
 			List<Tab> initializedTabs = new ArrayList<>(tabs.getTabs());
-			for (Tab added : initializedTabs.subList(declaredTabs.size(), initializedTabs.size())) {
+			for (Tab added : initializedTabs.subList(declaredTabs.size() - 1, initializedTabs.size() - 1)) {
 				assertFalse(added.isClosable());
 				assertTrue(added.getContent() instanceof ScrollPane);
 				assertNotNull(added.getGraphic());
@@ -126,8 +134,10 @@ class RobotFeaturesComparisonTest {
 			assertSame(scroll, scripts.getContent());
 			assertSame(content, scroll.getContent());
 			assertFalse(content.getChildren().isEmpty(), "Controller must render into the declared content");
+			visibility.invoke(lab, true);
+			assertEquals(initializedTabs, tabs.getTabs(), "Showing existing tabs must not duplicate them");
 			refreshPanels(lab);
-			assertEquals(initializedTabs, tabs.getTabs(), "Refreshing must preserve all tabs without duplicates");
+			assertEquals(withoutRobot, tabs.getTabs());
 			assertSame(scroll, scripts.getContent());
 			assertSame(content, scroll.getContent());
 			return null;

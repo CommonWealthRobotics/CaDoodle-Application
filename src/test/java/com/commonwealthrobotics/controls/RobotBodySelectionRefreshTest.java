@@ -162,6 +162,7 @@ class RobotBodySelectionRefreshTest {
 			RobotBodyTransforms.setPose(base, new TransformNR(10, 20, 30, new RotationNR(0, 35, 0)));
 			when(file.getCsgDBinstance()).thenReturn(new CaDoodleFile().getCsgDBinstance());
 			when(file.getCurrentState()).thenReturn(state);
+			when(file.getOperations()).thenReturn(new ArrayList<>());
 			MobileBaseBuilder builder = mock(MobileBaseBuilder.class);
 			when(builder.getMobileBase()).thenReturn(base);
 			HashMap<String, MobileBaseBuilder> robots = new HashMap<>();

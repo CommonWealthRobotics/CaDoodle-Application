@@ -51,6 +51,7 @@ class FirmwareExporterTest {
 			assertEquals(91.0, link.get("offset").getAsDouble());
 			assertEquals(10.0, link.get("lower").getAsDouble());
 			assertEquals(140.0, link.get("upper").getAsDouble());
+			assertEquals(jsonMatrix(new TransformNR(i, 2, 3)), link.get("fiducial_transform"));
 		}
 		JsonArray limbs = config.getAsJsonArray("limbs");
 		assertEquals(4, limbs.size());
@@ -58,6 +59,9 @@ class FirmwareExporterTest {
 			JsonObject limb = limbs.get(i).getAsJsonObject();
 			assertEquals("leg", limb.get("role").getAsString());
 			assertEquals("default_dh", limb.get("solver").getAsString());
+			assertEquals(new Gson().toJsonTree(new double[]{5, -10, 15}), limb.get("initial_joints"));
+			verify(fixture.limbs.get(i), times(1)).getCurrentJointSpaceVector();
+			verify(fixture.limbs.get(i), never()).getCurrentJointSpaceTarget();
 			JsonObject dh = limb.getAsJsonArray("dh").get(0).getAsJsonObject();
 			assertEquals(60.0, dh.get("theta").getAsDouble(), 1e-10);
 			assertEquals(-90.0, dh.get("alpha").getAsDouble(), 1e-10);
@@ -92,6 +96,7 @@ class FirmwareExporterTest {
 			assertEquals("17-robot", receiver.get("robot").getAsString());
 			assertEquals("board-" + board, receiver.get("board").getAsString());
 			assertEquals(8, receiver.get("servo_count").getAsInt());
+			assertFalse(receiver.getAsJsonArray("links").get(0).getAsJsonObject().has("fiducial_transform"));
 			assertEquals(board == 0 ? 8 : 4, receiver.getAsJsonArray("links").size());
 			for (com.google.gson.JsonElement link : receiver.getAsJsonArray("links"))
 				assertEquals("board-" + board, link.getAsJsonObject().get("board").getAsString());
@@ -123,7 +128,7 @@ class FirmwareExporterTest {
 				"17-robot-board-1-Robot/protocol.py"};
 		for (String script : scripts)
 			write(output.resolve(script), "user edit " + script);
-		String[] configs = {"Controller/controller_config.json", "17-robot-board-0-Robot/receiver_config.json",
+		String[] configs = {"Controller/controller.json", "17-robot-board-0-Robot/receiver_config.json",
 				"17-robot-board-1-Robot/receiver_config.json"};
 		for (String config : configs)
 			write(output.resolve(config), "not json");
@@ -133,8 +138,8 @@ class FirmwareExporterTest {
 			assertEquals("user edit " + script, read(output.resolve(script)));
 		for (String config : configs)
 			assertEquals(1, readJson(output.resolve(config)).get("schema_version").getAsInt());
-		assertEquals(123.0, readJson(output.resolve("Controller/controller_config.json")).getAsJsonArray("robots")
-				.get(0).getAsJsonObject().getAsJsonArray("links").get(0).getAsJsonObject().get("offset").getAsDouble());
+		assertEquals(123.0, readJson(output.resolve("Controller/controller.json")).getAsJsonArray("robots").get(0)
+				.getAsJsonObject().getAsJsonArray("links").get(0).getAsJsonObject().get("offset").getAsDouble());
 		assertEquals(123.0, readJson(output.resolve("17-robot-board-0-Robot/receiver_config.json"))
 				.getAsJsonArray("links").get(0).getAsJsonObject().get("offset").getAsDouble());
 	}
@@ -148,7 +153,7 @@ class FirmwareExporterTest {
 		CaDoodleFile project = project(temporary, "90-zebra", z.builder);
 		project.getRobots().put("10-ant", a.builder);
 		Path zOutput = exporter.export(project, z.builder).toPath();
-		JsonArray robots = readJson(zOutput.resolve("Controller/controller_config.json")).getAsJsonArray("robots");
+		JsonArray robots = readJson(zOutput.resolve("Controller/controller.json")).getAsJsonArray("robots");
 		assertEquals("10-ant", robots.get(0).getAsJsonObject().get("id").getAsString());
 		assertEquals("90-zebra", robots.get(1).getAsJsonObject().get("id").getAsString());
 		for (int i = 0; i < 2; i++)
@@ -161,7 +166,7 @@ class FirmwareExporterTest {
 		try (java.util.stream.Stream<Path> projects = Files.list(aOutput)) {
 			assertEquals(5, projects.count());
 		}
-		assertEquals(robots, readJson(aOutput.resolve("Controller/controller_config.json")).getAsJsonArray("robots"));
+		assertEquals(robots, readJson(aOutput.resolve("Controller/controller.json")).getAsJsonArray("robots"));
 		assertEquals(1, readJson(zOutput.resolve("90-zebra-board-0-Robot/receiver_config.json"))
 				.getAsJsonObject("radio").get("channel").getAsInt());
 		assertEquals(0, readJson(aOutput.resolve("10-ant-board-0-Robot/receiver_config.json")).getAsJsonObject("radio")
@@ -331,6 +336,57 @@ class FirmwareExporterTest {
 		assertFalse(Files.exists(temporary.resolve("Firmware")));
 	}
 
+	@Test
+	void rejectsIncompleteOrInvalidCurrentPoseInsteadOfSubstitutingZero() {
+		Fixture fixture = new Fixture();
+		DHParameterKinematics limb = fixture.limbs.get(0);
+		for (double[] invalid : new double[][]{new double[]{1, 2}, new double[]{0, Double.NaN, 0},
+				new double[]{0, Double.POSITIVE_INFINITY, 0}, new double[]{1000, 0, 0}}) {
+			when(limb.getCurrentJointSpaceVector()).thenReturn(invalid);
+			assertInvalid(fixture);
+		}
+		when(limb.getCurrentJointSpaceVector()).thenReturn(null);
+		assertInvalid(fixture);
+	}
+
+	@Test
+	void refusesToSilentlyDropPassiveAndSlaveActuators() {
+		Fixture fixture = new Fixture();
+		LinkConfiguration link = fixture.links.get(0);
+		when(link.isPassive()).thenReturn(true);
+		assertInvalid(fixture);
+		when(link.isPassive()).thenReturn(false);
+		link.getSlaveLinks().add(mock(LinkConfiguration.class));
+		assertInvalid(fixture);
+	}
+
+	@Test
+	void knownPreviousTemplatesAreUpgradedWithoutOverwritingUserEdits() throws Exception {
+		Fixture fixture = new Fixture();
+		Path template = template();
+		Map<String, List<String>> history = new HashMap<>();
+		history.put("Controller/main.py", Arrays.asList(sha256("previous entry")));
+		history.put("Controller/protocol.py", Arrays.asList(sha256("previous protocol")));
+		write(template.resolve("template-history.json"), new Gson().toJson(history));
+		Path target = Files.createDirectories(temporary.resolve("Firmware/Controller"));
+		write(target.resolve("main.py"), "previous entry");
+		write(target.resolve("protocol.py"), "user edited protocol");
+		write(target.resolve("controller_config.json"), "previous configuration");
+		FirmwareExporter exporter = new FirmwareExporter((git, path) -> template.toFile());
+		exporter.export(project(temporary, "robot", fixture.builder), fixture.builder);
+		assertEquals("controller entry", read(target.resolve("main.py")));
+		assertEquals("user edited protocol", read(target.resolve("protocol.py")));
+		assertTrue(Files.isRegularFile(target.resolve("controller.json")));
+		assertEquals("previous configuration", read(target.resolve("controller_config.json")));
+		assertFalse(Files.exists(target.resolve("template-history.json")));
+	}
+
+	private static String sha256(String text) throws Exception {
+		byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+				.digest(text.getBytes(StandardCharsets.UTF_8));
+		return String.format(java.util.Locale.ROOT, "%064x", new java.math.BigInteger(1, digest));
+	}
+
 	private void assertInvalid(Fixture fixture) {
 		assertThrows(IllegalArgumentException.class, () -> exporter().configuration(fixture.builder, "robot", 0));
 	}
@@ -417,6 +473,8 @@ class FirmwareExporterTest {
                 ArrayList<DHLink> steps = new ArrayList<>();
                 when(limb.getScriptingName()).thenReturn("leg-" + leg);
                 when(limb.getNumberOfLinks()).thenReturn(3);
+                when(limb.getCurrentJointSpaceVector()).thenReturn(new double[] {5, -10, 15});
+                when(limb.getCurrentJointSpaceTarget()).thenReturn(new double[] {25, 30, 35});
                 when(limb.getChain()).thenReturn(chain);
                 when(chain.getLinks()).thenReturn(steps);
                 when(limb.getGitDhEngine()).thenReturn(new String[] {FirmwareExporter.CARL_GIT, "DefaultDhSolver.groovy"});
@@ -426,6 +484,8 @@ class FirmwareExporterTest {
                     int index = leg * 3 + joint;
                     LinkConfiguration link = mock(LinkConfiguration.class);
                     when(link.getName()).thenReturn("servo-" + index);
+                    when(link.getSlaveLinks()).thenReturn(new ArrayList<>());
+                    when(link.getLinkFiducialTransform()).thenReturn(new TransformNR(index, 2, 3));
                     when(link.getDeviceScriptingName()).thenReturn("board-" + (index / 8));
                     when(link.getHardwareIndex()).thenReturn(index % 8);
                     when(link.getScale()).thenReturn(-2.5);

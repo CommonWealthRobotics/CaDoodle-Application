@@ -13,6 +13,7 @@ import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
 
 import eu.mihosoft.vrl.v3d.parametrics.CSGDatabaseInstance;
 import com.neuronrobotics.bowlerstudio.scripting.ScriptingEngine;
+import com.neuronrobotics.bowlerstudio.scripting.ScriptErrorReporter;
 
 /**
  * Runs a mapping script with the selected MobileBase in args[0].
@@ -25,6 +26,8 @@ import com.neuronrobotics.bowlerstudio.scripting.ScriptingEngine;
  */
 public final class GroovyControllerMapping implements ControllerMapping {
 	private final Object delegate;
+	private final File source;
+	private final CSGDatabaseInstance database;
 	private final Method reset;
 	private final Method isMoving;
 	private final Optional<Method> controllerMode;
@@ -33,7 +36,10 @@ public final class GroovyControllerMapping implements ControllerMapping {
 	private final Optional<Method> walkingSpeed;
 	private boolean closed;
 
-	private GroovyControllerMapping(Object delegate, Method reset, Method isMoving) {
+	private GroovyControllerMapping(Object delegate, Method reset, Method isMoving, File source,
+			CSGDatabaseInstance database) {
+		this.source = source;
+		this.database = database;
 		this.delegate = delegate;
 		this.reset = reset;
 		this.isMoving = isMoving;
@@ -58,9 +64,9 @@ public final class GroovyControllerMapping implements ControllerMapping {
 				throw new IllegalArgumentException("Script must return IGameControlEvent, Runnable and AutoCloseable");
 			Method reset = candidate.getClass().getMethod("reset");
 			Method moving = candidate.getClass().getMethod("isMoving");
-			if (!(invoke(moving, candidate) instanceof Boolean))
+			GroovyControllerMapping mapping = new GroovyControllerMapping(candidate, reset, moving, file, db);
+			if (!(mapping.invoke(moving, candidate) instanceof Boolean))
 				throw new IllegalArgumentException("Mapping isMoving() must return boolean");
-			GroovyControllerMapping mapping = new GroovyControllerMapping(candidate, reset, moving);
 			mapping.getModeStatus();
 			return mapping;
 		} catch (Exception | AssertionError failure) {
@@ -70,7 +76,11 @@ public final class GroovyControllerMapping implements ControllerMapping {
 				try {
 					cleanupCandidate.get().close();
 				} catch (Exception | AssertionError cleanup) {
+					ScriptErrorReporter.reportExecution(db, file, cleanup);
 					error.addSuppressed(cleanup);
+				} catch (Error cleanup) {
+					ScriptErrorReporter.reportExecution(db, file, cleanup);
+					throw cleanup;
 				}
 			}
 			throw error;
@@ -127,26 +137,36 @@ public final class GroovyControllerMapping implements ControllerMapping {
 		return Optional.of((String) value);
 	}
 
-	private static Object invoke(Method method, Object target, Object... args) {
+	private Object invoke(Method method, Object target, Object... args) {
 		try {
 			return method.invoke(target, args);
 		} catch (InvocationTargetException exception) {
+			ScriptErrorReporter.reportExecution(database, source, exception.getCause());
 			throw new IllegalStateException("Controller mapping " + method.getName() + " failed", exception.getCause());
 		} catch (ReflectiveOperationException exception) {
 			throw new IllegalStateException("Cannot invoke controller mapping " + method.getName(), exception);
 		}
 	}
 
+	private void execute(Runnable invocation) {
+		try {
+			invocation.run();
+		} catch (RuntimeException | Error failure) {
+			ScriptErrorReporter.reportExecution(database, source, failure);
+			throw failure;
+		}
+	}
+
 	@Override
 	public synchronized void onEvent(String name, float value) {
 		if (!closed)
-			((IGameControlEvent) delegate).onEvent(name, value);
+			execute(() -> ((IGameControlEvent) delegate).onEvent(name, value));
 	}
 
 	@Override
 	public synchronized void run() {
 		if (!closed)
-			((Runnable) delegate).run();
+			execute(() -> ((Runnable) delegate).run());
 	}
 
 	@Override
@@ -173,7 +193,11 @@ public final class GroovyControllerMapping implements ControllerMapping {
 		try {
 			((AutoCloseable) delegate).close();
 		} catch (Exception | AssertionError exception) {
+			ScriptErrorReporter.reportExecution(database, source, exception);
 			throw new IllegalStateException("Controller mapping close failed", exception);
+		} catch (Error failure) {
+			ScriptErrorReporter.reportExecution(database, source, failure);
+			throw failure;
 		}
 	}
 }

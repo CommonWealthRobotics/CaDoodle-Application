@@ -101,6 +101,76 @@ class RobotLabControllerTest {
 	}
 
 	@Test
+	void gameControlTabFollowsPartsAndFirmware() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			assertEquals(java.util.Arrays.asList(f.body, f.head, f.advanced), f.tabs.getTabs());
+			f.select("first");
+			f.refresh();
+			RobotPartsTab parts = (RobotPartsTab) field("partsTab").get(f.lab);
+			RobotFirmwareTab firmware = (RobotFirmwareTab) field("firmwareTab").get(f.lab);
+			assertEquals(
+					java.util.Arrays.asList(f.body, f.head, f.scripts, parts.getTab(), firmware.getTab(), f.advanced),
+					f.tabs.getTabs());
+		});
+	}
+
+	@Test
+	void robotTabsRequireASelectedRobot() throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			RobotPartsTab parts = (RobotPartsTab) field("partsTab").get(f.lab);
+			RobotFirmwareTab firmware = (RobotFirmwareTab) field("firmwareTab").get(f.lab);
+			List<Tab> robotTabs = java.util.Arrays.asList(f.scripts, parts.getTab(), firmware.getTab());
+			robotTabs.forEach(tab -> assertFalse(f.tabs.getTabs().contains(tab)));
+			f.refresh();
+			robotTabs.forEach(tab -> assertFalse(f.tabs.getTabs().contains(tab)));
+
+			f.select("first");
+			f.refresh();
+			robotTabs.forEach(tab -> assertFalse(tab.isDisabled()));
+			assertTrue(f.tabs.getTabs().containsAll(robotTabs));
+
+			CSG ordinary = mock(CSG.class);
+			when(ordinary.getMobileBaseName()).thenReturn(Optional.empty());
+			when(f.session.getSelectedCSG(any())).thenReturn(Collections.singletonList(ordinary));
+			f.refresh();
+			robotTabs.forEach(tab -> assertFalse(f.tabs.getTabs().contains(tab)));
+
+			f.select("second");
+			f.refresh();
+			robotTabs.forEach(tab -> assertFalse(tab.isDisabled()));
+			assertTrue(f.tabs.getTabs().containsAll(robotTabs));
+			f.refresh();
+			assertEquals(6, f.tabs.getTabs().size());
+			when(f.session.getSelectedCSG(any())).thenReturn(Collections.emptyList());
+			when(f.session.numberSelected()).thenReturn(0);
+			f.refresh();
+			robotTabs.forEach(tab -> assertFalse(f.tabs.getTabs().contains(tab)));
+
+			f.select("missing-robot");
+			f.refresh();
+			robotTabs.forEach(tab -> assertFalse(f.tabs.getTabs().contains(tab)));
+		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = {0, 1, 2})
+	void hidingSelectedRobotTabReturnsToGameControl(int index) throws Exception {
+		onFx(() -> {
+			Fixture f = fixture();
+			f.select("first");
+			f.refresh();
+			f.tabs.getSelectionModel().select(2 + index);
+			when(f.session.getSelectedCSG(any())).thenReturn(Collections.emptyList());
+			when(f.session.numberSelected()).thenReturn(0);
+			f.refresh();
+			assertEquals(java.util.Arrays.asList(f.body, f.head, f.advanced), f.tabs.getTabs());
+			assertSame(f.advanced, f.tabs.getSelectionModel().getSelectedItem());
+		});
+	}
+
+	@Test
 	void selectingAnotherRobotReattachesCachedLimbResources() throws Exception {
 		onFx(() -> {
 			Fixture f = fixture();

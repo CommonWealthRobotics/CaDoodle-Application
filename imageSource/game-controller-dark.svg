@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <title>Game controller</title>
+  <g stroke="#e9f8ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M23 30 L24 24 Q30 20 38 24 L39 30 M57 30 L58 24 Q66 20 72 24 L73 30" fill="#6edce3"/>
+    <path d="M28 28 Q19 28 15 39 L6 68 Q3 81 12 83 Q20 85 32 66 L64 66 Q76 85 84 83 Q93 81 90 68 L81 39 Q77 28 68 28 Z" fill="#20475e"/>
+    <path d="M25 36 L33 36 L33 43 L40 43 L40 51 L33 51 L33 58 L25 58 L25 51 L18 51 L18 43 L25 43 Z" fill="#e9f8ff" stroke="none"/>
+    <g fill="#6edce3" stroke-width="2.5">
+      <circle cx="69" cy="38" r="4"/>
+      <circle cx="60" cy="47" r="4"/>
+      <circle cx="78" cy="47" r="4"/>
+      <circle cx="69" cy="56" r="4"/>
+    </g>
+    <path d="M45 57 L51 57"/>
+  </g>
+</svg>

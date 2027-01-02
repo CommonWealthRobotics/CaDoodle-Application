@@ -1,7 +1,5 @@
 package com.commonwealthrobotics.robot;
 
-import com.neuronrobotics.bowlerstudio.scripting.ScriptErrorReporter;
-
 import java.io.File;
 import java.util.function.Supplier;
 import eu.mihosoft.vrl.v3d.parametrics.CSGDatabaseInstance;
@@ -38,7 +36,6 @@ final class RobotScriptsTab {
 	private final Consumer<Runnable> ui;
 	private final Editor editor;
 	private final Consumer<Exception> errors;
-	private final Supplier<Optional<CSGDatabaseInstance>> project;
 	private long revision;
 	private List<RobotScriptCatalog.ScriptFile> displayed = Collections.emptyList();
 	private final Map<RobotScriptCatalog.ScriptFile, Button> actions = new IdentityHashMap<>();
@@ -63,7 +60,6 @@ final class RobotScriptsTab {
 		this.editor = editor;
 		this.diagnostics = new ScriptErrorPanel(ui, project);
 		this.errors = errors;
-		this.project = project;
 		render(Collections.emptyList());
 	}
 
@@ -76,7 +72,6 @@ final class RobotScriptsTab {
 		render(Collections.emptyList());
 		if (!builder.isPresent() || !tab.isSelected())
 			return;
-		Consumer<Exception> errors = errors(Optional.of(project.getCsgDBinstance()));
 		worker.accept(() -> {
 			try {
 				List<RobotScriptCatalog.ScriptFile> scripts = RobotScriptCatalog
@@ -101,7 +96,7 @@ final class RobotScriptsTab {
 	}
 
 	void render(List<RobotScriptCatalog.ScriptFile> scripts) {
-		diagnostics.synchronizeProject();
+		diagnostics.setScripts(scripts);
 		displayed = scripts;
 		actions.clear();
 		content.getChildren().clear();
@@ -133,7 +128,6 @@ final class RobotScriptsTab {
 
 	private void open(RobotScriptCatalog.ScriptFile script, Button button) {
 		button.setDisable(true);
-		Consumer<Exception> errors = errors(project.get());
 		List<RobotScriptCatalog.ScriptFile> snapshot = displayed;
 		worker.accept(() -> {
 			try {
@@ -169,13 +163,6 @@ final class RobotScriptsTab {
 				ui.accept(() -> button.setDisable(false));
 			}
 		});
-	}
-
-	private Consumer<Exception> errors(Optional<CSGDatabaseInstance> project) {
-		return failure -> {
-			errors.accept(failure);
-			ScriptErrorReporter.report(project, Optional.empty(), failure);
-		};
 	}
 
 	private static ImageView icon(String styleClass) {
